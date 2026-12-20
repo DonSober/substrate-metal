@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                                 appearance: options.appearance)
       self.controller = controller
+      controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
       NSApp.activate()
     } catch {
