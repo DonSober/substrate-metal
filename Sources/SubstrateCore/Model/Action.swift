@@ -46,8 +46,10 @@ public enum Action: Equatable, Sendable {
   case clearSearch
   /// A press on a table's header: ascending, descending, then the group's own order.
   case sort(TableSlot, SortKey)
-  /// "Show more" / "Show less" under a table.
-  case toggleMore(TableSlot)
+  /// "Show more" under a table: the next batch of rows.
+  case showMore(TableSlot)
+  /// "Show less": back to the end of the batch before.
+  case showLess(TableSlot)
   /// A row's checkbox, or a press on the row while anything is selected (`store.ts`).
   case toggleSelected(String)
   /// The selection bar's close button.

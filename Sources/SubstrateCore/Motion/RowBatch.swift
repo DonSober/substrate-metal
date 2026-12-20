@@ -1,0 +1,93 @@
+import CoreGraphics
+import SubstrateMotion
+
+/// A "Show more" or "Show less" under way (`doc-table.tsx` `step`, `doc-table-motion.ts`): the
+/// batch of rows coming in, top first, or going out, bottom first, each on its own spring a step
+/// after the last, fading and growing from (or shrinking to) 96%. The card's height isn't a curve
+/// of its own: it's the rows that stay plus each moving row's progress, clamped so a spring's
+/// overshoot never opens a gap under the last row.
+struct RowBatch {
+  /// Each row's spring (`rowMotionConfig.enter/exit.transition`).
+  static let spring = (stiffness: 351.0, damping: 40.0, mass: 2.5)
+  /// A full batch's starts spread linearly over 0.2 s.
+  static let staggerMs = 200.0
+  /// A hidden row's scale.
+  static let hiddenScale = 0.96
+
+  /// Rows shown before the press, and after.
+  let from: Int
+  let to: Int
+  /// When each moving row starts, in ms, in the order they move.
+  private let starts: [Double]
+  /// From the press until the last row settles.
+  let durationMs: Double
+  private(set) var elapsed = 0.0
+
+  var expanding: Bool { to > from }
+
+  init(from: Int, to: Int, batch: Int) {
+    self.from = from
+    self.to = to
+    let count = abs(to - from)
+    // `startTimes`: the stagger covers a full batch; a smaller one takes proportionally less.
+    starts = count <= 1 ? Array(repeating: 0, count: count) : (0..<count).map { i in
+      Self.staggerMs * Double(i) / Double(max(1, batch - 1))
+    }
+    durationMs = (starts.last ?? 0) + Self.curve.durationMs
+  }
+
+  /// The row spring's progress, sampled at 240 Hz as the card's path is (`curveOf`).
+  private static let curve: (samples: [Double], durationMs: Double) = {
+    let s = MotionSpring(MotionSpringOptions(from: 0, to: 1, stiffness: spring.stiffness, damping: spring.damping,
+                                             mass: spring.mass))
+    var values: [Double] = []
+    for i in 0...(5 * 240) {
+      let state = s.next(Double(i) * 1000 / 240)
+      values.append(state.value)
+      if state.done { break }
+    }
+    return (values, Double(values.count - 1) * 1000 / 240)
+  }()
+
+  /// The spring's progress `ms` after a row starts: 0 before it, and it may overshoot 1.
+  private static func progress(_ ms: Double) -> Double {
+    guard ms > 0 else { return 0 }
+    let x = ms / 1000 * 240
+    let i = Int(x)
+    let v = curve.samples
+    guard i < v.count - 1 else { return v.last ?? 1 }
+    return v[i] + (v[i + 1] - v[i]) * (x - Double(i))
+  }
+
+  /// How many rows' height the card holds now.
+  var rows: CGFloat {
+    let moved = starts.reduce(0) { $0 + min(1, max(0, Self.progress(elapsed - $1))) }
+    return CGFloat(from) + (expanding ? 1 : -1) * CGFloat(moved)
+  }
+
+  /// Rows to draw: the ones leaving stay until they've gone.
+  var drawn: Int { max(from, to) }
+
+  /// Row `i`'s progress toward where it's going, if it's moving.
+  private func moving(_ i: Int) -> Double? {
+    guard i >= min(from, to), i < max(from, to) else { return nil }
+    // In the order they move: top first coming in, bottom first going out.
+    let k = expanding ? i - from : from - 1 - i
+    return Self.progress(elapsed - starts[k])
+  }
+
+  /// Row `i`'s opacity and scale.
+  func look(_ i: Int) -> (opacity: Float, scale: Float) {
+    guard let p = moving(i) else { return (1, 1) }
+    let shown = expanding ? p : 1 - p
+    return (Float(min(1, max(0, shown))), Float(Self.hiddenScale + (1 - Self.hiddenScale) * shown))
+  }
+
+  var isDone: Bool { elapsed >= durationMs }
+
+  /// Returns whether it still moves.
+  mutating func advance(dtMs: Double) -> Bool {
+    elapsed += dtMs
+    return !isDone
+  }
+}

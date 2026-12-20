@@ -1382,6 +1382,49 @@ public final class RenderContext {
         }
     }
 
+    /// Scales what `body` draws about `pivotPt` (CSS `scale` on a box): rects and their corner
+    /// radius and border, arcs, sprites and glyphs. Clips stay where they are. Not for per-corner
+    /// radii or glass.
+    public func withScale(_ factor: Float, pivotPt: CGPoint, _ body: () -> Void) {
+        guard abs(factor - 1) > 1e-5 else {
+            body()
+            return
+        }
+        let uiStarts = layerUI.map(\.count)
+        let cardStarts = layerCards.map(\.count)
+        let glyphStarts = layerGlyphs.map { $0.map(\.count) }
+        body()
+        let px = Float(pivotPt.x) * scale, py = Float(pivotPt.y) * scale
+        func scaled(_ r: SIMD4<Float>) -> SIMD4<Float> {
+            SIMD4(px + (r.x - px) * factor, py + (r.y - py) * factor, r.z * factor, r.w * factor)
+        }
+        for l in 0..<layerUI.count where uiStarts[l] < layerUI[l].count {
+            for i in uiStarts[l]..<layerUI[l].count {
+                layerUI[l][i].rect = scaled(layerUI[l][i].rect)
+                layerUI[l][i].params0.x *= factor
+                layerUI[l][i].params0.y *= factor
+                // An arc's radius and half stroke (see `addArc`).
+                if layerUI[l][i].params3.z > 0 {
+                    layerUI[l][i].params3.z *= factor
+                    layerUI[l][i].params3.w *= factor
+                }
+            }
+        }
+        for l in 0..<layerCards.count where cardStarts[l] < layerCards[l].count {
+            for i in cardStarts[l]..<layerCards[l].count {
+                layerCards[l][i].instance.rect = scaled(layerCards[l][i].instance.rect)
+                layerCards[l][i].instance.params0.x *= factor
+                layerCards[l][i].instance.params0.y *= factor
+            }
+        }
+        for l in 0..<layerGlyphs.count {
+            for p in 0..<layerGlyphs[l].count {
+                let from = p < glyphStarts[l].count ? glyphStarts[l][p] : 0
+                for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].rect = scaled(layerGlyphs[l][p][i].rect) }
+            }
+        }
+    }
+
     /// Shows the glyphs drawn in `body` only between `topPt` and `bottomPt`, fading out over
     /// `featherPt` at each edge (a CSS mask gradient across a clipped line).
     public func withGlyphBand(topPt: CGFloat, bottomPt: CGFloat, featherPt: CGFloat, _ body: () -> Void) {

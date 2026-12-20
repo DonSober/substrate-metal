@@ -15,8 +15,25 @@ public struct PageState: Equatable, Sendable {
   /// Each table's column sort, by slot; none gives the group's own order. It stays with the
   /// slot when another group moves in.
   public private(set) var sorts: [TableSlot: DocSort] = [:]
-  /// Tables showing all their rows, by slot.
-  public private(set) var expanded: Set<TableSlot> = []
+  /// How many rows past its limit each table shows, by slot (`doc-table.tsx` `extra`).
+  public private(set) var extra: [TableSlot: Int] = [:]
+  /// Rows each "Show more" adds and each "Show less" takes away.
+  public static let batch = 5
+
+  /// A table's rows: how many show before "Show more", and how many there are.
+  public struct TableSize: Equatable, Sendable {
+    public var limit: Int
+    public var total: Int
+    public init(limit: Int, total: Int) {
+      self.limit = limit
+      self.total = total
+    }
+  }
+
+  /// How many rows a table of `size` in `slot` shows.
+  public func shownCount(_ slot: TableSlot, _ size: TableSize) -> Int {
+    min(size.total, size.limit + (extra[slot] ?? 0))
+  }
   /// Selected invoices' ids, in the order they were picked.
   public private(set) var selected: [String] = []
 
@@ -42,7 +59,7 @@ public struct PageState: Equatable, Sendable {
   }
 
   @discardableResult
-  public mutating func apply(_ action: Action) -> Changes {
+  public mutating func apply(_ action: Action, sizes: (TableSlot) -> TableSize? = { _ in nil }) -> Changes {
     switch action {
     case .choosePeriod(let next):
       guard next != period else { return [] }
@@ -79,8 +96,19 @@ public struct PageState: Equatable, Sendable {
     case .sort(let group, let key):
       sorts[group] = DocSort.next(after: sorts[group], pressing: key)
       return .table
-    case .toggleMore(let group):
-      if expanded.remove(group) == nil { expanded.insert(group) }
+    case .showMore(let slot), .showLess(let slot):
+      guard let size = sizes(slot) else { return [] }
+      let from = shownCount(slot, size)
+      let to: Int
+      if case .showMore = action {
+        to = min(size.total, from + Self.batch)
+      } else {
+        // Back to the end of the batch before.
+        let batches = Int((Double(from - size.limit) / Double(Self.batch)).rounded(.up))
+        to = size.limit + max(0, batches - 1) * Self.batch
+      }
+      guard to != from else { return [] }
+      extra[slot] = to - size.limit
       return .table
     case .toggleSelected(let id):
       if let i = selected.firstIndex(of: id) { selected.remove(at: i) } else { selected.append(id) }

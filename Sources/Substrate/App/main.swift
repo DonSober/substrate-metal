@@ -37,7 +37,9 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   controller.page.scroll(by: options.scrollY)
   let settle = { for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) } }
   for (i, point) in options.pointer.enumerated() {
-    controller.page.pointerMoved(to: point, over: nil)
+    // Hit-test the scene as it stands, as the canvas does under the pointer.
+    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
+    controller.page.pointerMoved(to: point, over: hit?.id)
     // Every point but the last settles before the next.
     if i < options.pointer.count - 1 || !options.clicks.isEmpty || !options.after.isEmpty { settle() }
   }

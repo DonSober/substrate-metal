@@ -28,7 +28,16 @@ struct DocTableScene {
   /// The columns as they are on screen (settling after the rows change).
   let layout: ColumnLayout
   let sort: DocSort?
-  let isExpanded: Bool
+  /// Which of "Show less" and "Show more" the bar under the card offers.
+  struct MoreButtons {
+    var less: Bool
+    var more: Bool
+  }
+  let more: MoreButtons
+  /// A batch of rows coming or going.
+  let batch: RowBatch?
+  /// How far a button is into its hover, by hit id.
+  let buttonHover: (String) -> Float
   let days: Days
   let avatars: Avatars
   let hover: RowHover
@@ -50,13 +59,21 @@ struct DocTableScene {
     drawHeader(ctx, columns)
     // The rows scroll under the pinned header, cut off along the card's top edge.
     let rows = frame.card.intersection(clip)
+    // The card cuts the rows off at its top (pinned) and its foot (a batch coming or going).
     ctx.withClip(frame.card) {
       drawSelectionFills(ctx)
       drawHoverFill(ctx)
       for (i, doc) in docs.enumerated() {
         let row = frame.row(i)
         guard row.maxY > rows.minY, row.minY < rows.maxY else { continue }
-        drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns, morph: morphs.indices.contains(i) ? morphs[i] : nil)
+        let look = batch?.look(i) ?? (opacity: 1, scale: 1)
+        guard look.opacity > 0 else { continue }
+        ctx.withOpacity(look.opacity) {
+          ctx.withScale(look.scale, pivotPt: CGPoint(x: row.midX, y: row.midY)) {
+            drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns,
+                    morph: morphs.indices.contains(i) ? morphs[i] : nil)
+          }
+        }
       }
     }
     if let more = frame.more { drawMore(ctx, more) }
@@ -386,15 +403,30 @@ struct DocTableScene {
 
   // MARK: Show more
 
+  /// `.doc-more-bar`: "Show less" and "Show more" sharing the row, 3 pt apart, each centred in
+  /// its half; one alone takes the whole row.
   private func drawMore(_ ctx: RenderContext, _ bar: CGRect) {
-    let label = isExpanded ? "Show less" : "Show more"
-    let textWidth = M.more.width(label, ctx.atlas)
-    let labelBox = textWidth + 2 * M.moreLabelPadding
-    let start = bar.midX - (labelBox + M.moreChevron) / 2
-    text(ctx, label, M.more, x: start + M.moreLabelPadding, capsOn: bar.midY, color: Theme.ink(0.6))
-    let chevron = Icon.chevronDownSmall.symbolName + (isExpanded ? Icon.turnedSuffix : "")
-    ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(bar.midY),
-                   pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
-    ctx.registerHit(HitRegion(id: HitID.more(group.slot), rectPt: bar, clipRectPt: clip, role: .button, label: label))
+    let buttons = [more.less ? (label: "Show less", id: HitID.less(group.slot), up: true) : nil,
+                   more.more ? (label: "Show more", id: HitID.more(group.slot), up: false) : nil].compactMap { $0 }
+    guard !buttons.isEmpty else { return }
+    let width = (bar.width - M.moreButtonGap * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
+    for (i, button) in buttons.enumerated() {
+      let box = CGRect(x: bar.minX + CGFloat(i) * (width + M.moreButtonGap), y: bar.minY, width: width, height: bar.height)
+      // `.doc-more:hover`: a 20% white wash inside a hairline, over 120 ms.
+      let lit = buttonHover(button.id)
+      if lit > 0 {
+        ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: SIMD4(1, 1, 1, 0.2), border: Theme.hairline,
+                    borderWidthPt: Theme.hairlineWidth, opacity: lit, clipPt: clip)
+      }
+      let textWidth = M.more.width(button.label, ctx.atlas)
+      let labelBox = textWidth + 2 * M.moreLabelPadding
+      let start = box.midX - (labelBox + M.moreChevron) / 2
+      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.ink(0.6))
+      // "Show less" points up (`scaleY(-1)`).
+      let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
+      ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),
+                     pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
+      ctx.registerHit(HitRegion(id: button.id, rectPt: box, clipRectPt: clip, role: .button, label: button.label))
+    }
   }
 }

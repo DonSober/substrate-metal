@@ -90,6 +90,9 @@ public enum DocTableMetrics {
   /// "Show more": 3 pt under the card, 28 tall.
   public static let moreGap: CGFloat = 3
   public static let moreHeight: CGFloat = 28
+  /// Between "Show less" and "Show more" (`.doc-more-bar` gap).
+  public static let moreButtonGap: CGFloat = 3
+  /// `.doc-more` corners.
   public static let moreRadius: CGFloat = 12
   /// `.doc-more-label` pads its text 3 pt each side; the chevron box is 14.
   public static let moreLabelPadding: CGFloat = 3

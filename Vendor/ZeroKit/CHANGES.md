@@ -51,3 +51,5 @@ blur on small groups.
 16. **Opacity scopes.** `withOpacity(_:_:)` multiplies the opacity of the rects, arcs, sprites and
     glyphs drawn inside it (CSS `opacity` on a box whose content doesn't overlap itself).
     `CardDrawCommand.instance` is a `var` so the scope can reach sprites.
+17. **Scale scopes.** `withScale(_:pivotPt:_:)` scales the rects (with their radius and border),
+    arcs, sprites and glyphs drawn inside it about a point, as CSS `scale` does a box; clips stay.

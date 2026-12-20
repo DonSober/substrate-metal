@@ -40,6 +40,8 @@ public final class Page {
   private var columnFits: [TableSlot: ColumnFit] = [:]
   /// Each table's rows, by place: the invoice each shows and the morph to it.
   private var rowMorphs: [TableSlot: [RowMorph]] = [:]
+  /// Each table's "Show more" / "Show less" under way.
+  private var batches: [TableSlot: RowBatch] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
@@ -82,11 +84,22 @@ public final class Page {
     groups = DocGrouping.groups(docs, period: state.period, anchor: state.anchor, search: state.search.text, days: days)
   }
 
-  /// The rows `group` shows: sorted by its column sort, cut to its limit unless expanded.
+  /// The rows `group` shows: sorted by its column sort, cut to its limit and the batches shown
+  /// past it.
   public func shownDocs(_ group: DocGroup) -> [Doc] {
     let sorted = group.docs.sorted(by: state.sorts[group.slot])
-    guard let limit = group.limit, !state.expanded.contains(group.slot) else { return sorted }
-    return Array(sorted.prefix(limit))
+    guard let size = size(group) else { return sorted }
+    return Array(sorted.prefix(state.shownCount(group.slot, size)))
+  }
+
+  /// The rows drawn: the ones shown, and any a "Show less" is still taking away.
+  private func drawnDocs(_ group: DocGroup) -> [Doc] {
+    guard let batch = batches[group.slot], batch.drawn > batch.to else { return shownDocs(group) }
+    return Array(group.docs.sorted(by: state.sorts[group.slot]).prefix(batch.drawn))
+  }
+
+  private func size(_ group: DocGroup) -> PageState.TableSize? {
+    group.limit.map { PageState.TableSize(limit: $0, total: group.docs.count) }
   }
 
   private func widths(_ group: DocGroup, _ shown: [Doc]) -> [DocColumn: CGFloat] {
@@ -105,7 +118,35 @@ public final class Page {
   @discardableResult
   public func apply(_ action: Action) -> Bool {
     let oldLabels = state.labels
-    let changes = state.apply(action)
+    let groups = self.groups
+    let sizeOf: (TableSlot) -> PageState.TableSize? = { [self] slot in
+      groups.first { $0.slot == slot }.flatMap(size)
+    }
+    let shownBefore: Int? = {
+      switch action {
+      case .showMore(let slot), .showLess(let slot): sizeOf(slot).map { state.shownCount(slot, $0) }
+      default: nil
+      }
+    }()
+    let changes = state.apply(action, sizes: sizeOf)
+    var batchStarted: TableSlot?
+    switch action {
+    case .showMore(let slot), .showLess(let slot):
+      // A press mid-way finishes the batch running first.
+      batches[slot] = nil
+      if let from = shownBefore, let size = sizeOf(slot), !reduceMotion {
+        let to = state.shownCount(slot, size)
+        if to != from {
+          batches[slot] = RowBatch(from: from, to: to, batch: PageState.batch)
+          batchStarted = slot
+        }
+      }
+    case .sort(let slot, _):
+      // A sort reorders the rows a batch is moving: the batch jumps to its end.
+      batches[slot] = nil
+    default:
+      break
+    }
     if changes.contains(.period) {
       let labels = state.labels
       motion.reshape(from: oldLabels, to: labels,
@@ -113,12 +154,21 @@ public final class Page {
     }
     if changes.contains(.period) || changes.contains(.search) {
       regroup()
+      batches = [:]
     }
     if changes.contains(.layout) {
       motion.moveLayoutIndicator(to: state.layout)
     }
     holdScroll()
-    if changes.contains(.table) || changes.contains(.period) || changes.contains(.search) {
+    // Rows changing under a resting pointer drop the hover until it moves. "Show more" / "Show
+    // less" leave the rows where they are, so the hover stays (and finds a row that comes in).
+    let reorders: Bool = {
+      switch action {
+      case .showMore, .showLess: false
+      default: changes.contains(.table)
+      }
+    }()
+    if reorders || changes.contains(.period) || changes.contains(.search) {
       rowHoverHeld = true
     }
     if changes.contains(.selection) {
@@ -139,7 +189,7 @@ public final class Page {
     }
     refreshRowHover()
     refreshRows()
-    refreshTables()
+    refreshTables(batch: batchStarted)
     refreshHeaders()
     return !changes.isEmpty
   }
@@ -254,7 +304,8 @@ public final class Page {
   /// Points each table's columns at the fit for its rows, and each row at the invoice now in its
   /// place: a row on screen morphs to it, one off screen (or under reduced motion) switches.
   /// `resized`: the room changed rather than the rows.
-  private func refreshTables(resized: Bool = false) {
+  /// `batch`: the table whose rows just started coming or going; its columns move with them.
+  private func refreshTables(resized: Bool = false, batch: TableSlot? = nil) {
     var live = Set<TableSlot>()
     for (group, frame) in groupFrames() {
       let shown = shownDocs(group)
@@ -264,7 +315,8 @@ public final class Page {
       if resized {
         fit.refit(to: target, reduceMotion: reduceMotion)
       } else {
-        fit.settle(on: target, reduceMotion: reduceMotion)
+        let duration = batch == group.slot ? batches[group.slot]?.durationMs : nil
+        fit.settle(on: target, reduceMotion: reduceMotion, durationMs: duration)
       }
       columnFits[group.slot] = fit
       var morphs = rowMorphs[group.slot] ?? []
@@ -346,6 +398,14 @@ public final class Page {
     }
     for id in Array(selectionFills.keys) {
       moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
+    }
+    if !batches.isEmpty {
+      for slot in Array(batches.keys) where !batches[slot]!.advance(dtMs: dtMs) {
+        batches[slot] = nil
+      }
+      moving = true
+      // The card grows or shrinks under a resting pointer.
+      if refreshRowHover() { refreshRows() }
     }
     var columnsMoved = false
     for slot in Array(columnFits.keys) {
@@ -464,7 +524,7 @@ public final class Page {
       let shown = shownDocs(group).count
       let hasMore = group.limit.map { group.docs.count > $0 } ?? false
       let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown,
-                             hasMore: hasMore, pinLine: layout.pinLine)
+                             hasMore: hasMore, pinLine: layout.pinLine, cardRows: batches[group.slot]?.rows)
       y += frame.height
       return (group, frame)
     }
@@ -478,10 +538,13 @@ public final class Page {
   }
 
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
-    let shown = shownDocs(group)
     guard let columns = columnFits[group.slot]?.applied else { return }
-    DocTableScene(group: group, docs: shown, frame: frame, layout: columns, sort: state.sorts[group.slot],
-                  isExpanded: state.expanded.contains(group.slot), days: days, avatars: avatars,
+    let shown = shownDocs(group).count
+    let buttons = DocTableScene.MoreButtons(less: size(group).map { shown > $0.limit } ?? false,
+                                            more: size(group).map { shown < $0.total } ?? false)
+    DocTableScene(group: group, docs: drawnDocs(group), frame: frame, layout: columns, sort: state.sorts[group.slot],
+                  more: buttons, batch: batches[group.slot], buttonHover: { [hover] in hover.progress($0) },
+                  days: days, avatars: avatars,
                   hover: rowHovers[group.slot] ?? RowHover(), rowStates: rowStates(group), header: headers[group.slot] ?? HeaderMotion(),
                   morphs: rowMorphs[group.slot] ?? [], clip: layout.panel).draw(in: ctx)
   }

@@ -43,7 +43,8 @@ struct ColumnLayout: Equatable {
 /// frame, so a change mid-way lands in the right place, and the starting tracks are scaled to the
 /// room there is now, so the rows never stick out past the header.
 struct ColumnFit {
-  static let settle = MotionTransition.tween(durationMs: 300, ease: motionCubicBezier(0.25, 1, 0.5, 1))
+  static let ease = motionCubicBezier(0.25, 1, 0.5, 1)
+  static let settle = MotionTransition.tween(durationMs: 300, ease: ease)
   static let columnSettle = MotionTransition.tween(durationMs: 250, ease: motionCubicBezier(0.25, 1, 0.5, 1))
 
   private(set) var target: TableTracks?
@@ -53,8 +54,9 @@ struct ColumnFit {
 
   var isSettling: Bool { progress.isAnimating }
 
-  /// The rows changed: settles on `target` (at once the first time, or under reduced motion).
-  mutating func settle(on target: TableTracks?, reduceMotion: Bool) {
+  /// The rows changed: settles on `target` (at once the first time, or under reduced motion),
+  /// over `durationMs` when given (a batch of rows moving: the columns move with it).
+  mutating func settle(on target: TableTracks?, reduceMotion: Bool, durationMs: Double? = nil) {
     guard target != self.target else { return }
     self.target = target
     guard let target else { return }
@@ -62,7 +64,8 @@ struct ColumnFit {
       fit(target)
       return
     }
-    begin(from: applied, with: Self.settle)
+    let transition = durationMs.map { MotionTransition.tween(durationMs: $0, ease: Self.ease) } ?? Self.settle
+    begin(from: applied, with: transition)
   }
 
   /// The room changed (a resize): the columns follow it at once, except that one coming or going

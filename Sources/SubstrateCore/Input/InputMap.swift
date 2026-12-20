@@ -17,6 +17,7 @@ public enum HitID {
   /// A table's sortable header, and its "Show more" / "Show less" button.
   public static func sort(_ slot: TableSlot, _ key: SortKey) -> String { "table.\(slot).sort.\(key.rawValue)" }
   public static func more(_ slot: TableSlot) -> String { "table.\(slot).more" }
+  public static func less(_ slot: TableSlot) -> String { "table.\(slot).less" }
   /// A row's checkbox; the row itself, which toggles too while anything is selected; and the
   /// row's menu button, which keeps a press from reaching the row.
   public static func check(_ slot: TableSlot, _ doc: String) -> String { "table.\(slot).check.\(doc)" }
@@ -51,7 +52,8 @@ public enum InputMap {
     case HitID.selectionClear: return .clearSelection
     default:
       if let (group, part) = HitID.table(id) {
-        if part == "more" { return .toggleMore(group) }
+        if part == "more" { return .showMore(group) }
+        if part == "less" { return .showLess(group) }
         if part.hasPrefix("sort."), let key = SortKey(rawValue: String(part.dropFirst(5))) { return .sort(group, key) }
         for prefix in ["check.", "row."] where part.hasPrefix(prefix) {
           return .toggleSelected(String(part.dropFirst(prefix.count)))

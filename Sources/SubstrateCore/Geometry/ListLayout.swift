@@ -26,7 +26,11 @@ public struct GroupFrame: Equatable, Sendable {
   /// "Show more" / "Show less", when the group has more rows than its limit. It scrolls with the rows.
   public let more: CGRect?
 
-  public init(top: CGFloat, width: CGFloat, x: CGFloat, rows: Int, hasMore: Bool, pinLine: CGFloat = -.infinity) {
+  /// `cardRows`: the rows' worth of height the card holds, while a batch of rows comes or goes
+  /// (`--rows`); `rows` otherwise.
+  public init(top: CGFloat, width: CGFloat, x: CGFloat, rows: Int, hasMore: Bool, pinLine: CGFloat = -.infinity,
+              cardRows: CGFloat? = nil) {
+    let cardRows = cardRows ?? CGFloat(rows)
     self.top = top
     self.x = x
     self.width = width
@@ -34,11 +38,11 @@ public struct GroupFrame: Equatable, Sendable {
     let inner = width - 2 * M.trayInset
     restingTrayTop = top + M.labelHeight + M.labelGap
     restingCard = CGRect(x: x + M.trayInset, y: top + M.pinHeight, width: inner,
-                         height: CGFloat(rows) * M.rowHeight + 2 * M.cardPadding)
+                         height: cardRows * M.rowHeight + 2 * M.cardPadding)
     more = hasMore ? CGRect(x: restingCard.minX, y: restingCard.maxY + M.moreGap, width: inner, height: M.moreHeight) : nil
     trayBottom = (more?.maxY ?? restingCard.maxY) + M.trayInset
     height = trayBottom - top + M.groupBottom
-    let travel = CGFloat(max(0, rows - 1)) * M.rowHeight
+    let travel = max(0, cardRows - 1) * M.rowHeight
     pinOffset = min(max(pinLine - top, 0), travel)
   }
 
