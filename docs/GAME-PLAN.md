@@ -18,6 +18,10 @@ Port Motion's spring, tween and inertia exactly, and test them against samples t
   of data. A table's sort and Show more/less stay with the table (`TableSlot`). The web instead
   pins each group to a fixed table by id (`app.tsx` `SLOT_OF`), so a top or middle table can fold.
   Scenarios that change the number of groups are compared against this rule, not the web.
+- The header tab stays on its column while the columns settle after a sort. The web follows its
+  column with a ResizeObserver, which only fires when a box's size changes, so when a refit only
+  moves the tab's column the web leaves the tab where it was (off the column, even at rest) until
+  the next pointer move. Sort frames are compared with the tab excluded.
 
 ## Motion numbers (Motion's terms; port Motion's solvers exactly)
 

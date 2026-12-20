@@ -32,12 +32,17 @@ public final class Page {
   private var headerSpots: [TableSlot: HeaderTab.Spot] = [:]
   /// A header press just turned a table's sort off: no preview there until the pointer moves on.
   private var sortCleared: [TableSlot: SortKey] = [:]
+  /// Each table's columns, settling on the fit for the rows it shows.
+  private var columnFits: [TableSlot: ColumnFit] = [:]
+  /// Each table's rows, by place: the invoice each shows and the morph to it.
+  private var rowMorphs: [TableSlot: [RowMorph]] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
   public let days: Days
   /// Every invoice, built once from the seed.
   public let docs: [Doc]
+  private let docsByID: [String: Doc]
   /// The list's groups for the current period and search.
   public private(set) var groups: [DocGroup] = []
   private let avatars = Avatars()
@@ -53,6 +58,7 @@ public final class Page {
     let days = Days(now: now)
     self.days = days
     docs = DocSeed.load(days: days)
+    docsByID = Dictionary(docs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     let today = now
     let state = PageState(today: today)
     self.state = state
@@ -64,6 +70,7 @@ public final class Page {
       layout: state.layout
     )
     regroup()
+    refreshTables()
     refreshHeaders()
   }
 
@@ -118,6 +125,7 @@ public final class Page {
     }
     refreshRowHover()
     refreshRows()
+    refreshTables()
     refreshHeaders()
     return !changes.isEmpty
   }
@@ -185,9 +193,9 @@ public final class Page {
 
   /// Each laid-out column's header box, from the row's start, in order.
   private func headerSpots(_ group: DocGroup, _ frame: GroupFrame) -> [(column: DocColumn, spot: HeaderTab.Spot)] {
-    guard let tracks = TableTracks(content: widths(group, shownDocs(group)), available: frame.available) else { return [] }
+    guard let layout = columnFits[group.slot]?.applied else { return [] }
     let row = frame.headerRow
-    let columns = tracks.tracks(from: frame.tracksX)
+    let columns = layout.tracks(from: frame.tracksX)
     return columns.map { column, minX, width in
       let start = column == .client ? DocTableMetrics.reachStart : 0
       let end = column == columns.last?.column ? DocTableMetrics.reachEnd : 0
@@ -223,6 +231,39 @@ public final class Page {
       headers[group.slot] = header
     }
     return changed
+  }
+
+  /// Points each table's columns at the fit for its rows, and each row at the invoice now in its
+  /// place: a row on screen morphs to it, one off screen (or under reduced motion) switches.
+  /// `resized`: the room changed rather than the rows.
+  private func refreshTables(resized: Bool = false) {
+    var live = Set<TableSlot>()
+    for (group, frame) in groupFrames() {
+      let shown = shownDocs(group)
+      live.insert(group.slot)
+      let target = TableTracks(content: widths(group, shown), available: frame.available)
+      var fit = columnFits[group.slot] ?? ColumnFit()
+      if resized {
+        fit.refit(to: target, reduceMotion: reduceMotion)
+      } else {
+        fit.settle(on: target, reduceMotion: reduceMotion)
+      }
+      columnFits[group.slot] = fit
+      var morphs = rowMorphs[group.slot] ?? []
+      for (i, doc) in shown.enumerated() {
+        guard i < morphs.count else {
+          morphs.append(RowMorph(doc))
+          continue
+        }
+        guard morphs[i].docID != doc.id, let old = docsByID[morphs[i].docID] else { continue }
+        let onScreen = frame.row(i).intersects(layout.panel)
+        morphs[i].show(doc, from: old, animate: onScreen && !reduceMotion, measurer: measurer)
+      }
+      morphs.removeLast(max(0, morphs.count - shown.count))
+      rowMorphs[group.slot] = morphs
+    }
+    for slot in columnFits.keys where !live.contains(slot) { columnFits[slot] = nil }
+    for slot in rowMorphs.keys where !live.contains(slot) { rowMorphs[slot] = nil }
   }
 
   /// Points every row's fades and each table's selection fills at what the rows now show.
@@ -264,6 +305,7 @@ public final class Page {
       rowHoverHeld = true
       refreshRowHover()
       refreshRows()
+      refreshTables()
       refreshHeaders()
     }
   }
@@ -287,6 +329,20 @@ public final class Page {
     for id in Array(selectionFills.keys) {
       moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
     }
+    var columnsMoved = false
+    for slot in Array(columnFits.keys) {
+      columnsMoved = columnFits[slot]!.advance(dtMs: dtMs) || columnsMoved
+    }
+    for slot in Array(rowMorphs.keys) {
+      for i in rowMorphs[slot]!.indices where rowMorphs[slot]![i].isMoving {
+        moving = rowMorphs[slot]![i].advance(dtMs: dtMs) || moving
+      }
+    }
+    // The header's tab follows its column as the columns settle.
+    if columnsMoved {
+      moving = true
+      refreshHeaders()
+    }
     for id in Array(headers.keys) {
       moving = headers[id]!.advance(dtMs: dtMs) || moving
     }
@@ -303,6 +359,7 @@ public final class Page {
     if layout.viewport != viewport {
       layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
       setScroll(layout.scrollY)
+      refreshTables(resized: true)
       refreshHeaders()
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
@@ -403,11 +460,11 @@ public final class Page {
 
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
     let shown = shownDocs(group)
-    guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
-    DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.slot],
+    guard let columns = columnFits[group.slot]?.applied else { return }
+    DocTableScene(group: group, docs: shown, frame: frame, layout: columns, sort: state.sorts[group.slot],
                   isExpanded: state.expanded.contains(group.slot), days: days, avatars: avatars,
                   hover: rowHovers[group.slot] ?? RowHover(), rowStates: rowStates(group), header: headers[group.slot] ?? HeaderMotion(),
-                  clip: layout.panel).draw(in: ctx)
+                  morphs: rowMorphs[group.slot] ?? [], clip: layout.panel).draw(in: ctx)
   }
 
 }

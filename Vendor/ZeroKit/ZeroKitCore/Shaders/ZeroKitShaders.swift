@@ -205,6 +205,7 @@ struct GlyphInstance {
     float4 xform;               // pivotPx.xy, sinA, cosA
     float4 blur;                // x = Gaussian sigma (px, 0 = sharp), yz = atlas UV per px
     float4 uvBounds;            // the glyph's own atlas cell (u0, v0, u1, v1): blur samples stay inside
+    float4 band;                // z > 0: shown only between y = x and y = y (px), fading over z px at each
 };
 
 struct GlyphVertexOut {
@@ -221,6 +222,7 @@ struct GlyphVertexOut {
     float arRoomX;
     float4 blur;
     float4 uvBounds;
+    float4 band;
 };
 
 // ============================================================================
@@ -441,6 +443,14 @@ inline float sdRoundedRect(float2 p, float2 halfSize, float radius) {
     // Apple superellipse this used to draw reads squarer at the same radius).
     float2 q = abs(p) - halfSize + float2(r);
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+/// A stroked circular arc with round caps: centred on the arc's middle direction `mid` (a unit
+/// vector), `spread` radians either side of it, radius `ra`, half the stroke width `rb`.
+inline float sdArc(float2 p, float2 mid, float spread, float ra, float rb) {
+    float2 q = float2(abs(p.x * -mid.y + p.y * mid.x), dot(p, mid));
+    float2 sc = float2(sin(spread), cos(spread));
+    return ((sc.y * q.x > sc.x * q.y) ? length(q - sc * ra) : abs(length(q) - ra)) - rb;
 }
 
 /// Per-corner circular radii (top-left, top-right, bottom-right, bottom-left), as CSS draws a
@@ -2868,6 +2878,10 @@ fragment float4 uiSurfaceFragment(
     float d;
     if (in.params2.x > 0.5 && radius > 0.5) {
         d = appleSupercircleSDF(in.localPos / backing0, halfSize / backing0, radius / backing0).x * backing0;
+    } else if (in.params3.z > 0.0) {
+        // An arc (`addArc`): x is the middle direction's angle, y half the sweep, z the radius,
+        // w half the stroke width, all from the box's centre.
+        d = sdArc(in.localPos, float2(cos(in.params3.x), sin(in.params3.x)), in.params3.y, in.params3.z, in.params3.w);
     } else if (any(in.params4 > 0.0)) {
         d = sdRoundedRect4(in.localPos, halfSize, in.params4);
     } else {
@@ -3279,8 +3293,11 @@ vertex GlyphVertexOut glyphQuadVertex(
     out.arRoomX = roomX;
     out.blur = g.blur;
     out.uvBounds = g.uvBounds;
+    out.band = g.band;
     return out;
 }
+
+static float4 glyphShade(GlyphVertexOut in, texture2d<float> atlasTex);
 
 fragment float4 glyphQuadFragment(
     GlyphVertexOut in [[stage_in]],
@@ -3289,6 +3306,20 @@ fragment float4 glyphQuadFragment(
     if (isClipped(in.position.xy, in.clipRect)) {
         discard_fragment();
     }
+    // A band mask (a CSS `mask-image` gradient across a clipped line): full between its fades.
+    float bandMask = 1.0;
+    if (in.band.z > 0.0) {
+        float y = in.position.y;
+        bandMask = saturate((y - in.band.x) / in.band.z) * saturate((in.band.y - y) / in.band.z);
+        if (bandMask <= 0.0) discard_fragment();
+    }
+    float4 shaded = glyphShade(in, atlasTex);
+    shaded.a *= bandMask;
+    if (shaded.a <= 0.002) discard_fragment();
+    return shaded;
+}
+
+static float4 glyphShade(GlyphVertexOut in, texture2d<float> atlasTex) {
     constexpr sampler s(address::clamp_to_edge, filter::linear);
     // CSS `filter: blur()` on a monochrome glyph: a Gaussian over its coverage, taken on a grid half
     // a sigma apart out to three sigmas, reading nothing outside the glyph's own atlas cell.
@@ -3310,7 +3341,7 @@ fragment float4 glyphQuadFragment(
             }
         }
         float a = (acc / wsum) * in.color.a;
-        if (a <= 0.002) discard_fragment();
+        if (a <= 0.002) return float4(0.0);
         return float4(in.color.rgb, a);
     }
     float2 atlasSz = float2(float(max(1u, atlasTex.get_width())), float(max(1u, atlasTex.get_height())));
@@ -3330,7 +3361,7 @@ fragment float4 glyphQuadFragment(
     }
     if (in.isColorGlyph > 0.5) {
         float a = texel.a * in.color.a;
-        if (a <= 0.002) discard_fragment();
+        if (a <= 0.002) return float4(0.0);
         return float4(texel.rgb / max(texel.a, 1e-4), a);
     } else {
         float rawAlpha = (in.isR8Mono > 0.5) ? texel.r : texel.a;
@@ -3338,7 +3369,7 @@ fragment float4 glyphQuadFragment(
         // Uses smooth 4-tap bilinear atlas texel gradients (ZERO 2x2 dfdx/dfdy pixel-quad Moiré!).
         if (in.sliceH > 0.001 && in.sliceH < 0.999) {
             float covWall = smoothstep(0.32, 0.64, rawAlpha);
-            if (covWall <= 0.12) discard_fragment();
+            if (covWall <= 0.12) return float4(0.0);
             float2 texelStep = 1.25 / atlasSz;
             float4 sL = atlasTex.sample(s, in.uv - float2(texelStep.x, 0.0));
             float4 sR = atlasTex.sample(s, in.uv + float2(texelStep.x, 0.0));
@@ -3381,7 +3412,7 @@ fragment float4 glyphQuadFragment(
             cov = mix(cov, smoothstep(0.28, 0.56, cov), saturate(in.retroSharp));
         }
         float a = cov * in.color.a;
-        if (a <= 0.002) discard_fragment();
+        if (a <= 0.002) return float4(0.0);
         return float4(in.color.rgb, a);
     }
 }

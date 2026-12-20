@@ -25,7 +25,8 @@ struct DocTableScene {
   /// The rows on show, in display order.
   let docs: [Doc]
   let frame: GroupFrame
-  let tracks: TableTracks
+  /// The columns as they are on screen (settling after the rows change).
+  let layout: ColumnLayout
   let sort: DocSort?
   let isExpanded: Bool
   let days: Days
@@ -33,6 +34,8 @@ struct DocTableScene {
   let hover: RowHover
   let rowStates: TableRowStates
   let header: HeaderMotion
+  /// Each row's morph, by its place in the table: what it shows while the invoice in it changes.
+  let morphs: [RowMorph]
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
 
@@ -43,7 +46,7 @@ struct DocTableScene {
                 borderWidthPt: Theme.hairlineWidth, clipPt: clip)
     ctx.addRect(frame.card, radiusPt: Float(M.cardRadius), fill: Theme.card, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, clipPt: clip)
-    let columns = tracks.tracks(from: frame.tracksX)
+    let columns = layout.tracks(from: frame.tracksX)
     drawHeader(ctx, columns)
     // The rows scroll under the pinned header, cut off along the card's top edge.
     let rows = frame.card.intersection(clip)
@@ -53,7 +56,7 @@ struct DocTableScene {
       for (i, doc) in docs.enumerated() {
         let row = frame.row(i)
         guard row.maxY > rows.minY, row.minY < rows.maxY else { continue }
-        drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns)
+        drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns, morph: morphs.indices.contains(i) ? morphs[i] : nil)
       }
     }
     if let more = frame.more { drawMore(ctx, more) }
@@ -174,7 +177,20 @@ struct DocTableScene {
   // MARK: Rows
 
   private func drawRow(_ ctx: RenderContext, _ doc: Doc, row: CGRect, stripe: Bool,
-                       columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
+                       columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)], morph: RowMorph?) {
+    /// A cell's primary text: morphing while the row changes invoice, plain otherwise.
+    func cell(_ cell: MorphCell, x: CGFloat, capsOn y: CGFloat, color: SIMD4<Float>, maxWidth: CGFloat? = nil) {
+      if let m = morph?.cells[cell] {
+        drawMorph(ctx, m, cell, anchor: x, capsOn: y, color: color, maxWidth: maxWidth)
+        return
+      }
+      let text = cell.text(doc)
+      let style = cell.style
+      let left = cell.isRightAligned ? x - style.width(text, ctx.atlas) : x
+      _ = ctx.drawText(text, xPt: Float(left), yPt: Float(style.top(centringCapsOn: y, scale: CGFloat(ctx.scale))),
+                       role: style.role, sizePt: style.size, color: color, maxWidthPt: maxWidth, clipPt: clip,
+                       features: style.features)
+    }
     let shown = rowStates.shown(doc.id)
     // The hovered row drops its stripe, so the hover fill is never stacked on one; once anything
     // is selected every row does, and the selection fills carry the table.
@@ -199,31 +215,28 @@ struct DocTableScene {
         drawAvatar(ctx, doc.clientId, in: avatar)
         let textX = avatar.maxX + M.avatarGap
         let room = minX + width - pad - textX
-        ctx.drawText(doc.name, xPt: Float(textX), yPt: Float(M.primary.top(centringCapsOn: primaryY, scale: CGFloat(ctx.scale))),
-                     role: M.primary.role, sizePt: M.primary.size, color: Theme.ink, maxWidthPt: room, clipPt: clip)
+        cell(.name, x: textX, capsOn: primaryY, color: Theme.ink, maxWidth: room)
         text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.ink(0.6))
       case .amount:
-        text(ctx, doc.cells.amount, M.primary, x: x, capsOn: primaryY, color: Theme.ink)
+        cell(.amount, x: x, capsOn: primaryY, color: Theme.ink)
         text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.ink(0.6))
       case .paid:
-        drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: doc.paidFraction)
-        text(ctx, doc.cells.paid, M.inline, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
+        drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction)
+        cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
       case .status:
-        let color: SIMD4<Float> = switch doc.tone {
-        case .due: Theme.overdue
-        case .paid: Theme.paid
-        default: Theme.ink
-        }
-        let neutral = doc.tone != .due && doc.tone != .paid
-        ctx.draw(.status(doc.tone), center: CGPoint(x: x + M.statusIcon / 2, y: midY), color: color,
-                 opacity: neutral ? 0.6 : 1, clip: clip)
-        text(ctx, doc.cells.status, M.inline, x: x + M.statusIcon + M.statusGap, capsOn: midY,
-             color: neutral ? Theme.ink(0.6) : color)
+        // The label takes the new tone's colour at once; the icon swaps on its own.
+        let (color, opacity) = Self.statusInk(doc.tone)
+        let iconTone = morph?.tone ?? doc.tone
+        let (iconColor, iconOpacity) = Self.statusInk(iconTone)
+        let icon = Icon.status(iconTone)
+        _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: icon.size,
+                       drawScale: Float(morph?.statusScale.value ?? 1), color: iconColor,
+                       opacity: iconOpacity * Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
+        cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: color * SIMD4(1, 1, 1, opacity))
       case .issued:
         let right = minX + width - pad
-        let date = M.primary.width(doc.cells.issued, ctx.atlas)
         let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
-        text(ctx, doc.cells.issued, M.primary, x: right - date, capsOn: primaryY, color: Theme.ink)
+        cell(.issued, x: right, capsOn: primaryY, color: Theme.ink)
         text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.ink(0.6))
       }
     }
@@ -295,18 +308,58 @@ struct DocTableScene {
   }
 
   /// `PaidRing`: a 2 pt track at r = 6, filled clockwise from 12 o'clock by the share paid.
+  /// `.paid-ring`: a 2 pt track on a 6 pt radius, and the paid share over it from the top,
+  /// clockwise, round-capped. Under half a percent the fill isn't drawn (a round cap would leave
+  /// a dot); a sweep's overshoot below zero draws nothing either.
   private func drawRing(_ ctx: RenderContext, center: CGPoint, fraction: Double) {
-    let rect = CGRect(x: center.x - M.ring / 2, y: center.y - M.ring / 2, width: M.ring, height: M.ring)
-    ctx.addRect(rect, radiusPt: Float(M.ring / 2), fill: .zero, border: Theme.ink(0.1), borderWidthPt: 2, clipPt: clip)
-    let share = min(1, max(0, fraction))
-    guard share > 0 else { return }
-    // Approximation until ZeroKit draws arcs: round 2 pt dots along the arc, round-capped like the web's stroke.
-    let radius: CGFloat = 6
-    let steps = max(2, Int((2 * .pi * radius * share * 4).rounded(.up)))
-    for i in 0...steps {
-      let angle = -CGFloat.pi / 2 + 2 * .pi * share * CGFloat(i) / CGFloat(steps)
-      let p = CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
-      ctx.addRect(CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2), radiusPt: 1, fill: Theme.overdue, clipPt: clip)
+    ctx.addArc(center: center, radiusPt: 6, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.ink(0.1),
+               clipPt: clip)
+    let share = Float(min(1, fraction))
+    guard share * 100 >= 0.5 else { return }
+    ctx.addArc(center: center, radiusPt: 6, startRad: -.pi / 2, sweepRad: 2 * .pi * share, lineWidthPt: 2,
+               color: Theme.overdue, clipPt: clip)
+  }
+
+  /// A status's icon and label ink: overdue and paid in their colours, the rest at 60% ink.
+  static func statusInk(_ tone: Doc.Tone) -> (SIMD4<Float>, Float) {
+    switch tone {
+    case .due: (Theme.overdue, 1)
+    case .paid: (Theme.paid, 1)
+    default: (Theme.ink, 0.6)
+    }
+  }
+
+  /// A morphing cell (`letter-morph.ts`): the still start, the old rest leaving upward, the new
+  /// letters rising, all inside the cell's line with room for ink above and below, fading over
+  /// its last 0.15 em. `anchor` is the cell's start (its end for right-aligned text).
+  private func drawMorph(_ ctx: RenderContext, _ m: LetterMorph, _ cell: MorphCell, anchor: CGFloat, capsOn y: CGFloat,
+                         color: SIMD4<Float>, maxWidth: CGFloat?) {
+    let style = cell.style
+    // `.doc-name` hides its overflow, and its box is the new name's width from the first frame:
+    // the old name is cut there as it leaves. The other cells don't clip sideways.
+    var clip = self.clip
+    if cell == .name {
+      let width = min(style.width(m.to, ctx.atlas), maxWidth ?? .infinity)
+      let box = CGRect(x: anchor, y: -1e6, width: max(0, width), height: 2e6)
+      clip = clip.intersection(box)
+    }
+    let scale = CGFloat(ctx.scale)
+    let top = style.top(centringCapsOn: y, scale: scale)
+    // The cell's box from its baseline: a 10 pt line puts the baseline 9.5 pt down (13 pt Geist,
+    // ascent and descent rounded to 13 and 4), a 13 pt line 11 pt down; the name adds 4 pt above.
+    let baseline = top + style.size * TextStyle.ascent
+    let boxTop = baseline - (cell.boxHeight == 13 ? 11 : 9.5) - (cell == .name ? 4 : 0)
+    let ink = LetterMorph.ink * style.size
+    func draw(_ text: String, _ x: CGFloat, _ dy: CGFloat) {
+      guard !text.isEmpty else { return }
+      _ = ctx.drawText(text, xPt: Float(anchor + x), yPt: Float(top + dy), role: style.role, sizePt: style.size,
+                   color: color, clipPt: clip, features: style.features)
+    }
+    ctx.withGlyphBand(topPt: boxTop - ink, bottomPt: boxTop + cell.boxHeight + ink,
+                      featherPt: LetterMorph.fade * style.size) {
+      draw(m.kept, m.startX, 0)
+      draw(m.old, m.oldX, m.oldOffset)
+      for (i, letter) in m.letters.enumerated() { draw(letter.text, letter.x, m.letterOffset(i)) }
     }
   }
 

@@ -1,0 +1,75 @@
+import CoreGraphics
+import XCTest
+import ZeroKitCore
+@testable import SubstrateCore
+
+/// Every character is 6 pt wide.
+private final class SixPoint: TextMeasuring {
+  func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat {
+    CGFloat(text.count) * 6
+  }
+}
+
+final class LetterMorphTests: XCTestCase {
+  func testTheSharedStartStaysStill() {
+    let m = LetterMorph(from: "Dec 18th", to: "Dec 15th", style: DocTableMetrics.primary, boxHeight: 10,
+                        rightAligned: false, measurer: SixPoint())
+    XCTAssertEqual(m.kept, "Dec 1")
+    XCTAssertEqual(m.old, "8th")
+    XCTAssertEqual(m.oldX, 30)
+    XCTAssertEqual(m.letters.map(\.text), ["5", "t", "h"])
+    XCTAssertEqual(m.letters.first?.x, 30)
+  }
+
+  func testEndAlignedTextMorphsWholeWhenItsWidthChanges() {
+    let m = LetterMorph(from: "Dec 8th", to: "Dec 18th", style: DocTableMetrics.primary, boxHeight: 10,
+                        rightAligned: true, measurer: SixPoint())
+    XCTAssertEqual(m.kept, "")
+    XCTAssertEqual(m.oldX, -42)
+    XCTAssertEqual(m.startX, -48)
+    XCTAssertEqual(m.letters.count, 8)
+  }
+
+  func testLettersRiseIntoPlaceAndTheOldLeaves() {
+    var m = LetterMorph(from: "$620.00", to: "$180.00", style: DocTableMetrics.primary, boxHeight: 10,
+                        rightAligned: false, measurer: SixPoint())
+    XCTAssertEqual(m.letterOffset(0), m.travel, "new letters start below the line")
+    XCTAssertEqual(m.oldOffset, 0)
+    var frames = 0
+    while !m.isDone, frames < 1000 {
+      m.advance(dtMs: 1000 / 120)
+      frames += 1
+    }
+    XCTAssertTrue(m.isDone)
+    XCTAssertEqual(m.oldOffset, -m.travel)
+    for i in m.letters.indices { XCTAssertEqual(m.letterOffset(i), 0, accuracy: 0.01) }
+  }
+}
+
+final class ColumnFitTests: XCTestCase {
+  private func tracks(_ client: CGFloat) -> TableTracks? {
+    TableTracks(content: [.client: client, .amount: 60, .paid: 50, .status: 80, .issued: 90], available: 800)
+  }
+
+  func testTheFirstFitIsAtOnceAndANewOneSettles() {
+    var fit = ColumnFit()
+    fit.settle(on: tracks(200), reduceMotion: false)
+    XCTAssertEqual(fit.applied, ColumnLayout(tracks(200)!))
+    XCTAssertFalse(fit.isSettling)
+    fit.settle(on: tracks(120), reduceMotion: false)
+    XCTAssertTrue(fit.isSettling)
+    XCTAssertEqual(fit.applied?.widths[.client], tracks(200)!.widths[.client], "moves from the next frame")
+    var t = 0.0
+    while fit.advance(dtMs: 1000 / 120) { t += 1000 / 120 }
+    XCTAssertEqual(t, 300, accuracy: 17)
+    XCTAssertEqual(fit.applied, ColumnLayout(tracks(120)!))
+  }
+
+  func testReducedMotionFitsAtOnce() {
+    var fit = ColumnFit()
+    fit.settle(on: tracks(200), reduceMotion: true)
+    fit.settle(on: tracks(120), reduceMotion: true)
+    XCTAssertFalse(fit.isSettling)
+    XCTAssertEqual(fit.applied, ColumnLayout(tracks(120)!))
+  }
+}

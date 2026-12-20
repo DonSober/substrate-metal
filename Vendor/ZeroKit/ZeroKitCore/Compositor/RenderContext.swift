@@ -448,6 +448,7 @@ public struct GlyphInstanceGPU {
     public var xform: SIMD4<Float>      // pivotPx.xy, sinA, cosA (default 0,0,0,1)
     public var blur: SIMD4<Float>       // x: Gaussian sigma in px (0 = sharp), yz: atlas UV per px
     public var uvBounds: SIMD4<Float>   // the glyph's own atlas cell, which blur samples stay inside
+    public var band: SIMD4<Float> = .zero // z > 0: shown only between y = x and y = y px, fading over z px
 
     public init(rect: SIMD4<Float>, uvRect: SIMD4<Float>, color: SIMD4<Float>, clipRect: SIMD4<Float>, isColorGlyph: Float, isR8Mono: Float, vibrancyMode: Float = 0, retroSharp: Float = 0, xform: SIMD4<Float> = SIMD4<Float>(0, 0, 0, 1), blur: SIMD4<Float> = .zero, uvBounds: SIMD4<Float> = .zero) {
         self.rect = rect
@@ -1333,6 +1334,41 @@ public final class RenderContext {
             self.palette = prevP
         }
         body()
+    }
+
+    /// A circular arc stroked `lineWidthPt` wide with round caps, as SVG draws a dashed circle's
+    /// stroke: centred on `center`, radius `radiusPt`, from `startRad` (0 is +x, y down) through
+    /// `sweepRad` clockwise.
+    public func addArc(center: CGPoint, radiusPt: Float, startRad: Float, sweepRad: Float, lineWidthPt: Float,
+                       color: SIMD4<Float>, opacity: Float = 1, clipPt: CGRect? = nil, layer: RenderLayer = .baseChrome) {
+        guard sweepRad > 0, opacity > 0.002 else { return }
+        let reach = CGFloat(radiusPt + lineWidthPt)
+        let box = CGRect(x: center.x - reach, y: center.y - reach, width: reach * 2, height: reach * 2)
+        let half = min(sweepRad, 2 * .pi) / 2
+        let inst = UIInstanceGPU(
+            rect: toPx(box),
+            clipRect: toClipPx(clipPt),
+            fillColor: color,
+            params0: SIMD4<Float>(Float(reach) * scale, 0, 0.0, opacity),
+            params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, 0, backdrop.time, scale),
+            params2: SIMD4<Float>(0, 0, 1, 1),
+            params3: SIMD4<Float>(startRad + half, half, radiusPt * scale, lineWidthPt * 0.5 * scale)
+        )
+        layerUI[layer.rawValue].append(inst)
+    }
+
+    /// Shows the glyphs drawn in `body` only between `topPt` and `bottomPt`, fading out over
+    /// `featherPt` at each edge (a CSS mask gradient across a clipped line).
+    public func withGlyphBand(topPt: CGFloat, bottomPt: CGFloat, featherPt: CGFloat, _ body: () -> Void) {
+        let starts = layerGlyphs.map { $0.map(\.count) }
+        body()
+        let band = SIMD4<Float>(Float(topPt) * scale, Float(bottomPt) * scale, max(Float(featherPt) * scale, 0.001), 0)
+        for l in 0..<layerGlyphs.count {
+            for p in 0..<layerGlyphs[l].count {
+                let from = p < starts[l].count ? starts[l][p] : 0
+                for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].band = band }
+            }
+        }
     }
 
     /// Applies a 2D rigid-body translation + rotation around `pivotPt` to ALL GPU primitives

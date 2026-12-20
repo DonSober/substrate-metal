@@ -41,3 +41,10 @@ blur on small groups.
 13. **Glyph blur.** `drawSymbol(blurPt:)` blurs a monochrome symbol as CSS `filter: blur()` does
     (the value is the Gaussian's standard deviation). The quad grows by three sigmas; the glyph
     fragment shader sums a 13 × 13 Gaussian grid over the atlas, clamped to the glyph's own cell.
+14. **Glyph bands.** `withGlyphBand(topPt:bottomPt:featherPt:_:)` shows the glyphs drawn inside it
+    only between two heights, fading over `featherPt` at each edge: CSS's clipped line with a mask
+    gradient, as Substrate's letter morph draws it. The glyph fragment shader moved its shading into
+    `glyphShade` and applies the band after it.
+15. **Arcs.** `addArc(center:radiusPt:startRad:sweepRad:lineWidthPt:color:)` strokes a circular arc
+    with round caps (an SVG circle's dashed stroke), from an exact arc distance (`sdArc`) in the
+    generic rect shader, which reads it from `params3` when its radius (z) is positive.
