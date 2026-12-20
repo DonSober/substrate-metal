@@ -13,6 +13,12 @@
    letter-spacing per style, not per size, so this is per call. Truncation (`maxWidthPt`) still
    measures without features.
 5. `GeistFonts.isRegistered` is `nonisolated(unsafe)`: written once at launch, read after. Registering again (the "already registered" error) keeps it true: it is set from whether Geist resolves.
+6. `RenderContext.withClip(_:_:)`: a scoped rectangular clip that every draw (through `toClipPx`)
+   and every registered hit region inside it is intersected with, so a scrolling panel clips its
+   content without passing `clipPt` to each call.
+7. Gradient mode 4 (`gradientAxis: 4`) in the UI shader: CSS's `linear-gradient(45deg, …)`, from
+   the bottom-left corner (`fill`) to the top-right (`fillBottom`). Modes 0 to 3 are unchanged:
+   0 vertical, 1 horizontal, 2 top-left to bottom-right.
 
 Still to add in this milestone: per-corner radii (the pager's 4 pt inner corners), rounded clips,
 blur on small groups.

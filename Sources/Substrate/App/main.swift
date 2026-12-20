@@ -34,6 +34,7 @@ func makeCanvas(today: Date, viewport: CGSize, appearance: Appearance) throws ->
 func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                             appearance: options.appearance)
+  controller.page.scroll(by: options.scrollY)
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.
   let frames = Int((options.atMs * 120 / 1000).rounded())

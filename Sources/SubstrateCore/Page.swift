@@ -82,6 +82,7 @@ public final class Page {
     if changes.contains(.layout) {
       motion.moveLayoutIndicator(to: state.layout)
     }
+    holdScroll()
     return !changes.isEmpty
   }
 
@@ -97,7 +98,10 @@ public final class Page {
   public func editSearch(_ mutate: (inout TextEditorState) -> Void) {
     let before = state.search.text
     state.editSearch(mutate)
-    if state.search.text != before { regroup() }
+    if state.search.text != before {
+      regroup()
+      holdScroll()
+    }
   }
 
   /// Re-measures text after the fonts change (for example when the system text size changes).
@@ -116,43 +120,93 @@ public final class Page {
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
-    if layout.viewport != viewport { layout = PageLayout(viewport: viewport) }
+    if layout.viewport != viewport {
+      layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
+      setScroll(layout.scrollY)
+    }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
-    PeriodBarScene(
-      layout: layout,
-      period: state.period,
-      labels: state.labels,
-      previousLabels: motion.previousLabels,
-      widths: motion.periodBarWidths,
-      labelProgress: motion.labelProgress,
-      rangeAlpha: motion.rangeAlpha,
-      appearance: appearance
-    ).draw(in: ctx)
-    if state.layout == .list { drawList(ctx) }
-    searchTextLayout = ToolbarScene(
-      layout: layout,
-      selectedLayout: state.layout,
-      indicatorPosition: motion.layoutIndicatorPosition,
-      search: state.search,
-      isSearchFocused: state.isSearchFocused,
-      appearance: appearance
-    ).draw(in: ctx)
-  }
-
-  /// The list layout: one table per group, stacked under the toolbar.
-  private func drawList(_ ctx: RenderContext) {
-    var y = ListLayout.top(layout)
-    for group in groups {
-      let shown = shownDocs(group)
-      let hasMore = group.limit.map { group.docs.count > $0 } ?? false
-      let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown.count,
-                             hasMore: hasMore)
-      y += frame.height
-      guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { continue }
-      DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
-                    isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
-                    clip: layout.panel).draw(in: ctx)
+    // The panel's content scrolls inside its box (`.panel`: `overflow: hidden auto`).
+    ctx.withClip(layout.panel) {
+      PeriodBarScene(
+        layout: layout,
+        period: state.period,
+        labels: state.labels,
+        previousLabels: motion.previousLabels,
+        widths: motion.periodBarWidths,
+        labelProgress: motion.labelProgress,
+        rangeAlpha: motion.rangeAlpha,
+        appearance: appearance
+      ).draw(in: ctx)
+      if state.layout == .list {
+        for (group, frame) in groupFrames() { drawTable(ctx, group, frame) }
+      }
+      searchTextLayout = ToolbarScene(
+        layout: layout,
+        selectedLayout: state.layout,
+        indicatorPosition: motion.layoutIndicatorPosition,
+        search: state.search,
+        isSearchFocused: state.isSearchFocused,
+        appearance: appearance
+      ).draw(in: ctx)
     }
   }
+
+  // MARK: Scrolling
+
+  /// The furthest the panel can scroll for its content now.
+  private var contentMaxScroll: CGFloat {
+    let restingBottom = (groupFrames().last.map { $0.1.top + $0.1.height } ?? ListLayout.top(layout)) + layout.scrollY
+    return max(0, restingBottom + PageLayout.panelPadding - layout.panel.maxY)
+  }
+
+  /// `scroll-floor.tsx`: when the content gets shorter the view stays where it is rather than
+  /// jumping up; scrolling back up gives the room up, and it never comes back.
+  private var heldMaxScroll: CGFloat = 0
+
+  /// Scrolls the panel by `dy` points (positive reads further down). Returns whether it moved.
+  @discardableResult
+  public func scroll(by dy: CGFloat) -> Bool {
+    let before = layout.scrollY
+    setScroll(before + dy)
+    return layout.scrollY != before
+  }
+
+  private func setScroll(_ y: CGFloat) {
+    let contentMax = contentMaxScroll
+    let limit = max(contentMax, min(heldMaxScroll, layout.scrollY))
+    let clamped = min(max(0, y), limit)
+    heldMaxScroll = clamped > contentMax ? clamped : 0
+    if clamped != layout.scrollY { layout = PageLayout(viewport: layout.viewport, scrollY: clamped) }
+  }
+
+  /// Holds the scroll position against content that just got shorter (call after any change).
+  private func holdScroll() {
+    heldMaxScroll = max(heldMaxScroll, layout.scrollY)
+    setScroll(layout.scrollY)
+  }
+
+  // MARK: List
+
+  /// Each group with its frame, stacked under the toolbar, scrolled and pinned.
+  private func groupFrames() -> [(DocGroup, GroupFrame)] {
+    var y = ListLayout.top(layout)
+    return groups.map { group in
+      let shown = shownDocs(group).count
+      let hasMore = group.limit.map { group.docs.count > $0 } ?? false
+      let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown,
+                             hasMore: hasMore, pinLine: layout.pinLine)
+      y += frame.height
+      return (group, frame)
+    }
+  }
+
+  private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
+    let shown = shownDocs(group)
+    guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
+    DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
+                  isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
+                  clip: layout.panel).draw(in: ctx)
+  }
+
 }

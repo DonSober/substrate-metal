@@ -2502,7 +2502,9 @@ fragment float4 uiSurfaceFragment(
         float gradMode = in.params1.y;
         float2 uvLocal = clamp(in.localTopLeft / max(in.rect.zw, float2(1.0)), 0.0, 1.0);
         float gradT = uvLocal.y;
-        if (gradMode > 2.5) {
+        if (gradMode > 3.5) {
+            gradT = saturate((uvLocal.x + 1.0 - uvLocal.y) * 0.5); // CSS 45deg (Substrate)
+        } else if (gradMode > 2.5) {
             gradT = saturate(length(uvLocal - float2(0.5)) * 1.414);
         } else if (gradMode > 1.5) {
             gradT = (uvLocal.x + uvLocal.y) * 0.5;
@@ -2869,7 +2871,9 @@ fragment float4 uiSurfaceFragment(
     float gradMode = in.params1.y;
     float2 uvLocal = clamp(in.localTopLeft / max(in.rect.zw, float2(1.0)), 0.0, 1.0);
     float gradT = uvLocal.y;
-    if (gradMode > 2.5) {
+    if (gradMode > 3.5) {
+        gradT = saturate((uvLocal.x + 1.0 - uvLocal.y) * 0.5); // CSS 45deg (Substrate)
+    } else if (gradMode > 2.5) {
         gradT = saturate((uvLocal.y - 0.5) * 2.0);
     } else if (gradMode > 1.5) {
         gradT = saturate((uvLocal.x + uvLocal.y) * 0.5);

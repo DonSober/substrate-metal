@@ -29,10 +29,14 @@ struct DocTableScene {
                 borderWidthPt: Theme.hairlineWidth, clipPt: clip)
     let columns = tracks.tracks(from: frame.tracksX)
     drawHeader(ctx, columns)
-    for (i, doc) in docs.enumerated() {
-      let row = frame.row(i)
-      guard row.maxY > clip.minY, row.minY < clip.maxY else { continue }
-      drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns)
+    // The rows scroll under the pinned header, cut off along the card's top edge.
+    let rows = frame.card.intersection(clip)
+    ctx.withClip(frame.card) {
+      for (i, doc) in docs.enumerated() {
+        let row = frame.row(i)
+        guard row.maxY > rows.minY, row.minY < rows.maxY else { continue }
+        drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns)
+      }
     }
     if let more = frame.more { drawMore(ctx, more) }
   }

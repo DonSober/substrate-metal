@@ -22,21 +22,39 @@ struct ToolbarScene {
 
   private typealias M = PeriodBarMetrics
 
+  /// The toolbar sticks over the list, so it draws a layer above it: within a layer ZeroKit draws
+  /// every rect before any text, so a fill on the list's layer couldn't cover the rows' text.
+  static let layer: RenderLayer = .cards
+
   /// Returns the search field's text layout, which text input needs for caret and IME geometry.
   func draw(in ctx: RenderContext) -> TextEditorLayout {
+    drawBackground(ctx)
     drawViewToggle(ctx)
     drawFilter(ctx)
     return drawSearch(ctx)
   }
 
+  /// `.toolbar`'s fill: solid canvas down to the controls' bottom edge, then fading out over the
+  /// 32 pt below, so the list scrolls away beneath it.
+  private func drawBackground(_ ctx: RenderContext) {
+    let bar = layout.toolbar
+    let solid = bar.height - PageLayout.toolbarFade
+    ctx.addRect(CGRect(x: bar.minX, y: bar.minY, width: bar.width, height: solid), fill: Theme.canvas,
+                layer: Self.layer)
+    var clear = Theme.canvas
+    clear.w = 0
+    ctx.addRect(CGRect(x: bar.minX, y: bar.minY + solid, width: bar.width, height: PageLayout.toolbarFade),
+                fill: Theme.canvas, fillBottom: clear, gradientAxis: 0, layer: Self.layer)
+  }
+
   private func drawViewToggle(_ ctx: RenderContext) {
     let toggle = layout.viewToggle
-    Chrome.tray(ctx, toggle)
+    Chrome.tray(ctx, toggle, layer: Self.layer)
     func item(_ position: CGFloat) -> CGRect {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
-    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons)
+    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, layer: Self.layer)
     let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     for mode in LayoutMode.allCases {
       let rect = item(CGFloat(mode.rawValue))
@@ -50,9 +68,9 @@ struct ToolbarScene {
 
   private func drawFilter(_ ctx: RenderContext) {
     let filter = layout.filter
-    Chrome.tray(ctx, filter)
+    Chrome.tray(ctx, filter, layer: Self.layer)
     let face = filter.insetBy(dx: M.inset, dy: M.inset)
-    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons)
+    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, layer: Self.layer)
     ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink, opacity: 0.8, layer: iconLayer)
     // The status menu it opens lands with the menus in M2.
     Chrome.button(ctx, id: HitID.filter, rect: filter, label: "Filter by status")

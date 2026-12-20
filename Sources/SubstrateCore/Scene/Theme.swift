@@ -15,9 +15,10 @@ public enum Theme {
   public static let hairlineWidth: Float = 0.5
   /// `--wash`: ink at 4%, the rail's hover and current-page fill.
   public static let wash = ink(0.04)
-  /// `.avatar`: a 45° gradient between two violets (clipped to sRGB from the web's P3).
-  public static let avatarTop = SIMD4<Float>(0.5922, 0.5686, 1, 1)
-  public static let avatarBottom = SIMD4<Float>(0.4784, 0.4510, 1, 1)
+  /// `.avatar`: `linear-gradient(45deg, …)` from `oklch(63.41% 0.2016 281.22)` at the bottom-left
+  /// to `oklch(70.942% 0.15754 284.099)` at the top-right, clipped to sRGB.
+  public static let avatarStart = SIMD4<Float>(0.4784, 0.4510, 1, 1)
+  public static let avatarEnd = SIMD4<Float>(0.5922, 0.5686, 1, 1)
   /// `.avatar` edge: ink at 20%.
   public static let avatarEdge = ink(0.2)
   /// `.panel` corner radius.

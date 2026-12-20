@@ -62,6 +62,31 @@ final class DocTableTests: XCTestCase {
     XCTAssertEqual(first.available, 790)
   }
 
+  func testToolbarSticksAndSectionsPin() {
+    let viewport = PageLayout.referenceViewport
+    XCTAssertEqual(PageLayout(viewport: viewport, scrollY: 300).toolbarControlsY, 185)
+    // The toolbar reaches the panel's top edge at 453 and the first section's pin with it.
+    let stuck = PageLayout(viewport: viewport, scrollY: 520)
+    XCTAssertEqual(stuck.toolbarControlsY, 32)
+    XCTAssertEqual(stuck.toolbar, CGRect(x: 349, y: 8, width: 800, height: 88))
+    XCTAssertEqual(stuck.pinLine, 96)
+    XCTAssertEqual(stuck.periodBar.minY, 32 - 520)
+
+    let top = ListLayout.top(stuck)
+    XCTAssertEqual(top, 29)
+    let frame = GroupFrame(top: top, width: 800, x: 349, rows: 3, hasMore: true, pinLine: stuck.pinLine)
+    XCTAssertEqual(frame.pinOffset, 67)
+    XCTAssertEqual(frame.label.minY, 96)
+    XCTAssertEqual(frame.headerRow.minY, 130)
+    XCTAssertEqual(frame.card.minY, 162)
+    XCTAssertEqual(frame.card.maxY, top + 66 + 160, "the card's foot scrolls")
+    XCTAssertEqual(frame.row(1).minY, top + 66 + 2 + 52, "rows scroll freely")
+    // With only the last row left the section lets go.
+    let gone = GroupFrame(top: -200, width: 800, x: 349, rows: 3, hasMore: true, pinLine: 96)
+    XCTAssertEqual(gone.pinOffset, 104)
+    XCTAssertEqual(gone.label.minY, -96)
+  }
+
   func testFittingDropsColumnsByPriority() throws {
     let content: [DocColumn: CGFloat] = [.client: 173, .amount: 94, .paid: 73, .status: 100, .issued: 132]
     let roomy = try XCTUnwrap(TableTracks(content: content, available: 790))

@@ -22,8 +22,9 @@ struct ShellScene {
     }
 
     let avatar = layout.avatar
-    ctx.addRect(avatar, radiusPt: Float(avatar.height / 2), fill: Theme.avatarTop, fillBottom: Theme.avatarBottom,
-                gradientAxis: 1, border: Theme.avatarEdge, borderWidthPt: Theme.hairlineWidth)
+    // `linear-gradient(45deg, …)`: the deeper violet at the bottom-left, the lighter at the top-right.
+    ctx.addRect(avatar, radiusPt: Float(avatar.height / 2), fill: Theme.avatarStart, fillBottom: Theme.avatarEnd,
+                gradientAxis: 4, border: Theme.avatarEdge, borderWidthPt: Theme.hairlineWidth)
     ctx.registerHit(HitRegion(id: HitID.account, rectPt: avatar, role: .button, label: "Account", isInteractive: false))
 
     // `.panel`: a hairline inside its rounded edge.

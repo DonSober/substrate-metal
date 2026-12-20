@@ -1,5 +1,5 @@
 // Captures the web reference at 1440x900, 2x, with the fixed clock.
-//   node web-capture.mjs ../shots/web/rest.png [--boxes ../shots/web/rest-boxes.json]
+//   node web-capture.mjs ../shots/web/rest.png [--boxes ../shots/web/rest-boxes.json] [--scroll 600]
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -19,12 +19,19 @@ export async function openWeb({ headless = true } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , out, flag, boxesOut] = process.argv;
-  if (!out) { console.error("usage: node web-capture.mjs out.png [--boxes out.json]"); process.exit(64); }
-  const { browser, page } = await openWeb();
+  const [, , out, ...flags] = process.argv;
+  const option = (name) => { const i = flags.indexOf(name); return i >= 0 ? flags[i + 1] : undefined; };
+  const boxesOut = option("--boxes");
+  const scroll = Number(option("--scroll") ?? 0);
+  if (!out) { console.error("usage: node web-capture.mjs out.png [--boxes out.json] [--scroll y]"); process.exit(64); }
+  const { browser, page, step } = await openWeb();
+  if (scroll) {
+    await page.evaluate((y) => { document.querySelector(".panel").scrollTop = y; }, scroll);
+    await step(12);
+  }
   mkdirSync(dirname(out), { recursive: true });
   await page.screenshot({ path: out });
-  if (flag === "--boxes" && boxesOut) {
+  if (boxesOut) {
     const dump = await page.evaluate(() => {
       const items = [];
       for (const el of document.querySelectorAll("*")) {

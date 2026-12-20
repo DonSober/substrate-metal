@@ -22,13 +22,17 @@ public struct PageLayout: Equatable, Sendable {
   static let filterWidth: CGFloat = 44
 
   public let viewport: CGSize
+  /// How far the panel has scrolled. The period bar, the hero and the list move with it; the
+  /// toolbar sticks to the panel's top edge once it gets there.
+  public let scrollY: CGFloat
   public let rail: CGRect
   public let panel: CGRect
   /// The centred content column. Its height runs to the panel's bottom; content may scroll past it.
   public let column: CGRect
 
-  public init(viewport: CGSize) {
+  public init(viewport: CGSize, scrollY: CGFloat = 0) {
     self.viewport = viewport
+    self.scrollY = scrollY
     let inset = Self.shellInset
     rail = CGRect(x: inset, y: inset, width: Self.railWidth, height: viewport.height - 2 * inset)
     let panelX = rail.maxX + inset
@@ -63,7 +67,7 @@ public struct PageLayout: Equatable, Sendable {
   // MARK: Period bar (`.period-bar`)
 
   public var periodBar: CGRect {
-    CGRect(x: column.minX, y: column.minY, width: column.width, height: PeriodBarMetrics.height)
+    CGRect(x: column.minX, y: column.minY - scrollY, width: column.width, height: PeriodBarMetrics.height)
   }
 
   /// `.new-invoice`: 40 × 30, right-aligned, 1 pt down so it centres on the 32 pt bar.
@@ -73,9 +77,31 @@ public struct PageLayout: Equatable, Sendable {
 
   // MARK: Toolbar (`.toolbar`)
 
-  public var toolbarControlsY: CGFloat {
+  /// Where the toolbar's controls sit with the panel unscrolled.
+  public var restingToolbarControlsY: CGFloat {
     column.minY + Self.heroHeight + Self.toolbarTop + Self.toolbarControlsInset
   }
+
+  /// `.toolbar` is sticky at the panel's top edge (`top: -24px` against the panel's padding).
+  public var toolbarControlsY: CGFloat {
+    max(restingToolbarControlsY - scrollY, panel.minY + Self.toolbarControlsInset)
+  }
+
+  /// The toolbar's box: 24 pt of padding, the controls, and 32 pt below them that fades out.
+  public var toolbar: CGRect {
+    CGRect(x: column.minX, y: toolbarControlsY - Self.toolbarControlsInset, width: column.width,
+           height: Self.toolbarControlsInset + Self.controlHeight + Self.toolbarFade)
+  }
+
+  static let toolbarFade: CGFloat = 32
+
+  /// Where pinned section headers stick: the stuck toolbar's bottom edge.
+  public var pinLine: CGFloat {
+    panel.minY + Self.toolbarControlsInset + Self.controlHeight + Self.toolbarFade
+  }
+
+  /// The panel keeps 24 pt of padding under its content.
+  static let panelPadding: CGFloat = 24
 
   public var viewToggle: CGRect {
     CGRect(x: column.minX, y: toolbarControlsY, width: Self.viewToggleWidth, height: Self.controlHeight)

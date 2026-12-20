@@ -7,29 +7,30 @@ enum Chrome {
   static let textTopOffset: Float = -8
 
   /// A group tray: ink at 2% inside a hairline (`--group-bg`, `--hairline`).
-  static func tray(_ ctx: RenderContext, _ rect: CGRect) {
+  static func tray(_ ctx: RenderContext, _ rect: CGRect, layer: RenderLayer = .baseChrome) {
     ctx.addRect(rect, radiusPt: Float(min(PeriodBarMetrics.trayRadius, rect.height / 2)), fill: Theme.groupFill,
-                border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
+                border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, layer: layer)
   }
 
   /// A raised pill: white at 40%, a hairline inside, a faint shadow under (`--pill-bg`).
-  static func pill(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1) {
+  static func pill(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     guard rect.width > 0.5, opacity > 0.002 else { return }
     let radius = Float(rect.height / 2)
-    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 1, color: Theme.pillShadow, opacity: opacity)
+    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 1, color: Theme.pillShadow, opacity: opacity,
+                      layer: layer)
     ctx.addRect(rect, radiusPt: radius, fill: Theme.pillFill, border: Theme.hairline,
-                borderWidthPt: Theme.hairlineWidth, opacity: opacity)
+                borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: layer)
   }
 
   /// A button's face. Returns the layer its label or icon must be drawn on: glass composites on
   /// its own layer, so content drawn beneath it would sit under the glass.
   @discardableResult
   static func buttonFace(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface,
-                         opacity: Float = 1) -> RenderLayer {
+                         opacity: Float = 1, layer: RenderLayer = .baseChrome) -> RenderLayer {
     switch surface {
     case .web:
-      pill(ctx, rect, opacity: opacity)
-      return .baseChrome
+      pill(ctx, rect, opacity: opacity, layer: layer)
+      return layer
     case .glass:
       ctx.addLiquidGlass(rect, radiusPt: Float(rect.height / 2), opacity: opacity, layer: .glassChrome)
       return .glassChrome

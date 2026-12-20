@@ -66,7 +66,7 @@ struct PeriodBarScene {
     // New invoice: a dark tray, shaded toward its foot, holding a faintly lit pill with a white plus.
     let newInvoice = layout.newInvoice
     ctx.addRect(newInvoice, radiusPt: Float(newInvoice.height / 2), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot,
-                gradientAxis: 1)
+                gradientAxis: 0)
     let face = newInvoice.insetBy(dx: 2, dy: 2) // `.new-invoice` padding 2 px; `.new-invoice-face` 36 × 26
     ctx.addRect(face, radiusPt: Float(face.height / 2), fill: Theme.newInvoiceFace)
     ctx.draw(.newInvoice, center: CGPoint(x: face.midX, y: face.midY), color: Theme.white)

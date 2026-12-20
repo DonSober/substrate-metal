@@ -1248,7 +1248,28 @@ public final class RenderContext {
     public var currentHitRegions: [HitRegion] { hitRegions }
 
     public func registerHit(_ region: HitRegion) {
-        hitRegions.append(region)
+        guard let scoped = scopedClipPt else {
+            hitRegions.append(region)
+            return
+        }
+        let clip = region.clipRectPt.map { $0.intersection(scoped) } ?? scoped
+        hitRegions.append(HitRegion(
+            id: region.id, rectPt: region.rectPt, clipRectPt: clip, zOrder: region.zOrder, role: region.role,
+            label: region.label, value: region.value, groupID: region.groupID, isSelected: region.isSelected,
+            isEnabled: region.isEnabled, isInteractive: region.isInteractive, bodyPivotPt: region.bodyPivotPt,
+            bodyAngleRad: region.bodyAngleRad))
+    }
+
+    /// The clip every draw and hit region inside `withClip` is held to (Substrate addition).
+    public private(set) var scopedClipPt: CGRect?
+
+    /// Runs `body` with everything it draws and every hit region it registers clipped to `rectPt`,
+    /// intersected with any clip already in force and with each call's own `clipPt`.
+    public func withClip<T>(_ rectPt: CGRect, _ body: () throws -> T) rethrows -> T {
+        let outer = scopedClipPt
+        scopedClipPt = outer.map { $0.intersection(rectPt) } ?? rectPt
+        defer { scopedClipPt = outer }
+        return try body()
     }
 
     public func registerScrollbar(_ geom: ScrollbarGeometry) {
@@ -1271,7 +1292,13 @@ public final class RenderContext {
 
     @inline(__always)
     public func toClipPx(_ clipPt: CGRect?) -> SIMD4<Float> {
-        guard let c = clipPt else { return .zero }
+        let combined: CGRect? = switch (clipPt, scopedClipPt) {
+        case (nil, nil): nil
+        case (let own?, nil): own
+        case (nil, let scoped?): scoped
+        case (let own?, let scoped?): own.intersection(scoped)
+        }
+        guard let c = combined else { return .zero }
         // CRITICAL: A non-nil empty/null clip rect (e.g. from `cardRect.intersection(viewport)` when scrolled offscreen)
         // MUST reject all fragments rather than collapsing to `.zero` (which the shader treats as unclipped!).
         if c.isNull || c.isEmpty || c.width <= 0 || c.height <= 0 {
