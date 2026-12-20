@@ -35,6 +35,13 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                             appearance: options.appearance)
   controller.page.scroll(by: options.scrollY)
+  for (i, point) in options.pointer.enumerated() {
+    controller.page.pointerMoved(to: point, over: nil)
+    // Every point but the last settles before the next.
+    if i < options.pointer.count - 1 {
+      for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) }
+    }
+  }
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.
   let frames = Int((options.atMs * 120 / 1000).rounded())

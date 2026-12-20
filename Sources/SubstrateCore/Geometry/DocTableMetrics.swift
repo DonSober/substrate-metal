@@ -74,6 +74,8 @@ public enum DocTableMetrics {
   public static let cardPadding: CGFloat = 2
   public static let rowHeight: CGFloat = 52
   public static let rowRadius: CGFloat = 10
+  /// `.doc-cell-check`'s padding at the end of the 30 pt lead track.
+  public static let checkInset: CGFloat = 2
   public static let headerRowHeight: CGFloat = 30
   /// "Show more": 3 pt under the card, 28 tall.
   public static let moreGap: CGFloat = 3

@@ -7,6 +7,8 @@ import SubstrateCore
 ///     swift run Substrate --snapshot shots/x.png [--change month] [--at 300] [--size 1440x900]
 ///     add --buttons web to draw button faces as the web's pills instead of liquid glass
 ///     add --scroll 600 to scroll the panel that many points down first
+///     add --pointer 700,640 to rest the pointer there; --pointer 700,640:700,700 rests it at
+///     the first point, lets the page settle, then moves it to the last, and --at counts from that
 ///
 /// A snapshot renders one frame off screen at 2x on the reference clock (Dec 20, 2026, 12:00
 /// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
@@ -44,6 +46,7 @@ struct LaunchOptions {
   var viewport = PageLayout.referenceViewport
   var appearance = Appearance()
   var scrollY: CGFloat = 0
+  var pointer: [CGPoint] = []
 
   /// Snapshots use the reference clock so they compare with the web; the window uses today.
   var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
@@ -77,6 +80,13 @@ struct LaunchOptions {
         let text = try value(for: flag)
         guard let y = Double(text), y >= 0 else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
+      case "--pointer":
+        let text = try value(for: flag)
+        pointer = try text.split(separator: ":").map { pair in
+          let xy = pair.split(separator: ",").compactMap { Double($0) }
+          guard xy.count == 2 else { throw UsageError(description: "--pointer takes x,y[:x,y…], not \(text)") }
+          return CGPoint(x: xy[0], y: xy[1])
+        }
       case "--buttons":
         let name = try value(for: flag)
         guard let surface = Appearance.ButtonSurface(rawValue: name) else {

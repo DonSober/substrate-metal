@@ -1,5 +1,7 @@
 // Captures the web reference at 1440x900, 2x, with the fixed clock.
 //   node web-capture.mjs ../shots/web/rest.png [--boxes ../shots/web/rest-boxes.json] [--scroll 600]
+//     [--pointer 700,690:700,740 [--at 90]]  rest the pointer at each point in turn (settling
+//     between), then capture --at ms after the last move
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -23,11 +25,17 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const option = (name) => { const i = flags.indexOf(name); return i >= 0 ? flags[i + 1] : undefined; };
   const boxesOut = option("--boxes");
   const scroll = Number(option("--scroll") ?? 0);
+  const pointer = (option("--pointer") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
+  const atMs = Number(option("--at") ?? 0);
   if (!out) { console.error("usage: node web-capture.mjs out.png [--boxes out.json] [--scroll y]"); process.exit(64); }
   const { browser, page, step } = await openWeb();
   if (scroll) {
     await page.evaluate((y) => { document.querySelector(".panel").scrollTop = y; }, scroll);
     await step(12);
+  }
+  for (const [i, [x, y]] of pointer.entries()) {
+    await page.mouse.move(x, y);
+    await step(i < pointer.length - 1 ? 60 : Math.round((atMs * 120) / 1000));
   }
   mkdirSync(dirname(out), { recursive: true });
   await page.screenshot({ path: out });

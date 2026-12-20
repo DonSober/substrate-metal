@@ -3131,7 +3131,10 @@ fragment float4 uiSurfaceFragment(
     }
 
     if (borderW > 0.05 && in.borderColor.a > 0.001) {
-        float borderMask = 1.0 - smoothstep(0.0, aa, abs(d + borderW * 0.5) - borderW * 0.5);
+        // How much of this pixel's footprint (aa wide, centred on d) lies inside the band from
+        // d = -borderW outwards, so a one-pixel hairline on the pixel grid covers exactly one
+        // pixel, as a browser draws it. The edge outside d = 0 is left to shapeMask.
+        float borderMask = saturate((d + aa * 0.5 - max(d - aa * 0.5, -borderW)) / aa);
         float bA = borderMask * in.borderColor.a;
         float outA = bA + alpha * (1.0 - bA);
         rgb = (outA > 1e-5) ? (in.borderColor.rgb * bA + rgb * alpha * (1.0 - bA)) / outA : float3(0.0);

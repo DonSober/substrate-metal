@@ -17,6 +17,7 @@ struct DocTableScene {
   let isExpanded: Bool
   let days: Days
   let avatars: Avatars
+  let hover: RowHover
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
 
@@ -32,6 +33,7 @@ struct DocTableScene {
     // The rows scroll under the pinned header, cut off along the card's top edge.
     let rows = frame.card.intersection(clip)
     ctx.withClip(frame.card) {
+      drawHoverFill(ctx)
       for (i, doc) in docs.enumerated() {
         let row = frame.row(i)
         guard row.maxY > rows.minY, row.minY < rows.maxY else { continue }
@@ -123,9 +125,12 @@ struct DocTableScene {
 
   private func drawRow(_ ctx: RenderContext, _ doc: Doc, row: CGRect, stripe: Bool,
                        columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
-    if stripe {
-      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, clipPt: clip)
+    let hovered = hover.progress(doc.id)
+    // The hovered row drops its stripe, so the hover fill is never stacked on one.
+    if stripe, hovered < 1 {
+      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, opacity: 1 - hovered, clipPt: clip)
     }
+    drawCheckbox(ctx, row: row, opacity: hovered)
     let primaryY = row.minY + M.primaryCentre
     let secondaryY = row.minY + M.secondaryCentre
     let midY = row.midY
@@ -169,6 +174,26 @@ struct DocTableScene {
     // The actions track: the "more" button, 14 pt from the row's end.
     let moreCentre = CGPoint(x: row.maxX - M.moreIconRight - M.moreButton / 2, y: midY)
     ctx.draw(.more, center: moreCentre, color: Theme.ink, opacity: 0.5, clip: clip)
+  }
+
+  /// `.doc-row-hover`: one fill per table, behind the rows, gliding to the hovered row.
+  private func drawHoverFill(_ ctx: RenderContext) {
+    let alpha = hover.fillAlpha
+    guard alpha > 0, !docs.isEmpty else { return }
+    let first = frame.row(0)
+    let rect = first.offsetBy(dx: 0, dy: hover.fillOffset)
+    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.rowHover, opacity: alpha, clipPt: clip)
+    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: .zero, border: Theme.rowHoverEdge,
+                borderWidthPt: Theme.hairlineWidth, opacity: alpha, clipPt: clip)
+  }
+
+  /// `.card-check` in the lead track: right-aligned 2 pt from its end, shown on hover.
+  private func drawCheckbox(_ ctx: RenderContext, row: CGRect, opacity: Float) {
+    guard opacity > 0 else { return }
+    let box = CGRect(x: row.minX + TableTracks.lead - M.checkInset - M.checkbox,
+                     y: row.midY - M.checkbox / 2, width: M.checkbox, height: M.checkbox)
+    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: Theme.ink(0.06), border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)
   }
 
   private func drawAvatar(_ ctx: RenderContext, _ clientId: String, in rect: CGRect) {

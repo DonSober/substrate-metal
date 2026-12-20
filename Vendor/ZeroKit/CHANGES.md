@@ -22,3 +22,7 @@
 
 Still to add in this milestone: per-corner radii (the pager's 4 pt inner corners), rounded clips,
 blur on small groups.
+
+8. **Crisp borders.** The generic rect shader's border mask gave half coverage to the pixel just
+   inside a hairline, so every 1-device-pixel border bled into a second pixel. It is now the box-
+   filter coverage of the band `d >= -borderW` over the pixel's footprint (`Shaders/ZeroKitShaders.swift`).

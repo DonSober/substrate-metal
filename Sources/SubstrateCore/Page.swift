@@ -11,6 +11,15 @@ public final class Page {
   public let appearance: Appearance
   private var motion: PageMotion
   private var hover = HoverFades()
+  /// Each table's row hover, by group.
+  private var rowHovers: [DocGroup.ID: RowHover] = [:]
+  /// Where the pointer is over the page, if it is.
+  private var pointer: CGPoint?
+  /// The rows changed under the pointer (a sort, a filter): no row shows the hover until the
+  /// pointer moves, as the web drops it then.
+  private var rowHoverHeld = false
+  /// Settings › Accessibility › Reduce motion.
+  public var reduceMotion = false
   private let measurer: TextMeasuring
   public let days: Days
   /// Every invoice, built once from the seed.
@@ -83,15 +92,51 @@ public final class Page {
       motion.moveLayoutIndicator(to: state.layout)
     }
     holdScroll()
+    if changes.contains(.table) || changes.contains(.period) || changes.contains(.search) {
+      rowHoverHeld = true
+    }
+    refreshRowHover()
     return !changes.isEmpty
   }
 
-  /// The pointer moved onto the hit region `id` (nil: onto none). Returns whether to draw.
+  /// The pointer moved to `point` (nil: off the page), over the hit region `id`. Returns whether
+  /// to draw.
   @discardableResult
-  public func hover(_ id: String?) -> Bool {
-    guard id != hover.hoveredID else { return false }
+  public func pointerMoved(to point: CGPoint?, over id: String?) -> Bool {
+    pointer = point
+    rowHoverHeld = false
+    let rowsChanged = refreshRowHover()
+    guard id != hover.hoveredID else { return rowsChanged }
     hover.hover(id)
     return true
+  }
+
+  /// Puts each table's hover on the row under the pointer. Rows count only where they show:
+  /// inside the card, below its pinned top, inside the panel. Returns whether anything changed.
+  @discardableResult
+  private func refreshRowHover() -> Bool {
+    var hit: (group: DocGroup.ID, doc: String, index: Int)?
+    if let pointer, !rowHoverHeld, state.layout == .list, layout.panel.contains(pointer) {
+      for (group, frame) in groupFrames() where frame.card.contains(pointer) {
+        let index = Int(((pointer.y - frame.row(0).minY) / DocTableMetrics.rowHeight).rounded(.down))
+        let shown = shownDocs(group)
+        if shown.indices.contains(index), frame.row(index).contains(pointer) {
+          hit = (group.id, shown[index].id, index)
+        }
+        break
+      }
+    }
+    var changed = false
+    for id in Set(rowHovers.keys).union(hit.map { [$0.group] } ?? []) {
+      var table = rowHovers[id] ?? RowHover()
+      let target = hit?.group == id ? hit : nil
+      if table.row != target?.doc {
+        table.hover(target?.doc, index: target?.index ?? 0, reduceMotion: reduceMotion)
+        changed = true
+      }
+      rowHovers[id] = table
+    }
+    return changed
   }
 
   /// Text input's edits to the focused search field.
@@ -115,8 +160,12 @@ public final class Page {
   /// Advances motion by `dtMs`. Returns `true` while another frame is needed. A focused field
   /// does not keep frames coming: the canvas drives the caret's blink on its own timer.
   public func advance(dtMs: Double) -> Bool {
-    let moving = motion.advance(dtMs: dtMs)
-    return hover.advance(dtMs: dtMs) || moving
+    var moving = motion.advance(dtMs: dtMs)
+    moving = hover.advance(dtMs: dtMs) || moving
+    for id in Array(rowHovers.keys) {
+      moving = rowHovers[id]!.advance(dtMs: dtMs) || moving
+    }
+    return moving
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
@@ -169,7 +218,10 @@ public final class Page {
   public func scroll(by dy: CGFloat) -> Bool {
     let before = layout.scrollY
     setScroll(before + dy)
-    return layout.scrollY != before
+    guard layout.scrollY != before else { return false }
+    // Rows move under a resting pointer.
+    refreshRowHover()
+    return true
   }
 
   private func setScroll(_ y: CGFloat) {
@@ -206,7 +258,7 @@ public final class Page {
     guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
     DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
                   isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
-                  clip: layout.panel).draw(in: ctx)
+                  hover: rowHovers[group.id] ?? RowHover(), clip: layout.panel).draw(in: ctx)
   }
 
 }

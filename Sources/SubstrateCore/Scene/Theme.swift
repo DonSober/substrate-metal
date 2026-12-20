@@ -44,8 +44,14 @@ public enum Theme {
   public static let card = SIMD4<Float>(1, 1, 1, 0.2)
   /// Every second row while nothing is selected: ink at 2%.
   public static let stripe = ink(0.02)
-  /// `.doc-row-hover`: ink at 4%.
-  public static let rowHover = ink(0.04)
+  /// `.doc-row-hover`: ink at 4% with `mix-blend-mode: hard-light`. Ink is under 50% grey, so
+  /// hard light multiplies the backdrop, which over any backdrop is black at some alpha. On paper
+  /// that is 4% × (1 − 2 × 0.188); Chrome's output measures 4% × 0.72, fill and edge alike.
+  static let hardLightInk: Float = 0.72
+  public static let rowHover = SIMD4<Float>(0, 0, 0, 0.04 * hardLightInk)
+  /// Its inset hairline: the 12% hairline over the 4% fill (15.5%) blended the same way, drawn
+  /// over the fill.
+  public static let rowHoverEdge = SIMD4<Float>(0, 0, 0, 1 - (1 - 0.1552 * hardLightInk) / (1 - 0.04 * hardLightInk))
   /// The header's column dividers: ink at 10%.
   public static let divider = ink(0.1)
   /// Overdue: `oklch(66.67% 0.2243 36.78)`, clipped to sRGB.

@@ -37,7 +37,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handleHover(id: String?, pointerPt: CGPoint?) {
-    if page.hover(id) { requestRender() }
+    if page.pointerMoved(to: pointerPt, over: id) { requestRender() }
   }
 
   /// The panel scrolls with the wheel and the trackpad, momentum included, without rubber-banding
@@ -63,6 +63,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {
+    page.reduceMotion = reduceMotion
     page.remeasure()
     requestRender()
   }

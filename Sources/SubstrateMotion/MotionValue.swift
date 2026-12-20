@@ -11,6 +11,10 @@ public enum MotionTransition: Sendable {
 /// current value as its origin and the current velocity (units per second) as its initial velocity.
 /// Step it with `advance(dtMs:)` each frame; it reports whether it is still moving.
 ///
+/// A new animation shows its origin on the first frame after it starts, as the web's do: a CSS
+/// transition and Motion's frame loop each take their start time from the first frame that sees
+/// the change, so the input that starts one only moves things a frame later.
+///
 /// Not `Sendable`: a running spring is a reference (`MotionSpring` keeps Motion's mutable generator
 /// state), so copies share it. Keep each value on one actor and don't copy one mid-animation.
 public struct MotionValue {
@@ -26,6 +30,8 @@ public struct MotionValue {
   }
   private var driver: Driver = .none
   private var elapsed = 0.0
+  /// The next `advance` is the frame the animation starts on: it holds the origin.
+  private var isStarting = false
 
   public init(_ value: Double) {
     self.value = value
@@ -36,6 +42,7 @@ public struct MotionValue {
     self.value = value
     velocity = 0
     isAnimating = false
+    isStarting = false
     driver = .none
   }
 
@@ -44,6 +51,7 @@ public struct MotionValue {
     if !isAnimating && value == target { return }
     elapsed = 0
     isAnimating = true
+    isStarting = true
     switch transition {
     case .spring(let k, let c, let m):
       driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, stiffness: k, damping: c, mass: m, velocity: velocity)))
@@ -59,6 +67,10 @@ public struct MotionValue {
   @discardableResult
   public mutating func advance(dtMs: Double) -> Bool {
     guard isAnimating else { return false }
+    if isStarting {
+      isStarting = false
+      return true
+    }
     elapsed += dtMs
     let previous = value
     switch driver {
