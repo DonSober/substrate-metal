@@ -3,7 +3,7 @@ import Foundation
 /// Motion's inertia generator (`animation/generators/inertia.mjs`): friction toward a target, with a
 /// spring that catches the value at a boundary. Times in ms; `velocity` in units per second.
 public final class MotionInertia {
-  public var timeConstant: Double
+  public let timeConstant: Double
   private let origin: Double
   private let target: Double
   private var amplitude: Double

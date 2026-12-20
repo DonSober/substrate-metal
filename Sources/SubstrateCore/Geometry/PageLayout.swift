@@ -1,0 +1,73 @@
+import CoreGraphics
+
+/// Page geometry in points, derived from the viewport the way the deployed web page's CSS lays it
+/// out. At the reference viewport (1440 × 900) every rect equals the box in
+/// `reference/web/rest-boxes.json`; `PageLayoutTests` holds that.
+public struct PageLayout: Equatable, Sendable {
+  public static let referenceViewport = CGSize(width: 1440, height: 900)
+
+  /// Shell: 8 pt margin, a 50 pt rail, 8 pt gap, then the panel.
+  static let shellInset: CGFloat = 8
+  static let railWidth: CGFloat = 50
+  static let columnMaxWidth: CGFloat = 800
+  static let columnTop: CGFloat = 24 // below the panel's top edge
+  /// The hero (stats row and heat map, milestone 2) is reserved but left blank in M1.
+  static let heroHeight: CGFloat = 421
+  /// `.toolbar` starts 8 pt under the hero and holds its controls 24 pt down.
+  static let toolbarTop: CGFloat = 8
+  static let toolbarControlsInset: CGFloat = 24
+  static let controlHeight: CGFloat = 32
+  static let controlGap: CGFloat = 8
+  static let viewToggleWidth: CGFloat = 120
+  static let filterWidth: CGFloat = 44
+
+  public let viewport: CGSize
+  public let rail: CGRect
+  public let panel: CGRect
+  /// The centred content column. Its height runs to the panel's bottom; content may scroll past it.
+  public let column: CGRect
+
+  public init(viewport: CGSize) {
+    self.viewport = viewport
+    let inset = Self.shellInset
+    rail = CGRect(x: inset, y: inset, width: Self.railWidth, height: viewport.height - 2 * inset)
+    let panelX = rail.maxX + inset
+    panel = CGRect(x: panelX, y: inset, width: max(0, viewport.width - panelX - inset),
+                   height: max(0, viewport.height - 2 * inset))
+    // Assumption: below 800 pt the column takes the panel's width; only 1440 is verified.
+    let width = min(Self.columnMaxWidth, panel.width)
+    column = CGRect(x: (panel.midX - width / 2).rounded(), y: panel.minY + Self.columnTop,
+                    width: width, height: max(0, panel.maxY - panel.minY - Self.columnTop))
+  }
+
+  // MARK: Period bar (`.period-bar`)
+
+  public var periodBar: CGRect {
+    CGRect(x: column.minX, y: column.minY, width: column.width, height: PeriodBarMetrics.height)
+  }
+
+  /// `.new-invoice`: 40 × 30, right-aligned, 1 pt down so it centres on the 32 pt bar.
+  public var newInvoice: CGRect {
+    CGRect(x: column.maxX - 40, y: periodBar.minY + 1, width: 40, height: 30)
+  }
+
+  // MARK: Toolbar (`.toolbar`)
+
+  public var toolbarControlsY: CGFloat {
+    column.minY + Self.heroHeight + Self.toolbarTop + Self.toolbarControlsInset
+  }
+
+  public var viewToggle: CGRect {
+    CGRect(x: column.minX, y: toolbarControlsY, width: Self.viewToggleWidth, height: Self.controlHeight)
+  }
+
+  public var filter: CGRect {
+    CGRect(x: viewToggle.maxX + Self.controlGap, y: toolbarControlsY, width: Self.filterWidth, height: Self.controlHeight)
+  }
+
+  /// `.search-field`: the rest of the row.
+  public var search: CGRect {
+    let x = filter.maxX + Self.controlGap
+    return CGRect(x: x, y: toolbarControlsY, width: max(0, column.maxX - x), height: Self.controlHeight)
+  }
+}

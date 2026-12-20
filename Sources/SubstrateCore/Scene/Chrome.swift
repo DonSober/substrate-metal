@@ -1,0 +1,42 @@
+import CoreGraphics
+import ZeroKitCore
+
+/// The two surfaces every control in the bar and toolbar is built from, and text placement.
+enum Chrome {
+  /// `drawText` takes the top of the line; this puts 13 pt text on a rect's midline.
+  static let textTopOffset: Float = -8
+
+  /// A group tray: ink at 2% inside a hairline (`--group-bg`, `--hairline`).
+  static func tray(_ ctx: RenderContext, _ rect: CGRect) {
+    ctx.addRect(rect, radiusPt: Float(min(PeriodBarMetrics.trayRadius, rect.height / 2)), fill: Theme.groupFill,
+                border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
+  }
+
+  /// A raised pill: white at 40%, a hairline inside, a faint shadow under (`--pill-bg`).
+  static func pill(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1) {
+    guard rect.width > 0.5, opacity > 0.002 else { return }
+    let radius = Float(rect.height / 2)
+    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 1, color: Theme.pillShadow, opacity: opacity)
+    ctx.addRect(rect, radiusPt: radius, fill: Theme.pillFill, border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth, opacity: opacity)
+  }
+
+  /// 13 pt medium text starting at `x`, centred vertically on `rect`.
+  static func label(_ ctx: RenderContext, _ text: String, x: CGFloat, in rect: CGRect,
+                    color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
+    ctx.drawText(text, xPt: Float(x), yPt: Float(rect.midY) + textTopOffset, role: PeriodBarMetrics.fontRole,
+                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity)
+  }
+
+  /// 13 pt medium text centred in `rect`.
+  static func centredLabel(_ ctx: RenderContext, _ text: String, in rect: CGRect,
+                           color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
+    let width = ctx.atlas.measureWidth(text: text, role: PeriodBarMetrics.fontRole, sizePt: PeriodBarMetrics.fontSize)
+    label(ctx, text, x: rect.midX - width / 2, in: rect, color: color, opacity: opacity)
+  }
+
+  /// One button's hit region, with the label VoiceOver reads.
+  static func button(_ ctx: RenderContext, id: String, rect: CGRect, label: String, isSelected: Bool = false) {
+    ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label, isSelected: isSelected))
+  }
+}

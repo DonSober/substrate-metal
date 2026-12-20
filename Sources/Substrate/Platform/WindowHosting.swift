@@ -1,39 +1,37 @@
 import AppKit
+import SubstrateCore
 
-/// The one AppKit piece M1 needs: a window to put the Metal canvas in. It sits behind a protocol
-/// so an iOS host can supply a `UIWindowScene` instead, with the same page on top.
+/// The one AppKit piece M1 needs: a window around the Metal canvas. The protocol names no AppKit
+/// type, so a UIKit host (a `UIWindowScene` around the iOS canvas) can stand in for it.
 @MainActor
-protocol WindowHosting {
-  /// Makes the window that holds `content` and shows it.
-  func present(content: NSView) -> NSWindow
+protocol WindowHosting: AnyObject {
+  associatedtype Content
+  /// Shows `content` in a window the host owns until the app quits.
+  func present(_ content: Content, size: CGSize, title: String)
 }
 
 @MainActor
 final class AppKitWindowHost: WindowHosting {
-  let size: CGSize
+  private(set) var window: NSWindow?
 
-  init(size: CGSize) {
-    self.size = size
-  }
-
-  func present(content: NSView) -> NSWindow {
-    let rect = NSRect(origin: .zero, size: size)
+  func present(_ content: NSView, size: CGSize, title: String) {
     let window = NSWindow(
-      contentRect: rect,
+      contentRect: NSRect(origin: .zero, size: size),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered,
       defer: false
     )
-    window.title = "Substrate"
+    window.title = title
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
+    // The web page is light only.
     window.appearance = NSAppearance(named: .aqua)
-    window.backgroundColor = NSColor(srgbRed: 0.949, green: 0.949, blue: 0.949, alpha: 1)
+    let canvas = Theme.canvas
+    window.backgroundColor = NSColor(srgbRed: CGFloat(canvas.x), green: CGFloat(canvas.y), blue: CGFloat(canvas.z), alpha: 1)
     window.contentView = content
-    window.setContentSize(size)
     window.center()
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(content)
-    return window
+    self.window = window
   }
 }

@@ -10,13 +10,16 @@ public enum MotionTransition: Sendable {
 /// A number animated the way Motion animates a motion value: starting a new animation takes the
 /// current value as its origin and the current velocity (units per second) as its initial velocity.
 /// Step it with `advance(dtMs:)` each frame; it reports whether it is still moving.
-public struct MotionValue: Sendable {
+///
+/// Not `Sendable`: a running spring is a reference (`MotionSpring` keeps Motion's mutable generator
+/// state), so copies share it. Keep each value on one actor and don't copy one mid-animation.
+public struct MotionValue {
   public private(set) var value: Double
   /// Units per second: analytical for springs, frame-to-frame for tweens.
   public private(set) var velocity: Double = 0
   public private(set) var isAnimating = false
 
-  private enum Driver: @unchecked Sendable {
+  private enum Driver {
     case none
     case spring(MotionSpring)
     case tween(MotionTween)

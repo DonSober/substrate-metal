@@ -51,7 +51,8 @@ drives them.
 
 Known ZeroKit gaps and how we handle them:
 - **No intrinsic text-measuring layout.** We measure with `GlyphAtlas.measureWidth` and place
-  boxes ourselves (`Scene/Layout.swift`). Pills get width = text + 22 pt, as on the web.
+  boxes ourselves (`SubstrateCore/Geometry/PageLayout.swift`, `PeriodBarMetrics.swift`). Date pills are
+  as wide as the widest sizer label plus 22 pt, as on the deployed web page.
 - **No flex-wrap.** Toolbars and the period bar are fixed rows. Wrap is not needed on the target
   widths; if it becomes needed, we write it in `Layout/`.
 - **No RTL.** Out of scope for the first ports. Flagged in the backlog.
@@ -91,7 +92,7 @@ handle editing and IME, so the field itself stays in Metal.
 **M1. The hardest screen, first slice (this milestone).** The period bar at its exact web
 coordinates, with reshape springs and pinned pills, one glass panel (the toolbar row), and one real
 text field (search, editing and IME via ZeroKit). Keyboard and actions: W, M, arrows, Escape,
-typing. Snapshot mode for before/after comparison with the web at 1280×800, 2x.
+typing. Snapshot mode for before/after comparison with the web at 1440×900, 2x.
 *Done when:* the period bar matches the web screenshot within a few pixels at rest, and a
 week-to-month change springs the same way the web does.
 

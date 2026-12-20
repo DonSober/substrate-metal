@@ -329,6 +329,7 @@ public extension RenderContext {
         searchHighlightQuery: String? = nil,
         showSolidCaret: Bool = false,
         trailingInsetPt: CGFloat = 0,
+        leadingInsetPt: CGFloat = 0,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
         zOrder: Int = 12,
@@ -337,9 +338,9 @@ public extension RenderContext {
         let padX: Float = 12
         let padY: Float = multiline ? 10 : max(6, (Float(rect.height) - Float(fontSizePt * 1.35)) * 0.5)
         let innerRect = CGRect(
-            x: rect.minX + CGFloat(padX),
+            x: rect.minX + CGFloat(padX) + leadingInsetPt,
             y: rect.minY + CGFloat(padY),
-            width: max(24, rect.width - CGFloat(padX * 2) - trailingInsetPt),
+            width: max(24, rect.width - CGFloat(padX * 2) - leadingInsetPt - trailingInsetPt),
             height: max(18, rect.height - CGFloat(padY * 2))
         )
         let effectiveClip = clipPt.map { $0.intersection(innerRect) } ?? innerRect

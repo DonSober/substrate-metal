@@ -1,0 +1,80 @@
+import Foundation
+import SubstrateCore
+
+/// Command-line options.
+///
+///     swift run Substrate                       open the window
+///     swift run Substrate --snapshot shots/x.png [--change month] [--at 300] [--size 1440x900]
+///
+/// A snapshot renders one frame off screen at 2x on the reference clock (Dec 20, 2026, 12:00
+/// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
+struct LaunchOptions {
+  enum Change: String, CaseIterable {
+    case week, month, next, prev, focus, list, grid, timeline
+
+    var action: Action {
+      switch self {
+      case .week: .choosePeriod(.week)
+      case .month: .choosePeriod(.month)
+      case .next: .stepPeriod(1)
+      case .prev: .stepPeriod(-1)
+      case .focus: .focusSearch
+      case .list: .chooseLayout(.list)
+      case .grid: .chooseLayout(.grid)
+      case .timeline: .chooseLayout(.timeline)
+      }
+    }
+  }
+
+  struct UsageError: Error, CustomStringConvertible {
+    let description: String
+  }
+
+  /// The web reference's clock: Dec 20, 2026, 12:00 local (`tools/web-clock.js`).
+  static let referenceDate: Date = {
+    let components = DateComponents(year: 2026, month: 12, day: 20, hour: 12)
+    return Calendar(identifier: .gregorian).date(from: components) ?? Date(timeIntervalSince1970: 0)
+  }()
+
+  var snapshotPath: String?
+  var change: Change?
+  var atMs: Double = 0
+  var viewport = PageLayout.referenceViewport
+
+  /// Snapshots use the reference clock so they compare with the web; the window uses today.
+  var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
+
+  init(arguments: [String]) throws {
+    var rest = arguments.dropFirst().makeIterator()
+    func value(for flag: String) throws -> String {
+      guard let value = rest.next() else { throw UsageError(description: "\(flag) needs a value") }
+      return value
+    }
+    while let flag = rest.next() {
+      switch flag {
+      case "--snapshot":
+        snapshotPath = try value(for: flag)
+      case "--change":
+        let name = try value(for: flag)
+        guard let parsed = Change(rawValue: name) else {
+          throw UsageError(description: "unknown --change \(name); use one of \(Change.allCases.map(\.rawValue).joined(separator: ", "))")
+        }
+        change = parsed
+      case "--at":
+        let text = try value(for: flag)
+        guard let ms = Double(text), ms >= 0 else { throw UsageError(description: "--at takes milliseconds, not \(text)") }
+        atMs = ms
+      case "--size":
+        let text = try value(for: flag)
+        let parts = text.split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { throw UsageError(description: "--size takes WxH, not \(text)") }
+        viewport = CGSize(width: parts[0], height: parts[1])
+      default:
+        // Xcode and LaunchServices pass their own flags (-NSDocumentRevisionsDebugMode, -psn_…).
+        if flag.hasPrefix("-psn_") { continue }
+        if flag.hasPrefix("-") && !flag.hasPrefix("--") { _ = rest.next(); continue }
+        throw UsageError(description: "unknown option \(flag)")
+      }
+    }
+  }
+}
