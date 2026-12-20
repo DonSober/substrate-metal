@@ -1,5 +1,12 @@
 # Substrate on Metal: game plan
 
+> **Superseded for milestone 1 by `docs/GAME-PLAN.md`.** Where the two differ, the game plan wins.
+> Differences: ZeroKit is vendored in `Vendor/ZeroKit/` (not a package dependency); fonts are Geist
+> and Geist Mono (not SF); the reference is 1440 x 900 at 2x with the clock fixed to Dec 20, 2026;
+> Motion's solvers are ported and tested against Motion samples; milestone 1 is the doc table slice
+> (plus toolbar and search, keeping the period bar), and it passes only on the six checks in
+> `docs/GAME-PLAN.md`. The period-bar work from the first slice stays.
+
 ## Goal
 
 Rebuild Substrate (the invoices workspace) as a native macOS app drawn about 95% with Metal through
@@ -12,7 +19,7 @@ Sources:
 - AppKit app being replaced (read only): `/Users/superslut/App Development/macOS/AppKit/Substrate`
 - Web reference: https://table-morph-perf-substrate.dossier-prance-0w.workers.dev/
 - SolidJS source: `donsober/substrate-solidjs` (the motion lives in `src/*.ts`, the look in `src/styles.css`)
-- ZeroKit (MIT), pinned in `Package.swift` to `899a888`.
+- ZeroKit (MIT), vendored at commit `899a888` in `Vendor/ZeroKit/`.
 
 ## What Substrate is made of
 
