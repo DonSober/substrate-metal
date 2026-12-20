@@ -1,3 +1,8 @@
 # Local changes to ZeroKit
 
-None yet. Milestone 1 adds Geist fonts with tracking, rounded clips and small-group blur here, and each change is listed.
+1. `ZeroKitCore/Typography/GeistFonts.swift` (new): registers bundled Geist and Geist Mono TTFs for
+   the process and resolves PostScript names.
+2. `GlyphAtlas.font(role:sizePt:)`: uses Geist for every role when registered (mono roles use
+   GeistMono; serif falls back to Geist Medium). Falls back to the system font otherwise.
+
+Still to add in this milestone: letter-spacing per size, rounded clips, blur on small groups.

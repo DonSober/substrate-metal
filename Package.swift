@@ -31,6 +31,7 @@ let package = Package(
       name: "Substrate",
       dependencies: ["ZeroKitCore", "ZeroKitMac"],
       path: "Sources/Substrate",
+      resources: [.copy("Resources/Fonts")],
       swiftSettings: [.swiftLanguageMode(.v5)]
     ),
   ]

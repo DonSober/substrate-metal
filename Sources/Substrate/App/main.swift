@@ -63,6 +63,14 @@ func makeCanvas(controller: SubstrateController) throws -> ZeroKitCanvasView {
   return canvas
 }
 
+/// Registers the bundled Geist faces before any text is laid out.
+func registerFonts() {
+  let names = ["Geist-Regular", "Geist-Medium", "Geist-SemiBold", "Geist-Bold", "Geist-Italic", "GeistMono-Regular", "GeistMono-Medium"]
+  let urls = names.compactMap { Bundle.module.url(forResource: $0, withExtension: "ttf", subdirectory: "Fonts") }
+  GeistFonts.register(urls: urls)
+  if !GeistFonts.isRegistered { fputs("Substrate: Geist not registered; using the system font\n", stderr) }
+}
+
 @MainActor
 func runSnapshot(_ options: Options, path: String) throws {
   let controller = SubstrateController(today: options.today)
@@ -108,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let options = Options(arguments: CommandLine.arguments)
+registerFonts()
 if let path = options.snapshot {
   MainActor.assumeIsolated {
     do {

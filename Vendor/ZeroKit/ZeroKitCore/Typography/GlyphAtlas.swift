@@ -388,6 +388,11 @@ public final class GlyphAtlas {
         if let cached = fontCache[key] { return cached }
 
         let created: CTFont
+        if let geist = GeistFonts.font(postScriptName: Self.geistName(for: role), sizePt: scaledSize) {
+            created = geist
+            fontCache[key] = created
+            return created
+        }
         switch role {
         case .mono, .monoMedium:
             // Genuine fixed-pitch Menlo monospace (0 CoreText warnings, exact O(1) ASCII advance)
@@ -424,6 +429,20 @@ public final class GlyphAtlas {
 
         fontCache[key] = created
         return created
+    }
+
+    /// Geist's PostScript name for each role (see `Resources/Fonts`).
+    static func geistName(for role: FontRole) -> String {
+        switch role {
+        case .regular: "Geist-Regular"
+        case .medium: "Geist-Medium"
+        case .semibold: "Geist-SemiBold"
+        case .bold, .heavy: "Geist-Bold"
+        case .italic: "Geist-Italic"
+        case .mono: "GeistMono-Regular"
+        case .monoMedium: "GeistMono-Medium"
+        case .serifMedium: "Geist-Medium"
+        }
     }
 
     private func fontID(for ctFont: CTFont) -> UInt32 {
