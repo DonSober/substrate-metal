@@ -1,5 +1,5 @@
 import CoreGraphics
-import ZeroKitCore
+import SubstrateMotion
 
 /// The period bar's widths, each on its own reshape spring (`spring-width.ts`). A change of
 /// period sets new targets; the springs keep their speed, so a second change mid-flight carries on
@@ -36,42 +36,44 @@ struct PeriodSprings {
     }
   }
 
-  private(set) var group = WebSpring.reshape(at: 0)
-  private(set) var tray = WebSpring.reshape(at: 0)
-  private(set) var first = WebSpring.reshape(at: 0)
-  private(set) var to = WebSpring.reshape(at: 0)
-  private(set) var last = WebSpring.reshape(at: 0)
+  private(set) var group = MotionValue(0)
+  private(set) var tray = MotionValue(0)
+  private(set) var first = MotionValue(0)
+  private(set) var to = MotionValue(0)
+  private(set) var last = MotionValue(0)
 
   var current: Values {
-    Values(group: group.position, tray: tray.position, first: first.position, to: to.position, last: last.position)
+    Values(group: Float(group.value), tray: Float(tray.value), first: Float(first.value), to: Float(to.value), last: Float(last.value))
   }
 
-  /// Puts every spring at `values`, with no motion. Used for the first frame.
+  /// Puts every value at `values`, with no motion. Used for the first frame.
   mutating func snap(to values: Values) {
-    group = WebSpring.reshape(at: values.group)
-    tray = WebSpring.reshape(at: values.tray)
-    first = WebSpring.reshape(at: values.first)
-    to = WebSpring.reshape(at: values.to)
-    last = WebSpring.reshape(at: values.last)
+    group.snap(to: Double(values.group))
+    tray.snap(to: Double(values.tray))
+    first.snap(to: Double(values.first))
+    to.snap(to: Double(values.to))
+    last.snap(to: Double(values.last))
   }
 
-  /// Sets new targets; the springs carry their velocity into the move.
+  /// Starts every width toward its new target on the reshape spring (305 / 35 / 1). Each carries its
+  /// current velocity into the move, as Motion does.
   mutating func retarget(to values: Values) {
-    group.target = values.group
-    tray.target = values.tray
-    first.target = values.first
-    to.target = values.to
-    last.target = values.last
+    group.animate(to: Double(values.group), with: MotionPresets.reshape)
+    tray.animate(to: Double(values.tray), with: MotionPresets.reshape)
+    first.animate(to: Double(values.first), with: MotionPresets.reshape)
+    to.animate(to: Double(values.to), with: MotionPresets.reshape)
+    last.animate(to: Double(values.last), with: MotionPresets.reshape)
   }
 
-  /// Steps every spring by `dt`. Returns `true` while any of them is still moving.
+  /// Steps every value by `dt` seconds. Returns `true` while any of them is still moving.
   mutating func step(dt: Float) -> Bool {
+    let ms = Double(dt) * 1000
     var moving = false
-    moving = group.step(dt: dt) || moving
-    moving = tray.step(dt: dt) || moving
-    moving = first.step(dt: dt) || moving
-    moving = to.step(dt: dt) || moving
-    moving = last.step(dt: dt) || moving
+    moving = group.advance(dtMs: ms) || moving
+    moving = tray.advance(dtMs: ms) || moving
+    moving = first.advance(dtMs: ms) || moving
+    moving = to.advance(dtMs: ms) || moving
+    moving = last.advance(dtMs: ms) || moving
     return moving
   }
 }

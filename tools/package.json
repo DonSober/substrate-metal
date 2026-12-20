@@ -1,0 +1,10 @@
+{
+  "name": "substrate-tools",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "motion": "15.0.3",
+    "playwright": "1.56.0",
+    "pngjs": "^7.0.0"
+  }
+}

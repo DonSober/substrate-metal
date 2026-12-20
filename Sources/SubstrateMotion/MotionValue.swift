@@ -1,0 +1,78 @@
+import Foundation
+
+/// How a value gets from where it is to a target.
+public enum MotionTransition: Sendable {
+  case spring(stiffness: Double, damping: Double, mass: Double)
+  case springDuration(visual: Double, bounce: Double) // seconds
+  case tween(durationMs: Double, ease: @Sendable (Double) -> Double)
+}
+
+/// A number animated the way Motion animates a motion value: starting a new animation takes the
+/// current value as its origin and the current velocity (units per second) as its initial velocity.
+/// Step it with `advance(dtMs:)` each frame; it reports whether it is still moving.
+public struct MotionValue: Sendable {
+  public private(set) var value: Double
+  /// Units per second: analytical for springs, frame-to-frame for tweens.
+  public private(set) var velocity: Double = 0
+  public private(set) var isAnimating = false
+
+  private enum Driver: @unchecked Sendable {
+    case none
+    case spring(MotionSpring)
+    case tween(MotionTween)
+  }
+  private var driver: Driver = .none
+  private var elapsed = 0.0
+
+  public init(_ value: Double) {
+    self.value = value
+  }
+
+  /// Jumps to `value` with no motion.
+  public mutating func snap(to value: Double) {
+    self.value = value
+    velocity = 0
+    isAnimating = false
+    driver = .none
+  }
+
+  /// Starts animating to `target`. A value already at `target` and at rest stays put.
+  public mutating func animate(to target: Double, with transition: MotionTransition) {
+    if !isAnimating && value == target { return }
+    elapsed = 0
+    isAnimating = true
+    switch transition {
+    case .spring(let k, let c, let m):
+      driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, stiffness: k, damping: c, mass: m, velocity: velocity)))
+    case .springDuration(let visual, let bounce):
+      driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, bounce: bounce, visualDuration: visual, velocity: velocity)))
+    case .tween(let durationMs, let ease):
+      driver = .tween(MotionTween(from: value, to: target, durationMs: durationMs, ease: ease))
+      velocity = 0
+    }
+  }
+
+  /// Advances by `dtMs` and returns whether the value is still animating.
+  @discardableResult
+  public mutating func advance(dtMs: Double) -> Bool {
+    guard isAnimating else { return false }
+    elapsed += dtMs
+    let previous = value
+    switch driver {
+    case .none:
+      isAnimating = false
+    case .spring(let spring):
+      let state = spring.next(elapsed)
+      value = state.value
+      velocity = state.done ? 0 : spring.velocity(at: elapsed)
+      isAnimating = !state.done
+    case .tween(let tween):
+      let state = tween.next(elapsed)
+      value = state.value
+      velocity = state.done || dtMs <= 0 ? 0 : (value - previous) / dtMs * 1000
+      isAnimating = !state.done
+    }
+    if !isAnimating { driver = .none }
+    return isAnimating
+  }
+}

@@ -27,9 +27,17 @@ let package = Package(
         .linkedFramework("SwiftUI"),
       ]
     ),
+    // Motion's spring, tween and inertia solvers, ported exactly and tested against Motion's samples.
+    .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion"),
+    .testTarget(
+      name: "SubstrateMotionTests",
+      dependencies: ["SubstrateMotion"],
+      path: "Tests/SubstrateMotionTests",
+      resources: [.copy("Fixtures")]
+    ),
     .executableTarget(
       name: "Substrate",
-      dependencies: ["ZeroKitCore", "ZeroKitMac"],
+      dependencies: ["ZeroKitCore", "ZeroKitMac", "SubstrateMotion"],
       path: "Sources/Substrate",
       resources: [.copy("Resources/Fonts")],
       swiftSettings: [.swiftLanguageMode(.v5)]

@@ -4,6 +4,7 @@ import ImageIO
 import Metal
 import UniformTypeIdentifiers
 import ZeroKitCore
+import SubstrateMotion
 import ZeroKitMac
 
 // Substrate (Metal). `swift run Substrate` opens the window.
