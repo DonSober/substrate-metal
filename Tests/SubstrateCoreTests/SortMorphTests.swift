@@ -73,3 +73,37 @@ final class ColumnFitTests: XCTestCase {
     XCTAssertEqual(fit.applied, ColumnLayout(tracks(120)!))
   }
 }
+
+final class DustTests: XCTestCase {
+  private func clearLine(seed: UInt64 = 1) -> Dust {
+    Dust(strokes: Dust.clearLine.strokes, width: Dust.clearLine.width, scale: 2, duration: Dust.clearDuration,
+         seed: seed)
+  }
+
+  func testItStartsAsTheLineAndIsGoneWithinItsDuration() {
+    var dust = clearLine()
+    var specks = 0
+    dust.forEachSpeck { p, opacity in
+      specks += 1
+      XCTAssertEqual(opacity, 1)
+      XCTAssertLessThanOrEqual(abs(p.y), 0.75)
+    }
+    XCTAssertEqual(specks, 18 * 3, "one per device pixel: 8.5 pt long, 1.5 pt thick at 2x")
+    var t = 0.0
+    while dust.advance(dtMs: 1000 / 120) { t += 1000 / 120 }
+    XCTAssertLessThanOrEqual(t, Dust.clearDuration)
+    XCTAssertFalse(dust.isAlive)
+  }
+
+  func testTheSameSeedDrawsTheSameDust() {
+    var a = clearLine(), b = clearLine()
+    for _ in 0..<30 {
+      a.advance(dtMs: 8)
+      b.advance(dtMs: 8)
+    }
+    var pa: [CGPoint] = [], pb: [CGPoint] = []
+    a.forEachSpeck { p, _ in pa.append(p) }
+    b.forEachSpeck { p, _ in pb.append(p) }
+    XCTAssertEqual(pa, pb)
+  }
+}

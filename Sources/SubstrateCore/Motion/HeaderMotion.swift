@@ -16,6 +16,9 @@ struct HeaderMotion {
     var sort: DocSort?
     /// A press here just turned the sort off.
     var cleared: SortKey?
+    /// That press turned the clearing line to dust: the line is gone at once, rather than fading
+    /// with its box (`data-cleared="dust"`).
+    var clearedToDust = false
 
     /// Only a sortable column is pointed: its press sorts.
     var pointed: SortKey? { hovered?.sortKey }
@@ -60,6 +63,9 @@ struct HeaderMotion {
   private var labelInk: [DocColumn: MotionValue] = [:]
   private var dividers: [DocColumn: MotionValue] = [:]
   private var glyphs: [SortKey: GlyphMotion] = [:]
+  /// Clearing lines turned to dust, by the column they were in.
+  private(set) var dust: [SortKey: Dust] = [:]
+  private var dustCount: UInt64 = 0
 
   struct GlyphMotion {
     /// The box: 0 hidden … 1 shown.
@@ -83,6 +89,16 @@ struct HeaderMotion {
   func labelInk(_ column: DocColumn) -> Float { Float(labelInk[column]?.value ?? 0.5) }
   func dividerOpacity(_ column: DocColumn) -> Float { Float(dividers[column]?.value ?? 1) }
   func glyph(_ key: SortKey) -> GlyphMotion { glyphs[key] ?? GlyphMotion() }
+  /// The clearing line's opacity on top of its fade: none once it has turned to dust.
+  func clearInk(_ key: SortKey) -> Float { input.cleared == key && input.clearedToDust ? 0 : 1 }
+
+  /// Turns `key`'s clearing line to dust (`scale`: device pixels per point).
+  mutating func turnToDust(_ key: SortKey, scale: CGFloat) {
+    dustCount += 1
+    let line = Dust.clearLine
+    dust[key] = Dust(strokes: line.strokes, width: line.width, scale: scale, duration: Dust.clearDuration,
+                     seed: dustCount)
+  }
 
   /// Points everything at `input`. `columns` are the columns laid out, in order, and `spot` where
   /// a column's header is now. The first update snaps: the page opens at rest.
@@ -159,6 +175,13 @@ struct HeaderMotion {
     for key in Array(labelInk.keys) { moving = labelInk[key]!.advance(dtMs: dtMs) || moving }
     for key in Array(dividers.keys) { moving = dividers[key]!.advance(dtMs: dtMs) || moving }
     for key in Array(glyphs.keys) { moving = glyphs[key]!.advance(dtMs: dtMs) || moving }
+    for key in Array(dust.keys) {
+      if dust[key]!.advance(dtMs: dtMs) {
+        moving = true
+      } else {
+        dust[key] = nil
+      }
+    }
     return moving
   }
 }

@@ -32,6 +32,10 @@ public final class Page {
   private var headerSpots: [TableSlot: HeaderTab.Spot] = [:]
   /// A header press just turned a table's sort off: no preview there until the pointer moves on.
   private var sortCleared: [TableSlot: SortKey] = [:]
+  /// ...and whether its clearing line turned to dust.
+  private var clearedToDust: Set<TableSlot> = []
+  /// Device pixels per point, from the last frame drawn.
+  private var backingScale: CGFloat = 2
   /// Each table's columns, settling on the fit for the rows it shows.
   private var columnFits: [TableSlot: ColumnFit] = [:]
   /// Each table's rows, by place: the invoice each shows and the morph to it.
@@ -120,8 +124,18 @@ public final class Page {
     if changes.contains(.selection) {
       selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
     }
-    if case .sort(let group, let key) = action {
-      sortCleared[group] = state.sorts[group] == nil ? key : nil
+    if case .sort(let slot, let key) = action {
+      // A press that clears the sort while previewing the line turns the line to dust; under
+      // reduced motion it fades with its box.
+      let previewed = headers[slot]?.input.previewing(key) ?? false
+      let cleared = state.sorts[slot] == nil
+      sortCleared[slot] = cleared ? key : nil
+      if cleared, previewed, !reduceMotion {
+        clearedToDust.insert(slot)
+        headers[slot]?.turnToDust(key, scale: backingScale)
+      } else {
+        clearedToDust.remove(slot)
+      }
     }
     refreshRowHover()
     refreshRows()
@@ -212,9 +226,13 @@ public final class Page {
       let spots = headerSpots(group, frame)
       let hovered = hit?.slot == group.slot ? hit?.column : nil
       // A cleared column previews again once the pointer is off it.
-      if let cleared = sortCleared[group.slot], hovered?.sortKey != cleared { sortCleared[group.slot] = nil }
+      if let cleared = sortCleared[group.slot], hovered?.sortKey != cleared {
+        sortCleared[group.slot] = nil
+        clearedToDust.remove(group.slot)
+      }
       let input = HeaderMotion.Input(hovered: hovered, focused: nil, sort: state.sorts[group.slot],
-                                     cleared: sortCleared[group.slot])
+                                     cleared: sortCleared[group.slot],
+                                     clearedToDust: clearedToDust.contains(group.slot))
       var header = headers[group.slot] ?? HeaderMotion()
       let spot: (DocColumn) -> HeaderTab.Spot? = { c in spots.first { $0.column == c }?.spot }
       if header.input != input || headers[group.slot] == nil {
@@ -356,6 +374,7 @@ public final class Page {
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
+    backingScale = CGFloat(ctx.scale)
     if layout.viewport != viewport {
       layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
       setScroll(layout.scrollY)

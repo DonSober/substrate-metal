@@ -124,8 +124,9 @@ struct DocTableScene {
                     opacity: header.dividerOpacity(column), clipPt: clip)
       }
       if let key = column.sortKey {
-        drawGlyph(ctx, header.glyph(key),
-                  box: CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph))
+        let box = CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph)
+        drawGlyph(ctx, header.glyph(key), clearInk: header.clearInk(key), box: box)
+        if let dust = header.dust[key] { drawDust(ctx, dust, center: CGPoint(x: box.midX, y: box.midY)) }
       }
       if let key = column.sortKey {
         let reachStart = column == .client ? M.reachStart : 0
@@ -153,7 +154,17 @@ struct DocTableScene {
 
   /// A sortable header's glyph box (`.doc-sort-glyph`): the arrow, which turns up for an ascending
   /// sort, and the line that clears it, swapping by shrinking and fading into each other.
-  private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, box: CGRect) {
+  /// The clearing line's dust, following the glyph's box, over everything and outside every clip
+  /// (the web draws it on a fixed canvas over the page). Specks are the ink the line was.
+  private func drawDust(_ ctx: RenderContext, _ dust: Dust, center: CGPoint) {
+    let size = dust.size
+    dust.forEachSpeck { p, opacity in
+      ctx.addRect(CGRect(x: center.x + p.x - size / 2, y: center.y + p.y - size / 2, width: size, height: size),
+                  fill: Theme.ink, opacity: opacity, layer: .overlay)
+    }
+  }
+
+  private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, clearInk: Float, box: CGRect) {
     let shown = Float(g.shown.value)
     guard shown > 0 else { return }
     ctx.addRect(box, radiusPt: 4, fill: Theme.ink(0.05), border: Theme.ink(0.05), borderWidthPt: Theme.hairlineWidth,
@@ -170,7 +181,7 @@ struct DocTableScene {
                      opacity: shown * (1 - fade), clipPt: clip, blurPt: blur * fade * arrowScale)
     }
     ctx.drawSymbol(Icon.sortClear.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                   pointSize: Icon.sortClear.size, drawScale: clearScale, color: Theme.ink, opacity: shown * fade,
+                   pointSize: Icon.sortClear.size, drawScale: clearScale, color: Theme.ink, opacity: shown * fade * clearInk,
                    clipPt: clip, blurPt: blur * (1 - fade) * clearScale)
   }
 
