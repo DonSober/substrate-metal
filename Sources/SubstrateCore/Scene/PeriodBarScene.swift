@@ -12,6 +12,7 @@ struct PeriodBarScene {
   let labelProgress: Float
   /// Opacity of the first pill and "to".
   let rangeAlpha: Float
+  let appearance: Appearance
 
   private typealias M = PeriodBarMetrics
 
@@ -23,8 +24,8 @@ struct PeriodBarScene {
     let group = CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: M.height)
     Chrome.tray(ctx, group)
     let triggerPill = CGRect(x: group.minX + M.inset, y: pillY, width: widths.triggerPill, height: M.pillHeight)
-    Chrome.pill(ctx, triggerPill)
-    crossfade(ctx, old: previousLabels.trigger, new: labels.trigger, in: triggerPill, centred: false)
+    let triggerLayer = Chrome.buttonFace(ctx, triggerPill, surface: appearance.buttons)
+    crossfade(ctx, old: previousLabels.trigger, new: labels.trigger, in: triggerPill, centred: false, layer: triggerLayer)
     // `.sort-trigger-chevron`: the trigger's 80% ink at half opacity.
     ctx.draw(.chevronDown, center: CGPoint(x: group.maxX - M.inset - M.chevronWidth / 2, y: bar.midY),
              color: Theme.labelInk, opacity: 0.5)
@@ -51,11 +52,13 @@ struct PeriodBarScene {
     let previous = CGRect(x: pager.minX + M.inset, y: pillY, width: M.pagerButtonWidth, height: M.pillHeight)
     let next = previous.offsetBy(dx: M.pagerButtonWidth + M.pagerGap, dy: 0)
     // The web rounds the pager buttons' inner corners to 4 pt; ZeroKit has one radius per rect.
-    Chrome.pill(ctx, previous)
-    Chrome.pill(ctx, next)
+    let pagerLayer = Chrome.buttonFace(ctx, previous, surface: appearance.buttons)
+    Chrome.buttonFace(ctx, next, surface: appearance.buttons)
     // `.pager-button svg`: ink at 80%.
-    ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: 0.8)
-    ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: 0.8)
+    ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: 0.8,
+             layer: pagerLayer)
+    ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: 0.8,
+             layer: pagerLayer)
     let unit = period.title.lowercased()
     Chrome.button(ctx, id: HitID.periodPrevious, rect: previous, label: "Previous \(unit)")
     Chrome.button(ctx, id: HitID.periodNext, rect: next, label: "Next \(unit)")
@@ -73,12 +76,13 @@ struct PeriodBarScene {
   /// The old text fades out while the new fades in. Date text is centred in its pill, as the web
   /// centres it in the sizer slot; the trigger's text sits at its left inset.
   private func crossfade(_ ctx: RenderContext, old: String, new: String, in pill: CGRect, centred: Bool = true,
-                         opacity: Float = 1) {
+                         opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     func draw(_ text: String, _ alpha: Float) {
       if centred {
-        Chrome.centredLabel(ctx, text, in: pill, opacity: alpha)
+        Chrome.centredLabel(ctx, text, in: pill, opacity: alpha, layer: layer)
       } else {
-        Chrome.label(ctx, text, x: pill.minX + M.triggerPillPadding + M.triggerTextPadding, in: pill, opacity: alpha)
+        Chrome.label(ctx, text, x: pill.minX + M.triggerPillPadding + M.triggerTextPadding, in: pill, opacity: alpha,
+                     layer: layer)
       }
     }
     if old == new || labelProgress >= 1 {

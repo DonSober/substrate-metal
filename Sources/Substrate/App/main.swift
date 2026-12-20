@@ -19,11 +19,11 @@ func registerFonts() {
 /// The canvas with a page on it. The page measures text with the canvas's own glyph atlas, so its
 /// first widths are already exact.
 @MainActor
-func makeCanvas(today: Date, viewport: CGSize) throws -> (ZeroKitCanvasView, PageController) {
+func makeCanvas(today: Date, viewport: CGSize, appearance: Appearance) throws -> (ZeroKitCanvasView, PageController) {
   guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
   let canvas = try ZeroKitCanvasView(frame: NSRect(origin: .zero, size: viewport), device: device)
   canvas.compositor.atlas.symbolRasterizer = IconRasterizer.rasterizer
-  let page = Page(today: today, viewport: viewport, measurer: canvas.compositor.atlas)
+  let page = Page(today: today, viewport: viewport, measurer: canvas.compositor.atlas, appearance: appearance)
   let controller = PageController(page: page)
   controller.requestRender = { [weak canvas] in canvas?.requestRender() }
   canvas.controller = controller
@@ -32,7 +32,8 @@ func makeCanvas(today: Date, viewport: CGSize) throws -> (ZeroKitCanvasView, Pag
 
 @MainActor
 func runSnapshot(_ options: LaunchOptions, to path: String) throws {
-  let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport)
+  let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
+                                            appearance: options.appearance)
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.
   let frames = Int((options.atMs * 120 / 1000).rounded())
@@ -64,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     do {
-      let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport)
+      let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
+                                                appearance: options.appearance)
       self.controller = controller
       host.present(canvas, size: options.viewport, title: "Substrate")
       NSApp.activate()

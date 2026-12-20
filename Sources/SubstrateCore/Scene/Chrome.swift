@@ -21,20 +21,35 @@ enum Chrome {
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity)
   }
 
+  /// A button's face. Returns the layer its label or icon must be drawn on: glass composites on
+  /// its own layer, so content drawn beneath it would sit under the glass.
+  @discardableResult
+  static func buttonFace(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface,
+                         opacity: Float = 1) -> RenderLayer {
+    switch surface {
+    case .web:
+      pill(ctx, rect, opacity: opacity)
+      return .baseChrome
+    case .glass:
+      ctx.addLiquidGlass(rect, radiusPt: Float(rect.height / 2), opacity: opacity, layer: .glassChrome)
+      return .glassChrome
+    }
+  }
+
   /// A period-bar label (13 pt medium, tracked, tabular) starting at `x`, centred vertically on `rect`.
   static func label(_ ctx: RenderContext, _ text: String, x: CGFloat, in rect: CGRect,
-                    color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
+                    color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     ctx.drawText(text, xPt: Float(x), yPt: Float(rect.midY) + textTopOffset, role: PeriodBarMetrics.fontRole,
-                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity,
+                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity, layer: layer,
                  features: PeriodBarMetrics.textFeatures)
   }
 
   /// A period-bar label centred in `rect`, its left edge on a whole pixel as the web snaps it.
   static func centredLabel(_ ctx: RenderContext, _ text: String, in rect: CGRect,
-                           color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
+                           color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     let width = ctx.atlas.measureWidth(text: text, role: PeriodBarMetrics.fontRole, sizePt: PeriodBarMetrics.fontSize,
                                        features: PeriodBarMetrics.textFeatures)
-    label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity)
+    label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity, layer: layer)
   }
 
   /// One button's hit region, with the label VoiceOver reads.

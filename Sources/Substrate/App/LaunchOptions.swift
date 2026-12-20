@@ -5,6 +5,7 @@ import SubstrateCore
 ///
 ///     swift run Substrate                       open the window
 ///     swift run Substrate --snapshot shots/x.png [--change month] [--at 300] [--size 1440x900]
+///     add --buttons web to draw button faces as the web's pills instead of liquid glass
 ///
 /// A snapshot renders one frame off screen at 2x on the reference clock (Dec 20, 2026, 12:00
 /// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
@@ -40,6 +41,7 @@ struct LaunchOptions {
   var change: Change?
   var atMs: Double = 0
   var viewport = PageLayout.referenceViewport
+  var appearance = Appearance()
 
   /// Snapshots use the reference clock so they compare with the web; the window uses today.
   var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
@@ -69,6 +71,12 @@ struct LaunchOptions {
         let parts = text.split(separator: "x").compactMap { Double($0) }
         guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { throw UsageError(description: "--size takes WxH, not \(text)") }
         viewport = CGSize(width: parts[0], height: parts[1])
+      case "--buttons":
+        let name = try value(for: flag)
+        guard let surface = Appearance.ButtonSurface(rawValue: name) else {
+          throw UsageError(description: "--buttons takes web or glass, not \(name)")
+        }
+        appearance.buttons = surface
       default:
         // Xcode and LaunchServices pass their own flags (-NSDocumentRevisionsDebugMode, -psn_…).
         if flag.hasPrefix("-psn_") { continue }

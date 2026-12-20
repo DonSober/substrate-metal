@@ -8,12 +8,14 @@ import ZeroKitCore
 public final class Page {
   public private(set) var state: PageState
   public private(set) var layout: PageLayout
+  public let appearance: Appearance
   private var motion: PageMotion
   private let measurer: TextMeasuring
   /// The search field's text layout from the last frame, for caret and IME geometry.
   public private(set) var searchTextLayout: TextEditorLayout?
 
-  public init(today: Date, viewport: CGSize, measurer: TextMeasuring) {
+  public init(today: Date, viewport: CGSize, measurer: TextMeasuring, appearance: Appearance = Appearance()) {
+    self.appearance = appearance
     let state = PageState(today: today)
     self.state = state
     self.layout = PageLayout(viewport: viewport)
@@ -72,14 +74,16 @@ public final class Page {
       previousLabels: motion.previousLabels,
       widths: motion.periodBarWidths,
       labelProgress: motion.labelProgress,
-      rangeAlpha: motion.rangeAlpha
+      rangeAlpha: motion.rangeAlpha,
+      appearance: appearance
     ).draw(in: ctx)
     searchTextLayout = ToolbarScene(
       layout: layout,
       selectedLayout: state.layout,
       indicatorPosition: motion.layoutIndicatorPosition,
       search: state.search,
-      isSearchFocused: state.isSearchFocused
+      isSearchFocused: state.isSearchFocused,
+      appearance: appearance
     ).draw(in: ctx)
   }
 }

@@ -10,6 +10,7 @@ struct ToolbarScene {
   let indicatorPosition: CGFloat
   let search: TextEditorState
   let isSearchFocused: Bool
+  let appearance: Appearance
 
   /// `.view-toggle [data-slot="segmented-control-item"]`.
   static let toggleItemWidth: CGFloat = 38
@@ -35,13 +36,13 @@ struct ToolbarScene {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
-    Chrome.pill(ctx, item(indicatorPosition))
+    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons)
     let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     for mode in LayoutMode.allCases {
       let rect = item(CGFloat(mode.rawValue))
       // `.view-toggle svg`: ink at 50%, 80% when checked.
       ctx.draw(icons[mode] ?? .list, center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
-               opacity: mode == selectedLayout ? 0.8 : 0.5)
+               opacity: mode == selectedLayout ? 0.8 : 0.5, layer: iconLayer)
       Chrome.button(ctx, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
                     isSelected: mode == selectedLayout)
     }
@@ -51,8 +52,8 @@ struct ToolbarScene {
     let filter = layout.filter
     Chrome.tray(ctx, filter)
     let face = filter.insetBy(dx: M.inset, dy: M.inset)
-    Chrome.pill(ctx, face)
-    ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink, opacity: 0.8)
+    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons)
+    ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink, opacity: 0.8, layer: iconLayer)
     // The status menu it opens lands with the menus in M2.
     Chrome.button(ctx, id: HitID.filter, rect: filter, label: "Filter by status")
   }
