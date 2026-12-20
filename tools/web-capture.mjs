@@ -1,0 +1,44 @@
+// Captures the web reference at 1440x900, 2x, with the fixed clock.
+//   node web-capture.mjs rest ../shots/web/rest.png [--boxes ../shots/web/rest-boxes.json]
+import { chromium } from "playwright";
+import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const URL_WEB = process.env.SUBSTRATE_WEB ?? "https://table-morph-perf-substrate.dossier-prance-0w.workers.dev/";
+export const VIEWPORT = { width: 1440, height: 900 };
+
+export async function openWeb({ headless = true } = {}) {
+  const browser = await chromium.launch({ channel: "chrome", headless });
+  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 2, reducedMotion: "no-preference" });
+  const page = await context.newPage();
+  await page.addInitScript({ content: readFileSync(new URL("./web-clock.js", import.meta.url), "utf8") });
+  await page.goto(URL_WEB, { waitUntil: "networkidle" });
+  await page.evaluate(() => window.__clock.step(240)); // two seconds: layout, fonts and entrances settle
+  return { browser, page, step: (n) => page.evaluate((k) => window.__clock.step(k), n) };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , scenario, out, flag, boxesOut] = process.argv;
+  const { browser, page } = await openWeb();
+  mkdirSync(dirname(out), { recursive: true });
+  await page.screenshot({ path: out });
+  if (flag === "--boxes" && boxesOut) {
+    const dump = await page.evaluate(() => {
+      const items = [];
+      for (const el of document.querySelectorAll("*")) {
+        const cls = typeof el.className === "string" ? el.className : "";
+        if (!cls) { continue; }
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) { continue; }
+        items.push({ tag: el.tagName.toLowerCase(), cls, x: r.x, y: r.y, w: r.width, h: r.height, text: (el.children.length === 0 ? el.textContent : "").slice(0, 40) });
+      }
+      return items;
+    });
+    mkdirSync(dirname(boxesOut), { recursive: true });
+    writeFileSync(boxesOut, JSON.stringify(dump, null, 1));
+    console.log("boxes:", dump.length);
+  }
+  console.log("clock now:", await page.evaluate(() => window.__clock.now()), "date:", await page.evaluate(() => new Date().toString()));
+  await browser.close();
+}
