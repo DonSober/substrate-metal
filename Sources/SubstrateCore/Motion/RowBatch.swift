@@ -14,9 +14,13 @@ struct RowBatch {
   /// A hidden row's scale.
   static let hiddenScale = 0.96
 
-  /// Rows shown before the press, and after.
+  /// Rows shown before the change, and after.
   let from: Int
   let to: Int
+  /// What the rows going out showed, top first: they're drawn as they were until they've gone.
+  let leaving: [Doc]
+  /// Rows going out leave top first (a reflow) rather than bottom first (a "Show less").
+  let leavesTopFirst: Bool
   /// When each moving row starts, in ms, in the order they move.
   private let starts: [Double]
   /// From the press until the last row settles.
@@ -25,9 +29,13 @@ struct RowBatch {
 
   var expanding: Bool { to > from }
 
-  init(from: Int, to: Int, batch: Int) {
+  /// `batch`: a full batch's size, which the stagger covers (a reflow passes at least the number
+  /// moving, so however many move it takes no longer than one batch).
+  init(from: Int, to: Int, batch: Int, leaving: [Doc] = [], leavesTopFirst: Bool = false) {
     self.from = from
     self.to = to
+    self.leaving = leaving
+    self.leavesTopFirst = leavesTopFirst
     let count = abs(to - from)
     // `startTimes`: the stagger covers a full batch; a smaller one takes proportionally less.
     starts = count <= 1 ? Array(repeating: 0, count: count) : (0..<count).map { i in
@@ -71,8 +79,9 @@ struct RowBatch {
   /// Row `i`'s progress toward where it's going, if it's moving.
   private func moving(_ i: Int) -> Double? {
     guard i >= min(from, to), i < max(from, to) else { return nil }
-    // In the order they move: top first coming in, bottom first going out.
-    let k = expanding ? i - from : from - 1 - i
+    // In the order they move: top first coming in; going out, bottom first after "Show less"
+    // and top first in a reflow.
+    let k = expanding || leavesTopFirst ? i - min(from, to) : from - 1 - i
     return Self.progress(elapsed - starts[k])
   }
 

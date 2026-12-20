@@ -55,6 +55,21 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
     controller.page.pointerMoved(to: point, over: hit?.id)
     if i < options.after.count - 1 { settle() }
   }
+  if !options.typed.isEmpty {
+    controller.page.apply(.focusSearch)
+    settle()
+    // Each key in turn, settling between; "<" is Backspace.
+    for (i, key) in options.typed.enumerated() {
+      controller.page.editSearch { field in
+        if key == "<" {
+          field.setText(String(field.text.dropLast()))
+        } else {
+          field.insertText(String(key))
+        }
+      }
+      if i < options.typed.count - 1 { settle() }
+    }
+  }
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.
   let frames = Int((options.atMs * 120 / 1000).rounded())

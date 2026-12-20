@@ -40,8 +40,13 @@ public final class Page {
   private var columnFits: [TableSlot: ColumnFit] = [:]
   /// Each table's rows, by place: the invoice each shows and the morph to it.
   private var rowMorphs: [TableSlot: [RowMorph]] = [:]
-  /// Each table's "Show more" / "Show less" under way.
+  /// Each table's rows coming or going: a "Show more" / "Show less", or a reflow.
   private var batches: [TableSlot: RowBatch] = [:]
+  /// Tables whose slot has no group any more, drawn while they fold away: the group each last
+  /// showed, held at its top row.
+  private var leftGroups: [TableSlot: DocGroup] = [:]
+  /// Tables folding away or opening up.
+  private var folds: [TableSlot: SectionFold] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
@@ -84,18 +89,83 @@ public final class Page {
     groups = DocGrouping.groups(docs, period: state.period, anchor: state.anchor, search: state.search.text, days: days)
   }
 
+  /// The tables drawn, top to bottom: the groups', and any folding away below them.
+  private var tables: [DocGroup] {
+    let live = Set(groups.map(\.slot))
+    return (groups + leftGroups.values.filter { !live.contains($0.slot) }).sorted { $0.slot < $1.slot }
+  }
+
+  /// Regroups after the period or the search changed, moving the tables to the new groups (see
+  /// `TableSlot`): a slot that keeps a group morphs its rows in place and reflows any it gains or
+  /// loses; a slot left without one reflows down to its top row and folds away; a slot that gets
+  /// one back opens with one row, then the rest reflow in. Returns the tables whose rows started
+  /// moving, for their columns to move with them.
+  private func regroupMoving() -> Set<TableSlot> {
+    let before = tables.map { (group: $0, shown: shownDocs($0)) }
+    regroup()
+    batches = [:]
+    guard !reduceMotion else {
+      leftGroups = [:]
+      folds = [:]
+      return []
+    }
+    var moved = Set<TableSlot>()
+    let live = Set(groups.map(\.slot))
+    for (group, shown) in before where !live.contains(group.slot) {
+      let slot = group.slot
+      // Already on its way out: it carries on.
+      if folds[slot]?.phase == .folding { continue }
+      leftGroups[slot] = DocGroup(id: group.id, title: group.title, subtitle: group.subtitle, range: group.range,
+                                  docs: Array(shown.prefix(1)), limit: nil, slot: slot)
+      folds[slot] = .closing()
+      if shown.count > 1 {
+        batches[slot] = Self.reflow(from: shown.count, to: 1, leaving: Array(shown.dropFirst()))
+        moved.insert(slot)
+      }
+    }
+    for group in groups {
+      let slot = group.slot
+      leftGroups[slot] = nil
+      if folds[slot] != nil {
+        // Caught on its way out: it opens straight back up.
+        folds[slot]!.unfold()
+        continue
+      }
+      guard let was = before.first(where: { $0.group.slot == slot })?.shown else {
+        // A slot coming back from folded.
+        folds[slot] = .opening()
+        continue
+      }
+      let now = shownDocs(group).count
+      if was.count != now {
+        batches[slot] = Self.reflow(from: was.count, to: now,
+                                    leaving: was.count > now ? Array(was[now...]) : [])
+        moved.insert(slot)
+      }
+    }
+    return moved
+  }
+
+  /// A reflow's rows: coming in or going out top first, all of them within one batch's time.
+  private static func reflow(from: Int, to: Int, leaving: [Doc]) -> RowBatch {
+    RowBatch(from: from, to: to, batch: max(abs(to - from), PageState.batch), leaving: leaving, leavesTopFirst: true)
+  }
+
   /// The rows `group` shows: sorted by its column sort, cut to its limit and the batches shown
   /// past it.
   public func shownDocs(_ group: DocGroup) -> [Doc] {
     let sorted = group.docs.sorted(by: state.sorts[group.slot])
+    // A table opening shows its top row; the rest reflow in once it's open.
+    if folds[group.slot]?.phase == .unfolding { return Array(sorted.prefix(1)) }
     guard let size = size(group) else { return sorted }
     return Array(sorted.prefix(state.shownCount(group.slot, size)))
   }
 
-  /// The rows drawn: the ones shown, and any a "Show less" is still taking away.
+  /// The rows drawn: the ones shown, and any still going out, as they were.
   private func drawnDocs(_ group: DocGroup) -> [Doc] {
-    guard let batch = batches[group.slot], batch.drawn > batch.to else { return shownDocs(group) }
-    return Array(group.docs.sorted(by: state.sorts[group.slot]).prefix(batch.drawn))
+    let shown = shownDocs(group)
+    guard let batch = batches[group.slot], batch.drawn > batch.to else { return shown }
+    return Array(shown.prefix(batch.to)) + batch.leaving
   }
 
   private func size(_ group: DocGroup) -> PageState.TableSize? {
@@ -137,7 +207,9 @@ public final class Page {
       if let from = shownBefore, let size = sizeOf(slot), !reduceMotion {
         let to = state.shownCount(slot, size)
         if to != from {
-          batches[slot] = RowBatch(from: from, to: to, batch: PageState.batch)
+          let sorted = groups.first { $0.slot == slot }.map { $0.docs.sorted(by: state.sorts[slot]) } ?? []
+          let leaving = to < from ? Array(sorted[min(to, sorted.count)..<min(from, sorted.count)]) : []
+          batches[slot] = RowBatch(from: from, to: to, batch: PageState.batch, leaving: leaving)
           batchStarted = slot
         }
       }
@@ -152,9 +224,9 @@ public final class Page {
       motion.reshape(from: oldLabels, to: labels,
                      resting: PeriodBarWidths.resting(for: labels, kind: state.period, measurer: measurer))
     }
+    var moved: Set<TableSlot> = batchStarted.map { [$0] } ?? []
     if changes.contains(.period) || changes.contains(.search) {
-      regroup()
-      batches = [:]
+      moved = regroupMoving()
     }
     if changes.contains(.layout) {
       motion.moveLayoutIndicator(to: state.layout)
@@ -189,7 +261,7 @@ public final class Page {
     }
     refreshRowHover()
     refreshRows()
-    refreshTables(batch: batchStarted)
+    refreshTables(moving: moved)
     refreshHeaders()
     return !changes.isEmpty
   }
@@ -304,8 +376,8 @@ public final class Page {
   /// Points each table's columns at the fit for its rows, and each row at the invoice now in its
   /// place: a row on screen morphs to it, one off screen (or under reduced motion) switches.
   /// `resized`: the room changed rather than the rows.
-  /// `batch`: the table whose rows just started coming or going; its columns move with them.
-  private func refreshTables(resized: Bool = false, batch: TableSlot? = nil) {
+  /// `moving`: the tables whose rows just started coming or going; their columns move with them.
+  private func refreshTables(resized: Bool = false, moving: Set<TableSlot> = []) {
     var live = Set<TableSlot>()
     for (group, frame) in groupFrames() {
       let shown = shownDocs(group)
@@ -315,7 +387,7 @@ public final class Page {
       if resized {
         fit.refit(to: target, reduceMotion: reduceMotion)
       } else {
-        let duration = batch == group.slot ? batches[group.slot]?.durationMs : nil
+        let duration = moving.contains(group.slot) ? batches[group.slot]?.durationMs : nil
         fit.settle(on: target, reduceMotion: reduceMotion, durationMs: duration)
       }
       columnFits[group.slot] = fit
@@ -370,12 +442,12 @@ public final class Page {
     let before = state.search.text
     state.editSearch(mutate)
     if state.search.text != before {
-      regroup()
+      let moved = regroupMoving()
       holdScroll()
       rowHoverHeld = true
       refreshRowHover()
       refreshRows()
-      refreshTables()
+      refreshTables(moving: moved)
       refreshHeaders()
     }
   }
@@ -399,9 +471,38 @@ public final class Page {
     for id in Array(selectionFills.keys) {
       moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
     }
-    if !batches.isEmpty {
+    if !batches.isEmpty || !folds.isEmpty {
       for slot in Array(batches.keys) where !batches[slot]!.advance(dtMs: dtMs) {
         batches[slot] = nil
+      }
+      var settled: Set<TableSlot> = []
+      for slot in Array(folds.keys) {
+        _ = folds[slot]!.advance(dtMs: dtMs)
+        switch folds[slot]!.phase {
+        case .waiting where batches[slot] == nil:
+          // Down to its top row: now it folds.
+          folds[slot]!.fold()
+        case .folding where folds[slot]!.isFolded:
+          folds[slot] = nil
+          leftGroups[slot] = nil
+          settled.insert(slot)
+        case .unfolding where folds[slot]!.isOpen:
+          folds[slot] = nil
+          // Open with one row: the rest reflow in.
+          if let group = groups.first(where: { $0.slot == slot }) {
+            let count = shownDocs(group).count
+            if count > 1 {
+              batches[slot] = Self.reflow(from: 1, to: count, leaving: [])
+              settled.insert(slot)
+            }
+          }
+        default:
+          break
+        }
+      }
+      if !settled.isEmpty {
+        refreshTables(moving: settled.filter { batches[$0] != nil })
+        refreshRows()
       }
       moving = true
       // The card grows or shrinks under a resting pointer.
@@ -456,7 +557,21 @@ public final class Page {
         appearance: appearance
       ).draw(in: ctx)
       if state.layout == .list {
-        for (group, frame) in groupFrames() { drawTable(ctx, group, frame) }
+        for (group, frame) in groupFrames() {
+          guard let fold = folds[group.slot] else {
+            drawTable(ctx, group, frame)
+            continue
+          }
+          // Folding: cut off at the height it has left, fading and shrinking from its top.
+          guard frame.height > 0.01 else { continue }
+          ctx.withClip(frame.section.intersection(layout.panel)) {
+            ctx.withOpacity(fold.opacity) {
+              ctx.withScale(fold.scale, pivotPt: CGPoint(x: frame.section.midX, y: frame.section.minY)) {
+                drawTable(ctx, group, frame)
+              }
+            }
+          }
+        }
       }
       // The stuck toolbar's box takes presses over the rows scrolling under it.
       ctx.registerHit(HitRegion(id: HitID.toolbar, rectPt: layout.toolbar, role: .group))
@@ -520,11 +635,12 @@ public final class Page {
   /// Each group with its frame, stacked under the toolbar, scrolled and pinned.
   private func groupFrames() -> [(DocGroup, GroupFrame)] {
     var y = ListLayout.top(layout)
-    return groups.map { group in
+    return tables.map { group in
       let shown = shownDocs(group).count
       let hasMore = group.limit.map { group.docs.count > $0 } ?? false
       let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown,
-                             hasMore: hasMore, pinLine: layout.pinLine, cardRows: batches[group.slot]?.rows)
+                             hasMore: hasMore, pinLine: layout.pinLine, cardRows: batches[group.slot]?.rows,
+                             openness: folds[group.slot]?.height ?? 1)
       y += frame.height
       return (group, frame)
     }

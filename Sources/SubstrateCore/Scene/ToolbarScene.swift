@@ -92,6 +92,8 @@ struct ToolbarScene {
       useGlass: true,
       axRole: .textField,
       leadingInsetPt: textStart - 12,
+      // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
+      focusBorderOverride: (Theme.ink(0.24), Theme.hairlineWidth),
       layer: .glassChrome
     )
     // Drawn after the glass, on its layer, so the icon sits on the panel rather than under it.

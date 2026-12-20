@@ -52,6 +52,8 @@ struct LaunchOptions {
   var clicks: [CGPoint] = []
   /// Snapshots: where the pointer goes after the clicks, in turn (settling between).
   var after: [CGPoint] = []
+  /// Keys typed into the search after the pointer moves, settling between ("<" is Backspace).
+  var typed = ""
 
   /// Snapshots use the reference clock so they compare with the web; the window uses today.
   var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
@@ -72,6 +74,8 @@ struct LaunchOptions {
           throw UsageError(description: "unknown --change \(name); use one of \(Change.allCases.map(\.rawValue).joined(separator: ", "))")
         }
         change = parsed
+      case "--type":
+        typed = try value(for: flag)
       case "--at":
         let text = try value(for: flag)
         guard let ms = Double(text), ms >= 0 else { throw UsageError(description: "--at takes milliseconds, not \(text)") }

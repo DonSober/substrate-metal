@@ -14,8 +14,13 @@ public struct GroupFrame: Equatable, Sendable {
   /// How far the pinned parts have been held down: 0 until the group reaches the pin line, at most
   /// every row but the last.
   public let pinOffset: CGFloat
-  /// To the next group: the table and the 32 pt under it.
+  /// To the next group: the table and the 32 pt under it (as much as shows while it folds).
   public let height: CGFloat
+  /// The section's height open.
+  public let fullHeight: CGFloat
+
+  /// The section's box as it shows, for clipping a folding section.
+  public var section: CGRect { CGRect(x: x, y: top, width: width, height: height) }
 
   private let x: CGFloat
   private let width: CGFloat
@@ -28,8 +33,9 @@ public struct GroupFrame: Equatable, Sendable {
 
   /// `cardRows`: the rows' worth of height the card holds, while a batch of rows comes or goes
   /// (`--rows`); `rows` otherwise.
+  /// `openness`: the share of its height the section takes while it folds away or opens up.
   public init(top: CGFloat, width: CGFloat, x: CGFloat, rows: Int, hasMore: Bool, pinLine: CGFloat = -.infinity,
-              cardRows: CGFloat? = nil) {
+              cardRows: CGFloat? = nil, openness: CGFloat = 1) {
     let cardRows = cardRows ?? CGFloat(rows)
     self.top = top
     self.x = x
@@ -41,7 +47,8 @@ public struct GroupFrame: Equatable, Sendable {
                          height: cardRows * M.rowHeight + 2 * M.cardPadding)
     more = hasMore ? CGRect(x: restingCard.minX, y: restingCard.maxY + M.moreGap, width: inner, height: M.moreHeight) : nil
     trayBottom = (more?.maxY ?? restingCard.maxY) + M.trayInset
-    height = trayBottom - top + M.groupBottom
+    fullHeight = trayBottom - top + M.groupBottom
+    height = fullHeight * openness
     let travel = max(0, cardRows - 1) * M.rowHeight
     pinOffset = min(max(pinLine - top, 0), travel)
   }

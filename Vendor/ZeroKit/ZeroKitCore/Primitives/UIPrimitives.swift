@@ -330,6 +330,7 @@ public extension RenderContext {
         showSolidCaret: Bool = false,
         trailingInsetPt: CGFloat = 0,
         leadingInsetPt: CGFloat = 0,
+        focusBorderOverride: (color: SIMD4<Float>, widthPt: Float)? = nil,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
         zOrder: Int = 12,
@@ -344,14 +345,16 @@ public extension RenderContext {
             height: max(18, rect.height - CGFloat(padY * 2))
         )
         let effectiveClip = clipPt.map { $0.intersection(innerRect) } ?? innerRect
-        let focusBorder = SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.90)
+        let focusBorder = focusBorderOverride?.color
+            ?? SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.90)
+        let focusWidth = focusBorderOverride?.widthPt
 
         if useGlass {
             addLiquidGlass(
                 rect,
                 radiusPt: multiline ? 14 : Float(rect.height * 0.5),
                 border: isFocused ? focusBorder : palette.glassBorder,
-                borderWidthPt: isFocused ? 1.8 : 0.75,
+                borderWidthPt: isFocused ? (focusWidth ?? 1.8) : 0.75,
                 clipPt: clipPt,
                 layer: layer
             )
@@ -361,7 +364,7 @@ public extension RenderContext {
                 radiusPt: multiline ? 12 : 8,
                 fill: palette.surface,
                 border: isFocused ? focusBorder : palette.borderStrong,
-                borderWidthPt: isFocused ? 1.75 : 0.75,
+                borderWidthPt: isFocused ? (focusWidth ?? 1.75) : 0.75,
                 clipPt: clipPt,
                 layer: layer
             )

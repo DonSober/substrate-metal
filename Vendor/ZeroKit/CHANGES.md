@@ -53,3 +53,5 @@ blur on small groups.
     `CardDrawCommand.instance` is a `var` so the scope can reach sprites.
 17. **Scale scopes.** `withScale(_:pivotPt:_:)` scales the rects (with their radius and border),
     arcs, sprites and glyphs drawn inside it about a point, as CSS `scale` does a box; clips stay.
+18. **Text editor focus border.** `textEditor(focusBorderOverride:)` replaces the accent focus ring
+    with a given colour and width, for fields whose focus is a quiet stroke.

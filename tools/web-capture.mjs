@@ -5,6 +5,8 @@
 //     [--after 640,540]  then move the pointer to each point in turn (after the clicks)
 //     [--click 374,643:374,695]  then click each point in turn (settling between); --at counts
 //     from the last click
+//     [--type jun<<<]  then focus the search and type each character in turn (settling
+//     between; "<" is Backspace); --at counts from the last key
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -32,6 +34,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const atMs = Number(option("--at") ?? 0);
   const clicks = (option("--click") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
   const after = (option("--after") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
+  const typed = [...(option("--type") ?? "")];
   if (!out) { console.error("usage: node web-capture.mjs out.png [--boxes out.json] [--scroll y]"); process.exit(64); }
   const { browser, page, step } = await openWeb();
   if (scroll) {
@@ -44,11 +47,19 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   for (const [i, [x, y]] of clicks.entries()) {
     await page.mouse.click(x, y);
-    await step(i < clicks.length - 1 || after.length ? 60 : Math.round((atMs * 120) / 1000));
+    await step(i < clicks.length - 1 || after.length || typed.length ? 60 : Math.round((atMs * 120) / 1000));
   }
   for (const [i, [x, y]] of after.entries()) {
     await page.mouse.move(x, y);
-    await step(i < after.length - 1 ? 60 : Math.round((atMs * 120) / 1000));
+    await step(i < after.length - 1 || typed.length ? 60 : Math.round((atMs * 120) / 1000));
+  }
+  if (typed.length) {
+    await page.focus(".search-field-input");
+    await step(12);
+  }
+  for (const [i, key] of typed.entries()) {
+    await page.keyboard.press(key === "<" ? "Backspace" : key);
+    await step(i < typed.length - 1 ? 60 : Math.round((atMs * 120) / 1000));
   }
   mkdirSync(dirname(out), { recursive: true });
   await page.screenshot({ path: out });
