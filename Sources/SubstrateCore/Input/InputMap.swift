@@ -13,6 +13,17 @@ public enum HitID {
   public static func layout(_ mode: LayoutMode) -> String { "toolbar.layout.\(mode.rawValue)" }
   public static func nav(_ item: NavItem) -> String { "rail.\(item.rawValue)" }
   public static let account = "rail.account"
+
+  /// A table's sortable header, and its "Show more" / "Show less" button.
+  public static func sort(_ group: DocGroup.ID, _ key: SortKey) -> String { "table.\(group.rawValue).sort.\(key.rawValue)" }
+  public static func more(_ group: DocGroup.ID) -> String { "table.\(group.rawValue).more" }
+
+  /// Parses a table hit id back into its group and part.
+  static func table(_ id: String) -> (group: DocGroup.ID, part: Substring)? {
+    let parts = id.split(separator: ".", maxSplits: 2)
+    guard parts.count == 3, parts[0] == "table", let group = DocGroup.ID(rawValue: String(parts[1])) else { return nil }
+    return (group, parts[2])
+  }
 }
 
 /// Translates input into `Action`s. Pure, so the keyboard and pointer contract is testable.
@@ -25,6 +36,11 @@ public enum InputMap {
     case HitID.periodNext: return .stepPeriod(1)
     case HitID.search: return .focusSearch
     default:
+      if let (group, part) = HitID.table(id) {
+        if part == "more" { return .toggleMore(group) }
+        if part.hasPrefix("sort."), let key = SortKey(rawValue: String(part.dropFirst(5))) { return .sort(group, key) }
+        return nil
+      }
       if let item = NavItem.allCases.first(where: { HitID.nav($0) == id }) { return .navigate(item) }
       return LayoutMode.allCases.first { HitID.layout($0) == id }.map(Action.chooseLayout)
     }

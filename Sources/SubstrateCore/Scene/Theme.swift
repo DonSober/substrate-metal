@@ -34,4 +34,26 @@ public enum Theme {
   public static let darkTrayFoot = SIMD4<Float>(0.141, 0.141, 0.141, 1)
   /// `.new-invoice-face`: white at 5%.
   public static let newInvoiceFace = SIMD4<Float>(1, 1, 1, 0.05)
+
+  // MARK: Tables
+
+  /// `--surface-recessed`: the tray around a table, ink at 2%.
+  public static let tray = ink(0.02)
+  /// `.doc-table-body`: the card, white at 20%.
+  public static let card = SIMD4<Float>(1, 1, 1, 0.2)
+  /// Every second row while nothing is selected: ink at 2%.
+  public static let stripe = ink(0.02)
+  /// `.doc-row-hover`: ink at 4%.
+  public static let rowHover = ink(0.04)
+  /// The header's column dividers: ink at 10%.
+  public static let divider = ink(0.1)
+  /// Overdue: `oklch(66.67% 0.2243 36.78)`, clipped to sRGB.
+  public static let overdue = SIMD4<Float>(1, 0.298, 0, 1)
+  /// Paid: `oklch(64.46% 0.1994 145.57)`, clipped to sRGB.
+  public static let paid = SIMD4<Float>(0, 0.6705, 0.2001, 1)
+  /// A checked box: `oklch(66.9% 0.1837 248.81)`, clipped to sRGB.
+  public static let checked = SIMD4<Float>(0, 0.5999, 1, 1)
+  /// `.client-avatar`: its backdrop and its outer edge (ink 16% at 2x).
+  public static let avatarFill = SIMD4<Float>(0.9608, 0.9608, 0.9608, 1)
+  public static let avatarRing = SIMD4<Float>(0, 0, 0, 0.16)
 }

@@ -11,14 +11,11 @@ public enum GeistFonts {
 
     /// Registers font files for this process only.
     public static func register(urls: [URL]) {
-        var ok = true
         for url in urls {
-            var error: Unmanaged<CFError>?
-            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
-                ok = false
-            }
+            // A file registered before fails with "already registered"; what matters is below.
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
-        isRegistered = ok && CTFontCreateWithName("Geist-Regular" as CFString, 12, nil).isGeist
+        isRegistered = CTFontCreateWithName("Geist-Regular" as CFString, 12, nil).isGeist
     }
 
     /// The Geist face for a role, or `nil` to use the system font.

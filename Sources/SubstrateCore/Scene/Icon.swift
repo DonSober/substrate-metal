@@ -7,6 +7,9 @@ import ZeroKitCore
 public enum Icon: Sendable {
   case list, grid, timeline, filter, search, chevronDown, chevronLeft, chevronRight, newInvoice
   case nav(NavItem)
+  /// The table's status icons, by tone.
+  case status(Doc.Tone)
+  case more, check, chevronDownSmall, sortArrow, sortClear
 
   /// Prefix of the symbol names the host's icon rasterizer answers.
   public static let symbolPrefix = "substrate.icon."
@@ -25,6 +28,20 @@ public enum Icon: Sendable {
     case .chevronLeft, .chevronRight: "ChevronLeft"
     case .newInvoice: "NewInvoice"
     case .nav(let item): item.label
+    case .status(let tone):
+      switch tone {
+      case .due: "Overdue"
+      case .sent: "Sent"
+      case .partial: "Partial"
+      case .paid: "Paid"
+      case .draft: "Draft"
+      case .void: "Voided"
+      }
+    case .more: "More"
+    case .check: "Check"
+    case .chevronDownSmall: "ChevronDownSmall"
+    case .sortArrow: "SortArrow"
+    case .sortClear: "SortClear"
     }
   }
 
@@ -44,6 +61,11 @@ public enum Icon: Sendable {
       case .inbox, .clients, .bills: 17.6667
       case .invoices: 17.6671
       }
+    case .status: 16
+    case .more, .sortClear: 15
+    case .check: 9 // `.card-check svg`: 9 × 7
+    case .chevronDownSmall: 14
+    case .sortArrow: 15
     }
   }
 
@@ -55,8 +77,9 @@ public enum Icon: Sendable {
 
 extension RenderContext {
   /// Draws `icon` centred on `center`.
-  func draw(_ icon: Icon, center: CGPoint, color: SIMD4<Float>, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
+  func draw(_ icon: Icon, center: CGPoint, color: SIMD4<Float>, opacity: Float = 1, clip: CGRect? = nil,
+            layer: RenderLayer = .baseChrome) {
     drawSymbol(icon.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y), pointSize: icon.size,
-               color: color, opacity: opacity, layer: layer)
+               color: color, opacity: opacity, clipPt: clip, layer: layer)
   }
 }

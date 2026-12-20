@@ -12,7 +12,7 @@
    `RenderContext.drawText` take `features:` (default `.none`) and cache by it. The web sets
    letter-spacing per style, not per size, so this is per call. Truncation (`maxWidthPt`) still
    measures without features.
-5. `GeistFonts.isRegistered` is `nonisolated(unsafe)`: written once at launch, read after.
+5. `GeistFonts.isRegistered` is `nonisolated(unsafe)`: written once at launch, read after. Registering again (the "already registered" error) keeps it true: it is set from whether Geist resolves.
 
 Still to add in this milestone: per-corner radii (the pager's 4 pt inner corners), rounded clips,
 blur on small groups.

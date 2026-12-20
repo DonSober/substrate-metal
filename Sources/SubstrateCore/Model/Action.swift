@@ -44,4 +44,8 @@ public enum Action: Equatable, Sendable {
   case focusSearch
   case blurSearch
   case clearSearch
+  /// A press on a table's header: ascending, descending, then the group's own order.
+  case sort(DocGroup.ID, SortKey)
+  /// "Show more" / "Show less" under a table.
+  case toggleMore(DocGroup.ID)
 }

@@ -1,0 +1,212 @@
+import CoreGraphics
+import Foundation
+import ZeroKitCore
+
+/// One group of the list layout (`doc-table.tsx` `DocTable`): its section header, the tray with
+/// the column header, and the card of rows, with "Show more" under it when the group has more.
+@MainActor
+struct DocTableScene {
+  typealias M = DocTableMetrics
+
+  let group: DocGroup
+  /// The rows on show, in display order.
+  let docs: [Doc]
+  let frame: GroupFrame
+  let tracks: TableTracks
+  let sort: DocSort?
+  let isExpanded: Bool
+  let days: Days
+  let avatars: Avatars
+  /// The panel's content box: nothing draws outside it.
+  let clip: CGRect
+
+  func draw(in ctx: RenderContext) {
+    guard frame.tray.maxY > clip.minY, frame.top < clip.maxY else { return }
+    drawLabel(ctx)
+    ctx.addRect(frame.tray, radiusPt: Float(M.trayRadius), fill: Theme.tray, border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth, clipPt: clip)
+    ctx.addRect(frame.card, radiusPt: Float(M.cardRadius), fill: Theme.card, border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth, clipPt: clip)
+    let columns = tracks.tracks(from: frame.tracksX)
+    drawHeader(ctx, columns)
+    for (i, doc) in docs.enumerated() {
+      let row = frame.row(i)
+      guard row.maxY > clip.minY, row.minY < clip.maxY else { continue }
+      drawRow(ctx, doc, row: row, stripe: i % 2 == 1, columns: columns)
+    }
+    if let more = frame.more { drawMore(ctx, more) }
+  }
+
+  // MARK: Section header
+
+  private func text(_ ctx: RenderContext, _ string: String, _ style: TextStyle, x: CGFloat, capsOn y: CGFloat,
+                    color: SIMD4<Float>) {
+    ctx.drawText(string, xPt: Float(x), yPt: Float(style.top(centringCapsOn: y, scale: CGFloat(ctx.scale))), role: style.role,
+                 sizePt: style.size, color: color, clipPt: clip, features: style.features)
+  }
+
+  private func drawLabel(_ ctx: RenderContext) {
+    let style = M.sectionTitle
+    // 11 pt line boxes, 4 pt down the 19 pt header.
+    let capsY = frame.label.minY + 4 + 5.5
+    var x = frame.label.minX + M.labelInset
+    for (string, color) in [(group.title, Theme.ink(0.8)), ("|", Theme.ink(0.2)), (group.subtitle, Theme.ink(0.4))] {
+      text(ctx, string, style, x: x, capsOn: capsY, color: color)
+      x += snapWidth(style.width(string, ctx.atlas)) + M.titleGap
+    }
+    guard let range = group.range else { return }
+    // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped.
+    let parts = [(Format.date(range.start, .short, days: days), Theme.ink(0.6)), ("to", Theme.ink(0.4)),
+                 (Format.date(range.end, .short, days: days), Theme.ink(0.6))]
+    let range_ = M.dateRange
+    let widths = parts.map { snapWidth(range_.width($0.0, ctx.atlas)) }
+    var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(parts.count - 1)
+    for (part, width) in zip(parts, widths) {
+      text(ctx, part.0, range_, x: rx, capsOn: capsY, color: part.1)
+      rx += width + M.titleGap
+    }
+  }
+
+  // MARK: Column header
+
+  private func drawHeader(_ ctx: RenderContext, _ columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
+    let top = frame.headerRow.minY
+    let capsY = top + 15
+    for (column, minX, width) in columns {
+      let label = column.title
+      let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
+      let isSorted = sort?.key == column.sortKey && column.sortKey != nil
+      let ink = isSorted ? Theme.ink(0.8) : Theme.ink(0.5)
+      let pad = M.headerPadding(column)
+      let labelX: CGFloat
+      let glyphX: CGFloat
+      switch column {
+      case .issued:
+        labelX = minX + width - pad.end - labelWidth
+        glyphX = minX + pad.start
+      case .status:
+        labelX = minX + pad.start + M.statusLabelInset
+        glyphX = 0
+      default:
+        labelX = minX + pad.start
+        glyphX = minX + width - pad.end - M.sortGlyph
+      }
+      text(ctx, label, M.header, x: labelX, capsOn: capsY, color: ink)
+      if column != .client {
+        ctx.addRect(CGRect(x: minX, y: top + M.sortGlyphTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
+                    clipPt: clip)
+      }
+      if isSorted, let sort {
+        let box = CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph)
+        ctx.addRect(box, radiusPt: 4, fill: Theme.ink(0.05), border: Theme.ink(0.05),
+                    borderWidthPt: Theme.hairlineWidth, clipPt: clip)
+        // The arrow points down; ascending turns it up.
+        let name = Icon.sortArrow.symbolName + (sort.direction == .ascending ? Icon.turnedSuffix : "")
+        ctx.drawSymbol(name, centerXPt: Float(box.midX), centerYPt: Float(box.midY), pointSize: Icon.sortArrow.size,
+                       color: Theme.ink(0.5), clipPt: clip)
+      }
+      if let key = column.sortKey {
+        let reachStart = column == .client ? M.reachStart : 0
+        let reachEnd = column == columns.last?.column ? M.reachEnd : 0
+        let rect = CGRect(x: minX - reachStart, y: top, width: width + reachStart + reachEnd, height: M.headerRowHeight)
+        ctx.registerHit(HitRegion(id: HitID.sort(group.id, key), rectPt: rect, clipRectPt: clip, role: .button,
+                                  label: "Sort by \(column.title)"))
+      }
+    }
+  }
+
+  // MARK: Rows
+
+  private func drawRow(_ ctx: RenderContext, _ doc: Doc, row: CGRect, stripe: Bool,
+                       columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
+    if stripe {
+      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, clipPt: clip)
+    }
+    let primaryY = row.minY + M.primaryCentre
+    let secondaryY = row.minY + M.secondaryCentre
+    let midY = row.midY
+    for (column, minX, width) in columns {
+      let pad = M.cellPadding(column)
+      let x = minX + pad
+      switch column {
+      case .client:
+        let avatar = CGRect(x: x, y: row.minY + (row.height - M.avatar) / 2, width: M.avatar, height: M.avatar)
+        drawAvatar(ctx, doc.clientId, in: avatar)
+        let textX = avatar.maxX + M.avatarGap
+        let room = minX + width - pad - textX
+        ctx.drawText(doc.name, xPt: Float(textX), yPt: Float(M.primary.top(centringCapsOn: primaryY, scale: CGFloat(ctx.scale))),
+                     role: M.primary.role, sizePt: M.primary.size, color: Theme.ink, maxWidthPt: room, clipPt: clip)
+        text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.ink(0.6))
+      case .amount:
+        text(ctx, doc.cells.amount, M.primary, x: x, capsOn: primaryY, color: Theme.ink)
+        text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.ink(0.6))
+      case .paid:
+        drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: doc.paidFraction)
+        text(ctx, doc.cells.paid, M.inline, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
+      case .status:
+        let color: SIMD4<Float> = switch doc.tone {
+        case .due: Theme.overdue
+        case .paid: Theme.paid
+        default: Theme.ink
+        }
+        let neutral = doc.tone != .due && doc.tone != .paid
+        ctx.draw(.status(doc.tone), center: CGPoint(x: x + M.statusIcon / 2, y: midY), color: color,
+                 opacity: neutral ? 0.6 : 1, clip: clip)
+        text(ctx, doc.cells.status, M.inline, x: x + M.statusIcon + M.statusGap, capsOn: midY,
+             color: neutral ? Theme.ink(0.6) : color)
+      case .issued:
+        let right = minX + width - pad
+        let date = M.primary.width(doc.cells.issued, ctx.atlas)
+        let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
+        text(ctx, doc.cells.issued, M.primary, x: right - date, capsOn: primaryY, color: Theme.ink)
+        text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.ink(0.6))
+      }
+    }
+    // The actions track: the "more" button, 14 pt from the row's end.
+    let moreCentre = CGPoint(x: row.maxX - M.moreIconRight - M.moreButton / 2, y: midY)
+    ctx.draw(.more, center: moreCentre, color: Theme.ink, opacity: 0.5, clip: clip)
+  }
+
+  private func drawAvatar(_ ctx: RenderContext, _ clientId: String, in rect: CGRect) {
+    let radius = Float(rect.width / 2)
+    if let texture = avatars.texture(clientId, size: rect.width, scale: CGFloat(ctx.scale), device: ctx.atlas.device) {
+      ctx.addIconSprite(rect, texture: texture, clipPt: clip, layer: .baseChrome)
+    } else {
+      ctx.addRect(rect, radiusPt: radius, fill: Theme.avatarFill, clipPt: clip)
+    }
+    // An outer stroke, outside the box.
+    let edge = Theme.hairlineWidth
+    ctx.addRect(rect.insetBy(dx: CGFloat(-edge), dy: CGFloat(-edge)), radiusPt: radius + edge, fill: .zero,
+                border: Theme.avatarRing, borderWidthPt: edge, clipPt: clip)
+  }
+
+  /// `PaidRing`: a 2 pt track at r = 6, filled clockwise from 12 o'clock by the share paid.
+  private func drawRing(_ ctx: RenderContext, center: CGPoint, fraction: Double) {
+    let rect = CGRect(x: center.x - M.ring / 2, y: center.y - M.ring / 2, width: M.ring, height: M.ring)
+    ctx.addRect(rect, radiusPt: Float(M.ring / 2), fill: .zero, border: Theme.ink(0.1), borderWidthPt: 2, clipPt: clip)
+    let share = min(1, max(0, fraction))
+    guard share > 0 else { return }
+    // Approximation until ZeroKit draws arcs: round 2 pt dots along the arc, round-capped like the web's stroke.
+    let radius: CGFloat = 6
+    let steps = max(2, Int((2 * .pi * radius * share * 4).rounded(.up)))
+    for i in 0...steps {
+      let angle = -CGFloat.pi / 2 + 2 * .pi * share * CGFloat(i) / CGFloat(steps)
+      let p = CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
+      ctx.addRect(CGRect(x: p.x - 1, y: p.y - 1, width: 2, height: 2), radiusPt: 1, fill: Theme.overdue, clipPt: clip)
+    }
+  }
+
+  // MARK: Show more
+
+  private func drawMore(_ ctx: RenderContext, _ bar: CGRect) {
+    let label = isExpanded ? "Show less" : "Show more"
+    let textWidth = M.more.width(label, ctx.atlas)
+    let labelBox = textWidth + 2 * M.moreLabelPadding
+    let start = bar.midX - (labelBox + M.moreChevron) / 2
+    text(ctx, label, M.more, x: start + M.moreLabelPadding, capsOn: bar.midY, color: Theme.ink(0.6))
+    let chevron = Icon.chevronDownSmall.symbolName + (isExpanded ? Icon.turnedSuffix : "")
+    ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(bar.midY),
+                   pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
+    ctx.registerHit(HitRegion(id: HitID.more(group.id), rectPt: bar, clipRectPt: clip, role: .button, label: label))
+  }
+}

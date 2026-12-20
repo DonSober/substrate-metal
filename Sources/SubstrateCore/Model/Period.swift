@@ -77,6 +77,15 @@ public enum PeriodCalendar {
     }
   }
 
+  /// The last day of the period that holds `anchor`.
+  public static func end(of kind: PeriodKind, containing anchor: Date) -> Date {
+    let start = start(of: kind, containing: anchor)
+    switch kind {
+    case .week: return add(.day, 6, to: start)
+    case .month: return add(.day, -1, to: add(.month, 1, to: start))
+    }
+  }
+
   public static func labels(of kind: PeriodKind, containing anchor: Date) -> PeriodLabels {
     let start = start(of: kind, containing: anchor)
     switch kind {

@@ -12,6 +12,10 @@ public struct PageState: Equatable, Sendable {
   public private(set) var isSearchFocused = false
   /// The search field's text and selection. ZeroKit's text input edits it through `editSearch`.
   public private(set) var search = TextEditorState(text: "")
+  /// Each table's column sort, by group; none gives the group's own order.
+  public private(set) var sorts: [DocGroup.ID: DocSort] = [:]
+  /// Tables showing all their rows.
+  public private(set) var expanded: Set<DocGroup.ID> = []
 
   public init(today: Date) {
     anchor = today
@@ -27,6 +31,7 @@ public struct PageState: Equatable, Sendable {
     public static let layout = Changes(rawValue: 1 << 1)
     public static let search = Changes(rawValue: 1 << 2)
     public static let nav = Changes(rawValue: 1 << 3)
+    public static let table = Changes(rawValue: 1 << 4)
   }
 
   @discardableResult
@@ -64,6 +69,12 @@ public struct PageState: Equatable, Sendable {
       guard !search.text.isEmpty else { return [] }
       search.setText("")
       return .search
+    case .sort(let group, let key):
+      sorts[group] = DocSort.next(after: sorts[group], pressing: key)
+      return .table
+    case .toggleMore(let group):
+      if expanded.remove(group) == nil { expanded.insert(group) }
+      return .table
     }
   }
 

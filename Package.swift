@@ -39,7 +39,8 @@ let package = Package(
     .target(
       name: "SubstrateCore",
       dependencies: ["ZeroKitCore", "SubstrateMotion"],
-      path: "Sources/SubstrateCore"
+      path: "Sources/SubstrateCore",
+      resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json")]
     ),
     .executableTarget(
       name: "Substrate",
