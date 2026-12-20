@@ -439,6 +439,13 @@ inline float sdRoundedRect(float2 p, float2 halfSize, float radius) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+/// Per-corner circular radii (top-left, top-right, bottom-right, bottom-left), as CSS draws a
+/// `border-radius` with four values. `p` is from the centre, y down.
+inline float sdRoundedRect4(float2 p, float2 halfSize, float4 radii) {
+    float r = p.x < 0.0 ? (p.y < 0.0 ? radii.x : radii.w) : (p.y < 0.0 ? radii.y : radii.z);
+    return sdRoundedRect(p, halfSize, r);
+}
+
 // Fast Abramowitz-Stegun erf approximation (max error < 5e-4) for exact 2D Gaussian drop shadows.
 inline float approxErf(float x) {
     float s = sign(x);
@@ -1024,7 +1031,7 @@ vertex CardVertexOut cardSurfaceVertex(
 
     float2 center = inst.rect.xy + inst.rect.zw * 0.5;
     float2 pixelPos = center + projected;
-    if (abs(inst.xform.z) > 1e-5) {
+    if (abs(inst.xform.z) > 1e-5 || inst.xform.w < 0.99999) {
         float2 rd = pixelPos - inst.xform.xy;
         pixelPos = inst.xform.xy + float2(rd.x * inst.xform.w - rd.y * inst.xform.z,
                                           rd.x * inst.xform.z + rd.y * inst.xform.w);
@@ -1363,7 +1370,7 @@ vertex UIVertexOut uiSurfaceVertex(
     float2 paddedSize = inst.rect.zw + float2(padPx * 2.0);
     float2 localTL = uv * paddedSize - float2(padPx);
     float2 px = inst.rect.xy + localTL;
-    if (abs(inst.xform.z) > 1e-5) {
+    if (abs(inst.xform.z) > 1e-5 || inst.xform.w < 0.99999) {
         float2 rd = px - inst.xform.xy;
         px = inst.xform.xy + float2(rd.x * inst.xform.w - rd.y * inst.xform.z,
                                     rd.x * inst.xform.z + rd.y * inst.xform.w);
@@ -2857,6 +2864,8 @@ fragment float4 uiSurfaceFragment(
     float d;
     if (in.params2.x > 0.5 && radius > 0.5) {
         d = appleSupercircleSDF(in.localPos / backing0, halfSize / backing0, radius / backing0).x * backing0;
+    } else if (any(in.params4 > 0.0)) {
+        d = sdRoundedRect4(in.localPos, halfSize, in.params4);
     } else {
         d = sdRoundedRect(in.localPos, halfSize, radius);
     }
@@ -3158,7 +3167,7 @@ vertex GlyphVertexOut glyphQuadVertex(
     GlyphInstance g = instances[iid];
     float2 c = kCorners[vid];
     float2 pos = g.rect.xy + c * g.rect.zw;
-    if (abs(g.xform.z) > 1e-5) {
+    if (abs(g.xform.z) > 1e-5 || g.xform.w < 0.99999) {
         float2 rd = pos - g.xform.xy;
         pos = g.xform.xy + float2(rd.x * g.xform.w - rd.y * g.xform.z,
                                   rd.x * g.xform.z + rd.y * g.xform.w);

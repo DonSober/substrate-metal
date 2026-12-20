@@ -2,6 +2,7 @@
 //   node web-capture.mjs ../shots/web/rest.png [--boxes ../shots/web/rest-boxes.json] [--scroll 600]
 //     [--pointer 700,690:700,740 [--at 90]]  rest the pointer at each point in turn (settling
 //     between), then capture --at ms after the last move
+//     [--after 640,540]  then move the pointer to each point in turn (after the clicks)
 //     [--click 374,643:374,695]  then click each point in turn (settling between); --at counts
 //     from the last click
 import { chromium } from "playwright";
@@ -30,6 +31,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pointer = (option("--pointer") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
   const atMs = Number(option("--at") ?? 0);
   const clicks = (option("--click") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
+  const after = (option("--after") ?? "").split(":").filter(Boolean).map((p) => p.split(",").map(Number));
   if (!out) { console.error("usage: node web-capture.mjs out.png [--boxes out.json] [--scroll y]"); process.exit(64); }
   const { browser, page, step } = await openWeb();
   if (scroll) {
@@ -38,11 +40,15 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   for (const [i, [x, y]] of pointer.entries()) {
     await page.mouse.move(x, y);
-    await step(i < pointer.length - 1 || clicks.length ? 60 : Math.round((atMs * 120) / 1000));
+    await step(i < pointer.length - 1 || clicks.length || after.length ? 60 : Math.round((atMs * 120) / 1000));
   }
   for (const [i, [x, y]] of clicks.entries()) {
     await page.mouse.click(x, y);
-    await step(i < clicks.length - 1 ? 60 : Math.round((atMs * 120) / 1000));
+    await step(i < clicks.length - 1 || after.length ? 60 : Math.round((atMs * 120) / 1000));
+  }
+  for (const [i, [x, y]] of after.entries()) {
+    await page.mouse.move(x, y);
+    await step(i < after.length - 1 ? 60 : Math.round((atMs * 120) / 1000));
   }
   mkdirSync(dirname(out), { recursive: true });
   await page.screenshot({ path: out });

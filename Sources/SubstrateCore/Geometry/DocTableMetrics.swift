@@ -20,6 +20,16 @@ public struct TextStyle: Sendable {
   /// Geist's ascent and cap height, in ems.
   static let ascent: CGFloat = 1.005
   static let capHeight: CGFloat = 0.71
+  static let descent: CGFloat = 0.295
+
+  /// The `drawText` top for text in a line box `lineHeight` tall starting at `lineTop`, with no
+  /// cap trim (`--cap-trim: normal`): Chrome rounds the font's ascent and descent to whole CSS
+  /// pixels, splits the leading evenly, and puts the baseline on the nearest device pixel.
+  public func top(lineTop: CGFloat, lineHeight: CGFloat, scale: CGFloat) -> CGFloat {
+    let ascent = (size * Self.ascent).rounded(), descent = (size * Self.descent).rounded()
+    let baseline = lineTop + (lineHeight - ascent - descent) / 2 + ascent
+    return (baseline * scale).rounded() / scale - size * Self.ascent
+  }
 
   /// The `drawText` top that centres the capitals on `y`, as the web's `text-box: trim-both cap
   /// alphabetic` does inside a line box. The browser puts the baseline on the device pixel at or

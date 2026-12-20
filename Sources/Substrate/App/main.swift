@@ -39,14 +39,19 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   for (i, point) in options.pointer.enumerated() {
     controller.page.pointerMoved(to: point, over: nil)
     // Every point but the last settles before the next.
-    if i < options.pointer.count - 1 || !options.clicks.isEmpty { settle() }
+    if i < options.pointer.count - 1 || !options.clicks.isEmpty || !options.after.isEmpty { settle() }
   }
   for (i, point) in options.clicks.enumerated() {
     // Hit-test the scene as it stands, as the canvas does under the pointer.
     let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
     controller.page.pointerMoved(to: point, over: hit?.id)
     if let id = hit?.id { controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1) }
-    if i < options.clicks.count - 1 { settle() }
+    if i < options.clicks.count - 1 || !options.after.isEmpty { settle() }
+  }
+  for (i, point) in options.after.enumerated() {
+    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
+    controller.page.pointerMoved(to: point, over: hit?.id)
+    if i < options.after.count - 1 { settle() }
   }
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.

@@ -26,6 +26,12 @@ public final class Page {
   private var selectionFills: [DocGroup.ID: SelectionFills] = [:]
   private var selectionRuns: [DocGroup.ID: [SelectionFills.Run]] = [:]
   private var selectionBar = SelectionBarMotion()
+  /// Each table's column header: its tab, label inks, dividers and sort glyphs.
+  private var headers: [DocGroup.ID: HeaderMotion] = [:]
+  /// Where each table's tab column was last laid out, to follow the columns when they move.
+  private var headerSpots: [DocGroup.ID: HeaderTab.Spot] = [:]
+  /// A header press just turned a table's sort off: no preview there until the pointer moves on.
+  private var sortCleared: [DocGroup.ID: SortKey] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
@@ -58,6 +64,7 @@ public final class Page {
       layout: state.layout
     )
     regroup()
+    refreshHeaders()
   }
 
   private func regroup() {
@@ -106,8 +113,12 @@ public final class Page {
     if changes.contains(.selection) {
       selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
     }
+    if case .sort(let group, let key) = action {
+      sortCleared[group] = state.sorts[group] == nil ? key : nil
+    }
     refreshRowHover()
     refreshRows()
+    refreshHeaders()
     return !changes.isEmpty
   }
 
@@ -117,9 +128,10 @@ public final class Page {
   public func pointerMoved(to point: CGPoint?, over id: String?) -> Bool {
     pointer = point
     rowHoverHeld = false
-    let rowsChanged = refreshRowHover()
-    if rowsChanged { refreshRows() }
-    guard id != hover.hoveredID else { return rowsChanged }
+    var changed = refreshRowHover()
+    if changed { refreshRows() }
+    changed = refreshHeaders() || changed
+    guard id != hover.hoveredID else { return changed }
     hover.hover(id)
     return true
   }
@@ -150,6 +162,65 @@ public final class Page {
         changed = true
       }
       rowHovers[id] = table
+    }
+    return changed
+  }
+
+  /// The table header under the pointer, and its data column there (`columnAt`): each header's
+  /// stretch runs divider to divider, Client's back to the row's start and the last one's on to
+  /// its end. The row takes the pointer over its 30 pt cells and the 2 pt under them.
+  private func headerUnderPointer() -> (group: DocGroup.ID, column: DocColumn)? {
+    guard let pointer, state.layout == .list, layout.panel.contains(pointer), !layout.toolbar.contains(pointer),
+          selectionBarLayout?.bar.contains(pointer) != true else { return nil }
+    for (group, frame) in groupFrames() {
+      let row = frame.headerRow
+      guard pointer.y >= row.minY, pointer.y < row.minY + DocTableMetrics.headerRowHeight + DocTableMetrics.cardPadding,
+            pointer.x >= row.minX, pointer.x < row.maxX else { continue }
+      let spots = headerSpots(group, frame)
+      let column = spots.first { pointer.x >= row.minX + $0.spot.x && pointer.x < row.minX + $0.spot.x + $0.spot.width }
+      return column.map { (group.id, $0.column) }
+    }
+    return nil
+  }
+
+  /// Each laid-out column's header box, from the row's start, in order.
+  private func headerSpots(_ group: DocGroup, _ frame: GroupFrame) -> [(column: DocColumn, spot: HeaderTab.Spot)] {
+    guard let tracks = TableTracks(content: widths(group, shownDocs(group)), available: frame.available) else { return [] }
+    let row = frame.headerRow
+    let columns = tracks.tracks(from: frame.tracksX)
+    return columns.map { column, minX, width in
+      let start = column == .client ? DocTableMetrics.reachStart : 0
+      let end = column == columns.last?.column ? DocTableMetrics.reachEnd : 0
+      return (column, HeaderTab.Spot(x: minX - start - row.minX, width: width + start + end, rowWidth: row.width))
+    }
+  }
+
+  /// Points each table's header at the pointer and the sort. Returns whether anything changed.
+  @discardableResult
+  private func refreshHeaders() -> Bool {
+    let hit = headerUnderPointer()
+    var changed = false
+    for (group, frame) in groupFrames() {
+      let spots = headerSpots(group, frame)
+      let hovered = hit?.group == group.id ? hit?.column : nil
+      // A cleared column previews again once the pointer is off it.
+      if let cleared = sortCleared[group.id], hovered?.sortKey != cleared { sortCleared[group.id] = nil }
+      let input = HeaderMotion.Input(hovered: hovered, focused: nil, sort: state.sorts[group.id],
+                                     cleared: sortCleared[group.id])
+      var header = headers[group.id] ?? HeaderMotion()
+      let spot: (DocColumn) -> HeaderTab.Spot? = { c in spots.first { $0.column == c }?.spot }
+      if header.input != input || headers[group.id] == nil {
+        header.update(input, columns: spots.map(\.column), spot: spot, reduceMotion: reduceMotion)
+        changed = true
+      }
+      // The columns moved under the tab: it follows.
+      let now = header.tab.key.flatMap(spot)
+      if let now, let was = headerSpots[group.id], was != now, header.tab.key != nil {
+        header.relayout(spot: now, reduceMotion: reduceMotion)
+        changed = true
+      }
+      headerSpots[group.id] = now
+      headers[group.id] = header
     }
     return changed
   }
@@ -193,6 +264,7 @@ public final class Page {
       rowHoverHeld = true
       refreshRowHover()
       refreshRows()
+      refreshHeaders()
     }
   }
 
@@ -215,6 +287,9 @@ public final class Page {
     for id in Array(selectionFills.keys) {
       moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
     }
+    for id in Array(headers.keys) {
+      moving = headers[id]!.advance(dtMs: dtMs) || moving
+    }
     moving = rowShown.advance(dtMs: dtMs) || moving
     moving = rowChecked.advance(dtMs: dtMs) || moving
     let wasDocked = selectionBar.isDocked
@@ -228,6 +303,7 @@ public final class Page {
     if layout.viewport != viewport {
       layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
       setScroll(layout.scrollY)
+      refreshHeaders()
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
@@ -283,8 +359,9 @@ public final class Page {
     let before = layout.scrollY
     setScroll(before + dy)
     guard layout.scrollY != before else { return false }
-    // Rows move under a resting pointer.
+    // Rows and headers move under a resting pointer.
     if refreshRowHover() { refreshRows() }
+    refreshHeaders()
     return true
   }
 
@@ -329,7 +406,8 @@ public final class Page {
     guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
     DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
                   isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
-                  hover: rowHovers[group.id] ?? RowHover(), rowStates: rowStates(group), clip: layout.panel).draw(in: ctx)
+                  hover: rowHovers[group.id] ?? RowHover(), rowStates: rowStates(group), header: headers[group.id] ?? HeaderMotion(),
+                  clip: layout.panel).draw(in: ctx)
   }
 
 }

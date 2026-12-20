@@ -32,6 +32,7 @@ struct DocTableScene {
   let avatars: Avatars
   let hover: RowHover
   let rowStates: TableRowStates
+  let header: HeaderMotion
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
 
@@ -92,12 +93,11 @@ struct DocTableScene {
 
   private func drawHeader(_ ctx: RenderContext, _ columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
     let top = frame.headerRow.minY
-    let capsY = top + 15
+    drawTab(ctx)
     for (column, minX, width) in columns {
       let label = column.title
       let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
-      let isSorted = sort?.key == column.sortKey && column.sortKey != nil
-      let ink = isSorted ? Theme.ink(0.8) : Theme.ink(0.5)
+      let ink = Theme.ink(header.labelInk(column))
       let pad = M.headerPadding(column)
       let labelX: CGFloat
       let glyphX: CGFloat
@@ -112,19 +112,17 @@ struct DocTableScene {
         labelX = minX + pad.start
         glyphX = minX + width - pad.end - M.sortGlyph
       }
-      text(ctx, label, M.header, x: labelX, capsOn: capsY, color: ink)
+      // A 12 pt line box centred in the 30 pt cell.
+      let style = M.header
+      ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + 9, lineHeight: 12, scale: CGFloat(ctx.scale))),
+                   role: style.role, sizePt: style.size, color: ink, clipPt: clip, features: style.features)
       if column != .client {
         ctx.addRect(CGRect(x: minX, y: top + M.sortGlyphTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
-                    clipPt: clip)
+                    opacity: header.dividerOpacity(column), clipPt: clip)
       }
-      if isSorted, let sort {
-        let box = CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph)
-        ctx.addRect(box, radiusPt: 4, fill: Theme.ink(0.05), border: Theme.ink(0.05),
-                    borderWidthPt: Theme.hairlineWidth, clipPt: clip)
-        // The arrow points down; ascending turns it up.
-        let name = Icon.sortArrow.symbolName + (sort.direction == .ascending ? Icon.turnedSuffix : "")
-        ctx.drawSymbol(name, centerXPt: Float(box.midX), centerYPt: Float(box.midY), pointSize: Icon.sortArrow.size,
-                       color: Theme.ink(0.5), clipPt: clip)
+      if let key = column.sortKey {
+        drawGlyph(ctx, header.glyph(key),
+                  box: CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph))
       }
       if let key = column.sortKey {
         let reachStart = column == .client ? M.reachStart : 0
@@ -134,6 +132,39 @@ struct DocTableScene {
                                   label: "Sort by \(column.title)"))
       }
     }
+  }
+
+  /// The tab (`.doc-header-tab`): under the labels, over the tray, its outer corners rounding
+  /// out at either end of the row.
+  private func drawTab(_ ctx: RenderContext) {
+    let tab = header.tab
+    guard tab.opacity > 0 else { return }
+    let f = tab.frame
+    let row = frame.headerRow
+    let rect = CGRect(x: row.minX + f.x, y: row.minY, width: f.width, height: M.headerRowHeight)
+    let start = Float(f.startRadius), end = Float(f.endRadius)
+    ctx.addRect(rect, radiusPt: max(start, end), fill: Theme.headerTabFill(tab.fillProgress), border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth, opacity: tab.opacity, clipPt: clip,
+                cornerRadiiPt: SIMD4(start, end, end, start))
+  }
+
+  /// A sortable header's glyph box (`.doc-sort-glyph`): the arrow, which turns up for an ascending
+  /// sort, and the line that clears it, swapping by shrinking and fading into each other.
+  private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, box: CGRect) {
+    let shown = Float(g.shown.value)
+    guard shown > 0 else { return }
+    ctx.addRect(box, radiusPt: 4, fill: Theme.ink(0.05), border: Theme.ink(0.05), borderWidthPt: Theme.hairlineWidth,
+                opacity: shown, clipPt: clip)
+    let center = CGPoint(x: box.midX, y: box.midY)
+    let fade = Float(g.clearFade.value), scale = Float(g.clearScale.value)
+    ctx.withRigidBody(offsetPt: .zero, pivotPt: center, angleRad: Float(g.turn.value) * .pi) {
+      ctx.drawSymbol(Icon.sortArrow.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
+                     pointSize: Icon.sortArrow.size, drawScale: 1 - 0.5 * scale, color: Theme.ink(Float(g.arrowInk.value)),
+                     opacity: shown * (1 - fade), clipPt: clip)
+    }
+    ctx.drawSymbol(Icon.sortClear.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
+                   pointSize: Icon.sortClear.size, drawScale: 0.5 + 0.5 * scale, color: Theme.ink, opacity: shown * fade,
+                   clipPt: clip)
   }
 
   // MARK: Rows

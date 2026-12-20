@@ -32,3 +32,9 @@ blur on small groups.
 10. **Circular corners.** `sdRoundedRect` drew an Apple superellipse (n = 3.6) for any corner short of
     a capsule, which reads markedly squarer than CSS's `border-radius` at the same radius. It now
     draws exact circular arcs; `continuous: true` still asks for the superellipse path.
+11. **Per-corner radii.** `addRect(cornerRadiiPt:)` takes four circular radii (top-left, top-right,
+    bottom-right, bottom-left), as a four-value CSS `border-radius`; the generic rect shader reads
+    them from `params4` (`sdRoundedRect4`). Substrate's header tab rounds out at the row's ends.
+12. **Half turns.** The vertex shaders applied a rigid-body rotation only when its sine was non-zero,
+    so a turn of exactly π (sine ≈ 0, cosine −1) drew unrotated. They now also rotate when the
+    cosine is below 1.

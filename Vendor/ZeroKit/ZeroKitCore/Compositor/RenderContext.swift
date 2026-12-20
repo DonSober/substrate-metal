@@ -1480,9 +1480,13 @@ public final class RenderContext {
         layer: RenderLayer = .baseChrome,
         specialMaterial: Float = 0,
         specialStrength: Float = 1.0,
-        bypassEraMorph: Bool = false
+        bypassEraMorph: Bool = false,
+        cornerRadiiPt: SIMD4<Float>? = nil
     ) {
         guard rectPt.width > 0.1, rectPt.height > 0.1, opacity > 0.002 else { return }
+        // Four radii (top-left, top-right, bottom-right, bottom-left): `radiusPt` only keeps the
+        // shape off the square fast path.
+        let radiusPt = cornerRadiiPt.map { max(radiusPt, $0.max()) } ?? radiusPt
         let skipEra = bypassEraMorph || lockModernChrome
         let effRadius = skipEra ? radiusPt : AppleUIEra.morphRadius(radiusPt, rectPt: rectPt, eraProgress: eraProgress, timeline: eraTimeline)
         let effFill = skipEra ? fill : AppleUIEra.morphFill(fill, eraProgress: eraProgress, isLightMode: isLightMode, timeline: eraTimeline, rectPt: rectPt)
@@ -1502,7 +1506,8 @@ public final class RenderContext {
             borderColor: effBorder,
             params0: SIMD4<Float>(effRadius * scale, effBorderW * scale, 0.0, opacity),
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, gradientAxis, backdrop.time, scale),
-            params2: SIMD4<Float>(continuous ? 1.0 : 0.0, specialMaterial, skipEra ? 1.0 : 0.0, specialStrength)
+            params2: SIMD4<Float>(continuous ? 1.0 : 0.0, specialMaterial, skipEra ? 1.0 : 0.0, specialStrength),
+            params4: (cornerRadiiPt ?? .zero) * scale
         )
         layerUI[layer.rawValue].append(inst)
     }

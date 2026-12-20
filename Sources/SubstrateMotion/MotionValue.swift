@@ -23,6 +23,8 @@ public struct MotionValue {
   /// Units per second: analytical for springs, frame-to-frame for tweens.
   public private(set) var velocity: Double = 0
   public private(set) var isAnimating = false
+  /// Where it's headed: the value itself at rest.
+  public private(set) var target: Double
 
   private enum Driver {
     case none
@@ -36,11 +38,13 @@ public struct MotionValue {
 
   public init(_ value: Double) {
     self.value = value
+    target = value
   }
 
   /// Jumps to `value` with no motion.
   public mutating func snap(to value: Double) {
     self.value = value
+    target = value
     velocity = 0
     isAnimating = false
     isStarting = false
@@ -50,6 +54,7 @@ public struct MotionValue {
   /// Starts animating to `target`. A value already at `target` and at rest stays put.
   public mutating func animate(to target: Double, with transition: MotionTransition, holdsFirstFrame: Bool = true) {
     if !isAnimating && value == target { return }
+    self.target = target
     elapsed = 0
     isAnimating = true
     isStarting = holdsFirstFrame

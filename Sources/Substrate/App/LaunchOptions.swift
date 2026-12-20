@@ -50,6 +50,8 @@ struct LaunchOptions {
   var scrollY: CGFloat = 0
   var pointer: [CGPoint] = []
   var clicks: [CGPoint] = []
+  /// Snapshots: where the pointer goes after the clicks, in turn (settling between).
+  var after: [CGPoint] = []
 
   /// Snapshots use the reference clock so they compare with the web; the window uses today.
   var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
@@ -83,14 +85,18 @@ struct LaunchOptions {
         let text = try value(for: flag)
         guard let y = Double(text), y >= 0 else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
-      case "--pointer", "--click":
+      case "--pointer", "--click", "--after":
         let text = try value(for: flag)
         let points = try text.split(separator: ":").map { pair in
           let xy = pair.split(separator: ",").compactMap { Double($0) }
           guard xy.count == 2 else { throw UsageError(description: "\(flag) takes x,y[:x,y…], not \(text)") }
           return CGPoint(x: xy[0], y: xy[1])
         }
-        if flag == "--click" { clicks = points } else { pointer = points }
+        switch flag {
+        case "--click": clicks = points
+        case "--after": after = points
+        default: pointer = points
+        }
       case "--buttons":
         let name = try value(for: flag)
         guard let surface = Appearance.ButtonSurface(rawValue: name) else {

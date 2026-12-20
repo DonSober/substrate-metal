@@ -59,6 +59,17 @@ public enum Theme {
   /// Its inset hairline: the 12% hairline over the 4% fill (15.5%) blended the same way, drawn
   /// over the fill.
   public static let rowHoverEdge = SIMD4<Float>(0, 0, 0, 1 - (1 - 0.1552 * hardLightInk) / (1 - 0.04 * hardLightInk))
+  /// The header tab's fill, from 10% white at rest (0) to 2% ink under the pointer (1). Motion
+  /// hands `oklch()` colours to the browser, which mixes them in Oklab, premultiplied.
+  public static func headerTabFill(_ t: Float) -> SIMD4<Float> {
+    let (l0, a0, l1, a1): (Float, Float, Float, Float) = (1, 0.1, 0.3092, 0.02)
+    let alpha = a0 + (a1 - a0) * t
+    let l = (l0 * a0 * (1 - t) + l1 * a1 * t) / alpha
+    let linear = l * l * l
+    let grey = linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055
+    return SIMD4(grey, grey, grey, alpha)
+  }
+
   /// The header's column dividers: ink at 10%.
   public static let divider = ink(0.1)
   /// Overdue: `oklch(66.67% 0.2243 36.78)`, clipped to sRGB.
