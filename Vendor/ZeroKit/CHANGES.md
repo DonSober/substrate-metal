@@ -48,3 +48,6 @@ blur on small groups.
 15. **Arcs.** `addArc(center:radiusPt:startRad:sweepRad:lineWidthPt:color:)` strokes a circular arc
     with round caps (an SVG circle's dashed stroke), from an exact arc distance (`sdArc`) in the
     generic rect shader, which reads it from `params3` when its radius (z) is positive.
+16. **Opacity scopes.** `withOpacity(_:_:)` multiplies the opacity of the rects, arcs, sprites and
+    glyphs drawn inside it (CSS `opacity` on a box whose content doesn't overlap itself).
+    `CardDrawCommand.instance` is a `var` so the scope can reach sprites.

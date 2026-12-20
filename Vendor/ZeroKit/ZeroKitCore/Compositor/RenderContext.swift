@@ -721,7 +721,7 @@ public struct ScrollZone: Sendable {
 }
 
 public struct CardDrawCommand {
-    public let instance: CardInstanceGPU
+    public var instance: CardInstanceGPU
     public let rgbaTexture: MTLTexture?
     public let videoYTexture: MTLTexture?
     public let videoCbCrTexture: MTLTexture?
@@ -1355,6 +1355,31 @@ public final class RenderContext {
             params3: SIMD4<Float>(startRad + half, half, radiusPt * scale, lineWidthPt * 0.5 * scale)
         )
         layerUI[layer.rawValue].append(inst)
+    }
+
+    /// Multiplies the opacity of the rects, arcs, sprites and glyphs drawn in `body` by `opacity`
+    /// (CSS `opacity` on a box whose content doesn't overlap itself).
+    public func withOpacity(_ opacity: Float, _ body: () -> Void) {
+        guard opacity < 0.999 else {
+            body()
+            return
+        }
+        let uiStarts = layerUI.map(\.count)
+        let cardStarts = layerCards.map(\.count)
+        let glyphStarts = layerGlyphs.map { $0.map(\.count) }
+        body()
+        for l in 0..<layerUI.count where uiStarts[l] < layerUI[l].count {
+            for i in uiStarts[l]..<layerUI[l].count { layerUI[l][i].params0.w *= opacity }
+        }
+        for l in 0..<layerCards.count where cardStarts[l] < layerCards[l].count {
+            for i in cardStarts[l]..<layerCards[l].count { layerCards[l][i].instance.params0.w *= opacity }
+        }
+        for l in 0..<layerGlyphs.count {
+            for p in 0..<layerGlyphs[l].count {
+                let from = p < glyphStarts[l].count ? glyphStarts[l][p] : 0
+                for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].color.w *= opacity }
+            }
+        }
     }
 
     /// Shows the glyphs drawn in `body` only between `topPt` and `bottomPt`, fading out over

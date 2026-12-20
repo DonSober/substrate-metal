@@ -107,3 +107,24 @@ final class DustTests: XCTestCase {
     XCTAssertEqual(pa, pb)
   }
 }
+
+final class ColumnFadeTests: XCTestCase {
+  func testAColumnLeavingOnAResizeNarrowsAndFades() throws {
+    let content: [DocColumn: CGFloat] = [.client: 200, .amount: 60, .paid: 50, .status: 80, .issued: 90]
+    let wide = try XCTUnwrap(TableTracks(content: content, available: 800))
+    let narrow = try XCTUnwrap(TableTracks(content: content, available: 520))
+    XCTAssertNotEqual(Set(wide.shown), Set(narrow.shown), "the narrow room drops a column")
+    let leaving = try XCTUnwrap(Set(wide.shown).subtracting(narrow.shown).first)
+    var fit = ColumnFit()
+    fit.settle(on: wide, reduceMotion: false)
+    fit.refit(to: narrow, reduceMotion: false)
+    XCTAssertTrue(fit.isSettling)
+    for _ in 0..<12 { _ = fit.advance(dtMs: 1000 / 120) }
+    let mid = try XCTUnwrap(fit.applied)
+    let fade = mid.opacity(leaving)
+    XCTAssertGreaterThan(fade, 0)
+    XCTAssertLessThan(fade, 1)
+    while fit.advance(dtMs: 1000 / 120) {}
+    XCTAssertNil(fit.applied?.widths[leaving])
+  }
+}

@@ -98,43 +98,51 @@ struct DocTableScene {
     let top = frame.headerRow.minY
     drawTab(ctx)
     for (column, minX, width) in columns {
-      let label = column.title
-      let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
-      let ink = Theme.ink(header.labelInk(column))
-      let pad = M.headerPadding(column)
-      let labelX: CGFloat
-      let glyphX: CGFloat
-      switch column {
-      case .issued:
-        labelX = minX + width - pad.end - labelWidth
-        glyphX = minX + pad.start
-      case .status:
-        labelX = minX + pad.start + M.statusLabelInset
-        glyphX = 0
-      default:
-        labelX = minX + pad.start
-        glyphX = minX + width - pad.end - M.sortGlyph
+      // A column coming or going fades with its track (table-fit.ts, "Columns coming or going").
+      ctx.withOpacity(Float(layout.opacity(column))) {
+        drawHeaderCell(ctx, column, minX: minX, width: width, top: top, isLast: column == columns.last?.column)
       }
-      // A 12 pt line box centred in the 30 pt cell.
-      let style = M.header
-      ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + 9, lineHeight: 12, scale: CGFloat(ctx.scale))),
-                   role: style.role, sizePt: style.size, color: ink, clipPt: clip, features: style.features)
-      if column != .client {
-        ctx.addRect(CGRect(x: minX, y: top + M.sortGlyphTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
-                    opacity: header.dividerOpacity(column), clipPt: clip)
-      }
-      if let key = column.sortKey {
-        let box = CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph)
-        drawGlyph(ctx, header.glyph(key), clearInk: header.clearInk(key), box: box)
-        if let dust = header.dust[key] { drawDust(ctx, dust, center: CGPoint(x: box.midX, y: box.midY)) }
-      }
-      if let key = column.sortKey {
-        let reachStart = column == .client ? M.reachStart : 0
-        let reachEnd = column == columns.last?.column ? M.reachEnd : 0
-        let rect = CGRect(x: minX - reachStart, y: top, width: width + reachStart + reachEnd, height: M.headerRowHeight)
-        ctx.registerHit(HitRegion(id: HitID.sort(group.slot, key), rectPt: rect, clipRectPt: clip, role: .button,
-                                  label: "Sort by \(column.title)"))
-      }
+    }
+  }
+
+  private func drawHeaderCell(_ ctx: RenderContext, _ column: DocColumn, minX: CGFloat, width: CGFloat, top: CGFloat,
+                              isLast: Bool) {
+    let label = column.title
+    let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
+    let ink = Theme.ink(header.labelInk(column))
+    let pad = M.headerPadding(column)
+    let labelX: CGFloat
+    let glyphX: CGFloat
+    switch column {
+    case .issued:
+      labelX = minX + width - pad.end - labelWidth
+      glyphX = minX + pad.start
+    case .status:
+      labelX = minX + pad.start + M.statusLabelInset
+      glyphX = 0
+    default:
+      labelX = minX + pad.start
+      glyphX = minX + width - pad.end - M.sortGlyph
+    }
+    // A 12 pt line box centred in the 30 pt cell.
+    let style = M.header
+    ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + 9, lineHeight: 12, scale: CGFloat(ctx.scale))),
+                 role: style.role, sizePt: style.size, color: ink, clipPt: clip, features: style.features)
+    if column != .client {
+      ctx.addRect(CGRect(x: minX, y: top + M.sortGlyphTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
+                  opacity: header.dividerOpacity(column), clipPt: clip)
+    }
+    if let key = column.sortKey {
+      let box = CGRect(x: glyphX, y: top + M.sortGlyphTop, width: M.sortGlyph, height: M.sortGlyph)
+      drawGlyph(ctx, header.glyph(key), clearInk: header.clearInk(key), box: box)
+      if let dust = header.dust[key] { drawDust(ctx, dust, center: CGPoint(x: box.midX, y: box.midY)) }
+    }
+    if let key = column.sortKey {
+      let reachStart = column == .client ? M.reachStart : 0
+      let reachEnd = isLast ? M.reachEnd : 0
+      let rect = CGRect(x: minX - reachStart, y: top, width: width + reachStart + reachEnd, height: M.headerRowHeight)
+      ctx.registerHit(HitRegion(id: HitID.sort(group.slot, key), rectPt: rect, clipRectPt: clip, role: .button,
+                                label: "Sort by \(column.title)"))
     }
   }
 
@@ -220,35 +228,37 @@ struct DocTableScene {
     for (column, minX, width) in columns {
       let pad = M.cellPadding(column)
       let x = minX + pad
-      switch column {
-      case .client:
-        let avatar = CGRect(x: x, y: row.minY + (row.height - M.avatar) / 2, width: M.avatar, height: M.avatar)
-        drawAvatar(ctx, doc.clientId, in: avatar)
-        let textX = avatar.maxX + M.avatarGap
-        let room = minX + width - pad - textX
-        cell(.name, x: textX, capsOn: primaryY, color: Theme.ink, maxWidth: room)
-        text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.ink(0.6))
-      case .amount:
-        cell(.amount, x: x, capsOn: primaryY, color: Theme.ink)
-        text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.ink(0.6))
-      case .paid:
-        drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction)
-        cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
-      case .status:
-        // The label takes the new tone's colour at once; the icon swaps on its own.
-        let (color, opacity) = Self.statusInk(doc.tone)
-        let iconTone = morph?.tone ?? doc.tone
-        let (iconColor, iconOpacity) = Self.statusInk(iconTone)
-        let icon = Icon.status(iconTone)
-        _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: icon.size,
-                       drawScale: Float(morph?.statusScale.value ?? 1), color: iconColor,
-                       opacity: iconOpacity * Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
-        cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: color * SIMD4(1, 1, 1, opacity))
-      case .issued:
-        let right = minX + width - pad
-        let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
-        cell(.issued, x: right, capsOn: primaryY, color: Theme.ink)
-        text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.ink(0.6))
+      ctx.withOpacity(Float(layout.opacity(column))) {
+        switch column {
+        case .client:
+          let avatar = CGRect(x: x, y: row.minY + (row.height - M.avatar) / 2, width: M.avatar, height: M.avatar)
+          drawAvatar(ctx, doc.clientId, in: avatar)
+          let textX = avatar.maxX + M.avatarGap
+          let room = minX + width - pad - textX
+          cell(.name, x: textX, capsOn: primaryY, color: Theme.ink, maxWidth: room)
+          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.ink(0.6))
+        case .amount:
+          cell(.amount, x: x, capsOn: primaryY, color: Theme.ink)
+          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.ink(0.6))
+        case .paid:
+          drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction)
+          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
+        case .status:
+          // The label takes the new tone's colour at once; the icon swaps on its own.
+          let (color, opacity) = Self.statusInk(doc.tone)
+          let iconTone = morph?.tone ?? doc.tone
+          let (iconColor, iconOpacity) = Self.statusInk(iconTone)
+          let icon = Icon.status(iconTone)
+          _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: icon.size,
+                         drawScale: Float(morph?.statusScale.value ?? 1), color: iconColor,
+                         opacity: iconOpacity * Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
+          cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: color * SIMD4(1, 1, 1, opacity))
+        case .issued:
+          let right = minX + width - pad
+          let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
+          cell(.issued, x: right, capsOn: primaryY, color: Theme.ink)
+          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.ink(0.6))
+        }
       }
     }
     // The actions track: the "more" button, 14 pt from the row's end.
