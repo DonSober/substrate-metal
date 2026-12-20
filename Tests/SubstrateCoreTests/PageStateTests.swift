@@ -75,3 +75,24 @@ final class InputMapTests: XCTestCase {
     XCTAssertNil(InputMap.action(forHit: HitID.filter), "the filter menu is M2")
   }
 }
+
+final class TableSlotTests: XCTestCase {
+  /// Groups fill the tables from the top: a search's one group takes the first, and the period's
+  /// groups number from 0 whichever of them are empty.
+  func testGroupsFillSlotsFromTheTop() {
+    let days = Days(now: Date(timeIntervalSince1970: 1_797_710_400))
+    let docs = DocSeed.load(days: days)
+    let groups = DocGrouping.groups(docs, period: .week, anchor: days.now, search: "", days: days)
+    XCTAssertEqual(groups.map(\.slot), Array(groups.indices))
+    let search = DocGrouping.groups(docs, period: .week, anchor: days.now, search: "jun", days: days)
+    XCTAssertEqual(search.map(\.slot), [0])
+  }
+
+  /// A table's sort belongs to its slot, so it holds when another group moves in.
+  func testSortStaysWithItsSlot() {
+    var state = PageState(today: Date(timeIntervalSince1970: 1_797_710_400))
+    state.apply(.sort(1, .amount))
+    state.apply(.choosePeriod(.month))
+    XCTAssertEqual(state.sorts[1], DocSort(key: .amount, direction: .ascending))
+  }
+}

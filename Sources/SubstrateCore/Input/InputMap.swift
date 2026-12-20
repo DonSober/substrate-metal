@@ -15,13 +15,13 @@ public enum HitID {
   public static let account = "rail.account"
 
   /// A table's sortable header, and its "Show more" / "Show less" button.
-  public static func sort(_ group: DocGroup.ID, _ key: SortKey) -> String { "table.\(group.rawValue).sort.\(key.rawValue)" }
-  public static func more(_ group: DocGroup.ID) -> String { "table.\(group.rawValue).more" }
+  public static func sort(_ slot: TableSlot, _ key: SortKey) -> String { "table.\(slot).sort.\(key.rawValue)" }
+  public static func more(_ slot: TableSlot) -> String { "table.\(slot).more" }
   /// A row's checkbox; the row itself, which toggles too while anything is selected; and the
   /// row's menu button, which keeps a press from reaching the row.
-  public static func check(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).check.\(doc)" }
-  public static func row(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).row.\(doc)" }
-  public static func rowMenu(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).menu.\(doc)" }
+  public static func check(_ slot: TableSlot, _ doc: String) -> String { "table.\(slot).check.\(doc)" }
+  public static func row(_ slot: TableSlot, _ doc: String) -> String { "table.\(slot).row.\(doc)" }
+  public static func rowMenu(_ slot: TableSlot, _ doc: String) -> String { "table.\(slot).menu.\(doc)" }
 
   /// The selection bar's buttons, and the bar itself (it takes presses so they don't reach the rows).
   public static let selectionBar = "selection"
@@ -31,11 +31,11 @@ public enum HitID {
   /// The sticky toolbar's box, over rows scrolling under it.
   public static let toolbar = "toolbar"
 
-  /// Parses a table hit id back into its group and part.
-  static func table(_ id: String) -> (group: DocGroup.ID, part: Substring)? {
+  /// Parses a table hit id back into its slot and part.
+  static func table(_ id: String) -> (slot: TableSlot, part: Substring)? {
     let parts = id.split(separator: ".", maxSplits: 2)
-    guard parts.count == 3, parts[0] == "table", let group = DocGroup.ID(rawValue: String(parts[1])) else { return nil }
-    return (group, parts[2])
+    guard parts.count == 3, parts[0] == "table", let slot = TableSlot(parts[1]) else { return nil }
+    return (slot, parts[2])
   }
 }
 

@@ -12,7 +12,7 @@ public final class Page {
   private var motion: PageMotion
   private var hover = HoverFades()
   /// Each table's row hover, by group.
-  private var rowHovers: [DocGroup.ID: RowHover] = [:]
+  private var rowHovers: [TableSlot: RowHover] = [:]
   /// Where the pointer is over the page, if it is.
   private var pointer: CGPoint?
   /// The rows changed under the pointer (a sort, a filter): no row shows the hover until the
@@ -23,15 +23,15 @@ public final class Page {
   private var rowShown = Fades(RowHover.fade)
   private var rowChecked = Fades(RowHover.fade)
   /// Each table's selection fills, and the runs they were last given.
-  private var selectionFills: [DocGroup.ID: SelectionFills] = [:]
-  private var selectionRuns: [DocGroup.ID: [SelectionFills.Run]] = [:]
+  private var selectionFills: [TableSlot: SelectionFills] = [:]
+  private var selectionRuns: [TableSlot: [SelectionFills.Run]] = [:]
   private var selectionBar = SelectionBarMotion()
   /// Each table's column header: its tab, label inks, dividers and sort glyphs.
-  private var headers: [DocGroup.ID: HeaderMotion] = [:]
+  private var headers: [TableSlot: HeaderMotion] = [:]
   /// Where each table's tab column was last laid out, to follow the columns when they move.
-  private var headerSpots: [DocGroup.ID: HeaderTab.Spot] = [:]
+  private var headerSpots: [TableSlot: HeaderTab.Spot] = [:]
   /// A header press just turned a table's sort off: no preview there until the pointer moves on.
-  private var sortCleared: [DocGroup.ID: SortKey] = [:]
+  private var sortCleared: [TableSlot: SortKey] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
@@ -73,14 +73,14 @@ public final class Page {
 
   /// The rows `group` shows: sorted by its column sort, cut to its limit unless expanded.
   public func shownDocs(_ group: DocGroup) -> [Doc] {
-    let sorted = group.docs.sorted(by: state.sorts[group.id])
-    guard let limit = group.limit, !state.expanded.contains(group.id) else { return sorted }
+    let sorted = group.docs.sorted(by: state.sorts[group.slot])
+    guard let limit = group.limit, !state.expanded.contains(group.slot) else { return sorted }
     return Array(sorted.prefix(limit))
   }
 
   private func widths(_ group: DocGroup, _ shown: [Doc]) -> [DocColumn: CGFloat] {
     // Order doesn't change a column's widest cell, so a sort measures nothing.
-    let key = group.id.rawValue + ":" + shown.map(\.id).sorted().joined(separator: ",")
+    let key = "\(group.slot):" + shown.map(\.id).sorted().joined(separator: ",")
     if let known = contentWidths[key] { return known }
     let measured = DocTableMetrics.contentWidths(shown, measurer: measurer)
     contentWidths[key] = measured
@@ -140,7 +140,7 @@ public final class Page {
   /// inside the card, below its pinned top, inside the panel. Returns whether anything changed.
   @discardableResult
   private func refreshRowHover() -> Bool {
-    var hit: (group: DocGroup.ID, doc: String, index: Int)?
+    var hit: (slot: TableSlot, doc: String, index: Int)?
     // The sticky toolbar's box and the selection bar sit over the rows and take the pointer.
     if let pointer, !rowHoverHeld, state.layout == .list, layout.panel.contains(pointer),
        !layout.toolbar.contains(pointer), selectionBarLayout?.bar.contains(pointer) != true {
@@ -148,15 +148,15 @@ public final class Page {
         let index = Int(((pointer.y - frame.row(0).minY) / DocTableMetrics.rowHeight).rounded(.down))
         let shown = shownDocs(group)
         if shown.indices.contains(index), frame.row(index).contains(pointer) {
-          hit = (group.id, shown[index].id, index)
+          hit = (group.slot, shown[index].id, index)
         }
         break
       }
     }
     var changed = false
-    for id in Set(rowHovers.keys).union(hit.map { [$0.group] } ?? []) {
+    for id in Set(rowHovers.keys).union(hit.map { [$0.slot] } ?? []) {
       var table = rowHovers[id] ?? RowHover()
-      let target = hit?.group == id ? hit : nil
+      let target = hit?.slot == id ? hit : nil
       if table.row != target?.doc {
         table.hover(target?.doc, index: target?.index ?? 0, reduceMotion: reduceMotion)
         changed = true
@@ -169,7 +169,7 @@ public final class Page {
   /// The table header under the pointer, and its data column there (`columnAt`): each header's
   /// stretch runs divider to divider, Client's back to the row's start and the last one's on to
   /// its end. The row takes the pointer over its 30 pt cells and the 2 pt under them.
-  private func headerUnderPointer() -> (group: DocGroup.ID, column: DocColumn)? {
+  private func headerUnderPointer() -> (slot: TableSlot, column: DocColumn)? {
     guard let pointer, state.layout == .list, layout.panel.contains(pointer), !layout.toolbar.contains(pointer),
           selectionBarLayout?.bar.contains(pointer) != true else { return nil }
     for (group, frame) in groupFrames() {
@@ -178,7 +178,7 @@ public final class Page {
             pointer.x >= row.minX, pointer.x < row.maxX else { continue }
       let spots = headerSpots(group, frame)
       let column = spots.first { pointer.x >= row.minX + $0.spot.x && pointer.x < row.minX + $0.spot.x + $0.spot.width }
-      return column.map { (group.id, $0.column) }
+      return column.map { (group.slot, $0.column) }
     }
     return nil
   }
@@ -202,25 +202,25 @@ public final class Page {
     var changed = false
     for (group, frame) in groupFrames() {
       let spots = headerSpots(group, frame)
-      let hovered = hit?.group == group.id ? hit?.column : nil
+      let hovered = hit?.slot == group.slot ? hit?.column : nil
       // A cleared column previews again once the pointer is off it.
-      if let cleared = sortCleared[group.id], hovered?.sortKey != cleared { sortCleared[group.id] = nil }
-      let input = HeaderMotion.Input(hovered: hovered, focused: nil, sort: state.sorts[group.id],
-                                     cleared: sortCleared[group.id])
-      var header = headers[group.id] ?? HeaderMotion()
+      if let cleared = sortCleared[group.slot], hovered?.sortKey != cleared { sortCleared[group.slot] = nil }
+      let input = HeaderMotion.Input(hovered: hovered, focused: nil, sort: state.sorts[group.slot],
+                                     cleared: sortCleared[group.slot])
+      var header = headers[group.slot] ?? HeaderMotion()
       let spot: (DocColumn) -> HeaderTab.Spot? = { c in spots.first { $0.column == c }?.spot }
-      if header.input != input || headers[group.id] == nil {
+      if header.input != input || headers[group.slot] == nil {
         header.update(input, columns: spots.map(\.column), spot: spot, reduceMotion: reduceMotion)
         changed = true
       }
       // The columns moved under the tab: it follows.
       let now = header.tab.key.flatMap(spot)
-      if let now, let was = headerSpots[group.id], was != now, header.tab.key != nil {
+      if let now, let was = headerSpots[group.slot], was != now, header.tab.key != nil {
         header.relayout(spot: now, reduceMotion: reduceMotion)
         changed = true
       }
-      headerSpots[group.id] = now
-      headers[group.id] = header
+      headerSpots[group.slot] = now
+      headers[group.slot] = header
     }
     return changed
   }
@@ -231,16 +231,16 @@ public final class Page {
     var keep = Set<String>()
     for group in groups {
       let ids = shownDocs(group).map(\.id)
-      let hovered = rowHovers[group.id]?.row
+      let hovered = rowHovers[group.slot]?.row
       for id in ids {
         rowShown.set(id, on: id == hovered || state.isSelecting, reduceMotion: reduceMotion)
         rowChecked.set(id, on: selected.contains(id), reduceMotion: reduceMotion)
       }
       keep.formUnion(ids)
       let runs = SelectionFills.runs(ids, selected: selected)
-      if selectionRuns[group.id] != runs {
-        selectionRuns[group.id] = runs
-        selectionFills[group.id, default: SelectionFills()].update(runs, reduceMotion: reduceMotion)
+      if selectionRuns[group.slot] != runs {
+        selectionRuns[group.slot] = runs
+        selectionFills[group.slot, default: SelectionFills()].update(runs, reduceMotion: reduceMotion)
       }
     }
     rowShown.setOff(except: keep, reduceMotion: reduceMotion)
@@ -398,15 +398,15 @@ public final class Page {
     let shown = rowShown, checked = rowChecked
     return TableRowStates(shown: { shown.progress($0) }, checked: { checked.progress($0) },
                           selected: Set(state.selected), isSelecting: state.isSelecting,
-                          fills: selectionFills[group.id]?.rects ?? [])
+                          fills: selectionFills[group.slot]?.rects ?? [])
   }
 
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
     let shown = shownDocs(group)
     guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
-    DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
-                  isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
-                  hover: rowHovers[group.id] ?? RowHover(), rowStates: rowStates(group), header: headers[group.id] ?? HeaderMotion(),
+    DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.slot],
+                  isExpanded: state.expanded.contains(group.slot), days: days, avatars: avatars,
+                  hover: rowHovers[group.slot] ?? RowHover(), rowStates: rowStates(group), header: headers[group.slot] ?? HeaderMotion(),
                   clip: layout.panel).draw(in: ctx)
   }
 

@@ -128,7 +128,7 @@ struct DocTableScene {
         let reachStart = column == .client ? M.reachStart : 0
         let reachEnd = column == columns.last?.column ? M.reachEnd : 0
         let rect = CGRect(x: minX - reachStart, y: top, width: width + reachStart + reachEnd, height: M.headerRowHeight)
-        ctx.registerHit(HitRegion(id: HitID.sort(group.id, key), rectPt: rect, clipRectPt: clip, role: .button,
+        ctx.registerHit(HitRegion(id: HitID.sort(group.slot, key), rectPt: rect, clipRectPt: clip, role: .button,
                                   label: "Sort by \(column.title)"))
       }
     }
@@ -183,7 +183,7 @@ struct DocTableScene {
     }
     // While selecting, a press anywhere on the row toggles it.
     if rowStates.isSelecting {
-      ctx.registerHit(HitRegion(id: HitID.row(group.id, doc.id), rectPt: row, clipRectPt: clip, role: .row,
+      ctx.registerHit(HitRegion(id: HitID.row(group.slot, doc.id), rectPt: row, clipRectPt: clip, role: .row,
                                 label: "\(doc.name), \(doc.number)", isSelected: rowStates.selected.contains(doc.id)))
     }
     drawCheckbox(ctx, doc, row: row, opacity: shown)
@@ -233,7 +233,7 @@ struct DocTableScene {
     // Its menu lands with the palettes; until then it only keeps a press from toggling the row.
     let menu = CGRect(x: moreCentre.x - M.moreButton / 2, y: moreCentre.y - M.moreButton / 2,
                       width: M.moreButton, height: M.moreButton)
-    ctx.registerHit(HitRegion(id: HitID.rowMenu(group.id, doc.id), rectPt: menu, clipRectPt: clip, role: .button,
+    ctx.registerHit(HitRegion(id: HitID.rowMenu(group.slot, doc.id), rectPt: menu, clipRectPt: clip, role: .button,
                               label: "More actions for \(doc.name)"))
   }
 
@@ -264,7 +264,7 @@ struct DocTableScene {
     let box = CGRect(x: row.minX + TableTracks.lead - M.checkInset - M.checkbox,
                      y: row.midY - M.checkbox / 2, width: M.checkbox, height: M.checkbox)
     let isChecked = rowStates.selected.contains(doc.id)
-    ctx.registerHit(HitRegion(id: HitID.check(group.id, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
+    ctx.registerHit(HitRegion(id: HitID.check(group.slot, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
                               label: "Select \(doc.name), \(doc.number)", isSelected: isChecked))
     guard opacity > 0 else { return }
     // The fill fades to the checked colour (`background-color 120ms`); the border and the tick
@@ -321,6 +321,6 @@ struct DocTableScene {
     let chevron = Icon.chevronDownSmall.symbolName + (isExpanded ? Icon.turnedSuffix : "")
     ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(bar.midY),
                    pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
-    ctx.registerHit(HitRegion(id: HitID.more(group.id), rectPt: bar, clipRectPt: clip, role: .button, label: label))
+    ctx.registerHit(HitRegion(id: HitID.more(group.slot), rectPt: bar, clipRectPt: clip, role: .button, label: label))
   }
 }

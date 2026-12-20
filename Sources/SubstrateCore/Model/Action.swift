@@ -45,9 +45,9 @@ public enum Action: Equatable, Sendable {
   case blurSearch
   case clearSearch
   /// A press on a table's header: ascending, descending, then the group's own order.
-  case sort(DocGroup.ID, SortKey)
+  case sort(TableSlot, SortKey)
   /// "Show more" / "Show less" under a table.
-  case toggleMore(DocGroup.ID)
+  case toggleMore(TableSlot)
   /// A row's checkbox, or a press on the row while anything is selected (`store.ts`).
   case toggleSelected(String)
   /// The selection bar's close button.

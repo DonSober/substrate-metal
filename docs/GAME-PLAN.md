@@ -9,6 +9,16 @@ Match the web at 1440 x 900, 2x, with the clock fixed to Dec 20, 2026.
 
 Port Motion's spring, tween and inertia exactly, and test them against samples taken from Motion.
 
+## Where this app differs from the web on purpose
+
+- Tables are slots, filled from the top. When the number of groups changes (period, layout,
+  search, filter, sort), the groups fill the tables top-down in order, and tables no longer needed
+  fold away from the bottom up, so the uppermost table always stays. A table that gets a
+  different group morphs its title, range, header and rows in place; no table is tied to one kind
+  of data. A table's sort and Show more/less stay with the table (`TableSlot`). The web instead
+  pins each group to a fixed table by id (`app.tsx` `SLOT_OF`), so a top or middle table can fold.
+  Scenarios that change the number of groups are compared against this rule, not the web.
+
 ## Motion numbers (Motion's terms; port Motion's solvers exactly)
 
 - Show more / less: spring 351 / 40 / 2.5; stagger 0.2 s linear per batch of 5; rows at 0.96 scale

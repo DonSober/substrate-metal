@@ -20,9 +20,9 @@ final class SelectionTests: XCTestCase {
   }
 
   func testPointerAndKeyboardMapToSelection() {
-    XCTAssertEqual(InputMap.action(forHit: HitID.check(.overdue, "d7")), .toggleSelected("d7"))
-    XCTAssertEqual(InputMap.action(forHit: HitID.row(.overdue, "d7")), .toggleSelected("d7"))
-    XCTAssertNil(InputMap.action(forHit: HitID.rowMenu(.overdue, "d7")))
+    XCTAssertEqual(InputMap.action(forHit: HitID.check(0, "d7")), .toggleSelected("d7"))
+    XCTAssertEqual(InputMap.action(forHit: HitID.row(0, "d7")), .toggleSelected("d7"))
+    XCTAssertNil(InputMap.action(forHit: HitID.rowMenu(0, "d7")))
     XCTAssertEqual(InputMap.action(forHit: HitID.selectionClear), .clearSelection)
   }
 

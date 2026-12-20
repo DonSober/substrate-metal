@@ -12,10 +12,11 @@ public struct PageState: Equatable, Sendable {
   public private(set) var isSearchFocused = false
   /// The search field's text and selection. ZeroKit's text input edits it through `editSearch`.
   public private(set) var search = TextEditorState(text: "")
-  /// Each table's column sort, by group; none gives the group's own order.
-  public private(set) var sorts: [DocGroup.ID: DocSort] = [:]
-  /// Tables showing all their rows.
-  public private(set) var expanded: Set<DocGroup.ID> = []
+  /// Each table's column sort, by slot; none gives the group's own order. It stays with the
+  /// slot when another group moves in.
+  public private(set) var sorts: [TableSlot: DocSort] = [:]
+  /// Tables showing all their rows, by slot.
+  public private(set) var expanded: Set<TableSlot> = []
   /// Selected invoices' ids, in the order they were picked.
   public private(set) var selected: [String] = []
 

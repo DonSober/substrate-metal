@@ -1,5 +1,11 @@
 import Foundation
 
+/// A table's place in the list, counted from the top. Tables are slots, not groups: the groups
+/// fill them from the top in order, a slot no longer needed folds away from the bottom, and a
+/// slot that gets another group morphs to it in place. A table's sort and Show more/less belong
+/// to its slot. (The web keeps each group in a fixed slot by id; this is a deliberate change.)
+public typealias TableSlot = Int
+
 /// One table of the list layout: a titled run of invoices (`app.tsx` groups).
 public struct DocGroup: Equatable, Identifiable, Sendable {
   public enum ID: String, Sendable { case overdue, period, due, search }
@@ -14,6 +20,8 @@ public struct DocGroup: Equatable, Identifiable, Sendable {
   /// How many rows show before "Show more": 3 in the first group, 5 in the rest. Search results
   /// show everything they match.
   public let limit: Int?
+  /// The table it fills: its place in the list.
+  public let slot: TableSlot
 }
 
 /// Splits invoices into the list's groups around the reporting period (`store.ts`): what slipped
@@ -32,7 +40,7 @@ public enum DocGrouping {
     if !query.isEmpty {
       guard !byDue.isEmpty else { return [] }
       let subtitle = "\(byDue.count) \(byDue.count == 1 ? "match" : "matches")"
-      return [DocGroup(id: .search, title: "Results", subtitle: subtitle, range: nil, docs: byDue, limit: nil)]
+      return [DocGroup(id: .search, title: "Results", subtitle: subtitle, range: nil, docs: byDue, limit: nil, slot: 0)]
     }
 
     let start = PeriodCalendar.start(of: period, containing: anchor)
@@ -51,7 +59,7 @@ public enum DocGrouping {
     var groups: [DocGroup] = []
     for (id, title, subtitle, range, list) in candidates where !list.isEmpty {
       groups.append(DocGroup(id: id, title: title, subtitle: subtitle, range: range, docs: list,
-                             limit: groups.isEmpty ? 3 : 5))
+                             limit: groups.isEmpty ? 3 : 5, slot: groups.count))
     }
     return groups
   }
