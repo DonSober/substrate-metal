@@ -446,14 +446,18 @@ public struct GlyphInstanceGPU {
     public var clipRect: SIMD4<Float>   // x, y, w, h in px
     public var flags: SIMD4<Float>      // x: isColorGlyph, y: isR8Mono, z: vibrancyMode
     public var xform: SIMD4<Float>      // pivotPx.xy, sinA, cosA (default 0,0,0,1)
+    public var blur: SIMD4<Float>       // x: Gaussian sigma in px (0 = sharp), yz: atlas UV per px
+    public var uvBounds: SIMD4<Float>   // the glyph's own atlas cell, which blur samples stay inside
 
-    public init(rect: SIMD4<Float>, uvRect: SIMD4<Float>, color: SIMD4<Float>, clipRect: SIMD4<Float>, isColorGlyph: Float, isR8Mono: Float, vibrancyMode: Float = 0, retroSharp: Float = 0, xform: SIMD4<Float> = SIMD4<Float>(0, 0, 0, 1)) {
+    public init(rect: SIMD4<Float>, uvRect: SIMD4<Float>, color: SIMD4<Float>, clipRect: SIMD4<Float>, isColorGlyph: Float, isR8Mono: Float, vibrancyMode: Float = 0, retroSharp: Float = 0, xform: SIMD4<Float> = SIMD4<Float>(0, 0, 0, 1), blur: SIMD4<Float> = .zero, uvBounds: SIMD4<Float> = .zero) {
         self.rect = rect
         self.uvRect = uvRect
         self.color = color
         self.clipRect = clipRect
         self.flags = SIMD4<Float>(isColorGlyph, isR8Mono, vibrancyMode, retroSharp)
         self.xform = xform
+        self.blur = blur
+        self.uvBounds = uvBounds
     }
 }
 
@@ -2166,7 +2170,8 @@ public final class RenderContext {
         opacity: Float = 1.0,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
-        vibrancy: GlyphVibrancy = .none
+        vibrancy: GlyphVibrancy = .none,
+        blurPt: Float = 0
     ) -> Bool {
         guard opacity > 0.002,
               let e = atlas.symbolEntry(name: name, pointSize: pointSize, role: role, scale: scale) else {
@@ -2196,14 +2201,28 @@ public final class RenderContext {
 
         let layerIdx = layer.rawValue
         let pageIdx = e.pageIndex
+        var rect = SIMD4<Float>(gx, gy, gw, gh)
+        var uvRect = SIMD4<Float>(e.u0, e.v0, e.u1, e.v1)
+        var blur = SIMD4<Float>.zero
+        if blurPt > 0.01, gw > 0, gh > 0 {
+            // Room for the spread: the quad and its UVs grow by three sigmas on every side.
+            let sigma = blurPt * scale
+            let pad = (sigma * 3).rounded(.up)
+            let uvPerPx = SIMD2<Float>((e.u1 - e.u0) / gw, (e.v1 - e.v0) / gh)
+            rect = SIMD4(gx - pad, gy - pad, gw + 2 * pad, gh + 2 * pad)
+            uvRect = SIMD4(e.u0 - pad * uvPerPx.x, e.v0 - pad * uvPerPx.y, e.u1 + pad * uvPerPx.x, e.v1 + pad * uvPerPx.y)
+            blur = SIMD4(sigma, uvPerPx.x, uvPerPx.y, 0)
+        }
         let inst = GlyphInstanceGPU(
-            rect: SIMD4<Float>(gx, gy, gw, gh),
-            uvRect: SIMD4<Float>(e.u0, e.v0, e.u1, e.v1),
+            rect: rect,
+            uvRect: uvRect,
             color: finalColor,
             clipRect: clipPx,
             isColorGlyph: 0,
             isR8Mono: 0,
-            vibrancyMode: Float(effVib.rawValue)
+            vibrancyMode: Float(effVib.rawValue),
+            blur: blur,
+            uvBounds: SIMD4<Float>(e.u0, e.v0, e.u1, e.v1)
         )
         switch effVib {
         case .none:

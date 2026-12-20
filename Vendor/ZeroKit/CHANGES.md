@@ -38,3 +38,6 @@ blur on small groups.
 12. **Half turns.** The vertex shaders applied a rigid-body rotation only when its sine was non-zero,
     so a turn of exactly π (sine ≈ 0, cosine −1) drew unrotated. They now also rotate when the
     cosine is below 1.
+13. **Glyph blur.** `drawSymbol(blurPt:)` blurs a monochrome symbol as CSS `filter: blur()` does
+    (the value is the Gaussian's standard deviation). The quad grows by three sigmas; the glyph
+    fragment shader sums a 13 × 13 Gaussian grid over the atlas, clamped to the glyph's own cell.

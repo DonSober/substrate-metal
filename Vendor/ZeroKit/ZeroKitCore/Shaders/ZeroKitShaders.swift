@@ -203,6 +203,8 @@ struct GlyphInstance {
     float4 clipRect;            // x, y, w, h in px (w <= 0 disables)
     float4 flags;               // x = isColorGlyph, y = isR8Mono, z = vibrancyMode (0=alpha, 1=plusLighter, 2=plusDarker)
     float4 xform;               // pivotPx.xy, sinA, cosA
+    float4 blur;                // x = Gaussian sigma (px, 0 = sharp), yz = atlas UV per px
+    float4 uvBounds;            // the glyph's own atlas cell (u0, v0, u1, v1): blur samples stay inside
 };
 
 struct GlyphVertexOut {
@@ -217,6 +219,8 @@ struct GlyphVertexOut {
     float retroSharp;
     float sliceH;
     float arRoomX;
+    float4 blur;
+    float4 uvBounds;
 };
 
 // ============================================================================
@@ -3273,6 +3277,8 @@ vertex GlyphVertexOut glyphQuadVertex(
     out.retroSharp = g.flags.w;
     out.sliceH = outSliceH;
     out.arRoomX = roomX;
+    out.blur = g.blur;
+    out.uvBounds = g.uvBounds;
     return out;
 }
 
@@ -3284,6 +3290,29 @@ fragment float4 glyphQuadFragment(
         discard_fragment();
     }
     constexpr sampler s(address::clamp_to_edge, filter::linear);
+    // CSS `filter: blur()` on a monochrome glyph: a Gaussian over its coverage, taken on a grid half
+    // a sigma apart out to three sigmas, reading nothing outside the glyph's own atlas cell.
+    if (in.blur.x > 0.01 && in.isColorGlyph < 0.5) {
+        float sigma = in.blur.x;
+        float acc = 0.0, wsum = 0.0;
+        for (int j = -6; j <= 6; j++) {
+            for (int i = -6; i <= 6; i++) {
+                float2 o = float2(float(i), float(j)) * (0.5 * sigma);
+                float w = exp(-dot(o, o) / (2.0 * sigma * sigma));
+                float2 uv = in.uv + o * in.blur.yz;
+                float a = 0.0;
+                if (all(uv >= in.uvBounds.xy) && all(uv <= in.uvBounds.zw)) {
+                    float4 t = atlasTex.sample(s, uv);
+                    a = (in.isR8Mono > 0.5) ? t.r : t.a;
+                }
+                acc += a * w;
+                wsum += w;
+            }
+        }
+        float a = (acc / wsum) * in.color.a;
+        if (a <= 0.002) discard_fragment();
+        return float4(in.color.rgb, a);
+    }
     float2 atlasSz = float2(float(max(1u, atlasTex.get_width())), float(max(1u, atlasTex.get_height())));
     float2 uvDeriv = fwidth(in.uv) * atlasSz;
     float4 texel;

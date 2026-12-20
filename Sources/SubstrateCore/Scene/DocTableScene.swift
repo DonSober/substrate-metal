@@ -157,14 +157,18 @@ struct DocTableScene {
                 opacity: shown, clipPt: clip)
     let center = CGPoint(x: box.midX, y: box.midY)
     let fade = Float(g.clearFade.value), scale = Float(g.clearScale.value)
+    // Each blurs 2 pt as it goes (on the fade's curve); `scale` applies after `filter`, so the
+    // blur shrinks with the glyph.
+    let blur = Float(HeaderMotion.glyphBlur)
+    let arrowScale = 1 - 0.5 * scale, clearScale = 0.5 + 0.5 * scale
     ctx.withRigidBody(offsetPt: .zero, pivotPt: center, angleRad: Float(g.turn.value) * .pi) {
       ctx.drawSymbol(Icon.sortArrow.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                     pointSize: Icon.sortArrow.size, drawScale: 1 - 0.5 * scale, color: Theme.ink(Float(g.arrowInk.value)),
-                     opacity: shown * (1 - fade), clipPt: clip)
+                     pointSize: Icon.sortArrow.size, drawScale: arrowScale, color: Theme.ink(Float(g.arrowInk.value)),
+                     opacity: shown * (1 - fade), clipPt: clip, blurPt: blur * fade * arrowScale)
     }
     ctx.drawSymbol(Icon.sortClear.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                   pointSize: Icon.sortClear.size, drawScale: 0.5 + 0.5 * scale, color: Theme.ink, opacity: shown * fade,
-                   clipPt: clip)
+                   pointSize: Icon.sortClear.size, drawScale: clearScale, color: Theme.ink, opacity: shown * fade,
+                   clipPt: clip, blurPt: blur * (1 - fade) * clearScale)
   }
 
   // MARK: Rows

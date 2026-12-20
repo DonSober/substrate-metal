@@ -49,6 +49,8 @@ struct HeaderMotion {
   static let turn = MotionTransition.tween(durationMs: 200, ease: motionCubicBezier(0.25, 1, 0.5, 1))
   /// The glyphs' fade: 150 ms CSS `ease`.
   static let glyphFade = MotionTransition.tween(durationMs: 150, ease: HoverFades.cssEase)
+  /// The glyph going out blurs this far (`filter: blur(2px)`, on the fade's curve).
+  static let glyphBlur: CGFloat = 2
   /// A hidden box's glyph changes wait out its fade, then take no time (`all 0s 120ms`).
   static let held = MotionTransition.tween(durationMs: 120, ease: { $0 < 1 ? 0 : 1 })
 
