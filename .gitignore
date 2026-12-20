@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+*.xcodeproj/
+.DS_Store
+/shots/
+/tools/node_modules/
