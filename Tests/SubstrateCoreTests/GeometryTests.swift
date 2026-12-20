@@ -24,6 +24,9 @@ final class PageLayoutTests: XCTestCase {
     assertRect(layout.viewToggle, 349, 485, 120, 32, "view-toggle")
     assertRect(layout.filter, 477, 485, 44, 32, "filter-button")
     assertRect(layout.search, 529, 485, 620, 32, "search-field")
+    assertRect(layout.railItem(.home), 15, 306, 36, 36, "rail-item 1")
+    assertRect(layout.railItem(.products), 15, 558, 36, 36, "rail-item 7")
+    assertRect(layout.avatar, 21, 855, 24, 24, "avatar")
   }
 
   func testColumnStaysCentredInThePanel() {

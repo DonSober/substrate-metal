@@ -1,0 +1,33 @@
+import CoreGraphics
+import ZeroKitCore
+
+/// The shell (`app.tsx` `.shell`): the rail of sections with the account avatar at its foot, and
+/// the panel's hairline frame. The panel's content is drawn by the other scenes.
+struct ShellScene {
+  let layout: PageLayout
+  let activeNav: NavItem
+  let hover: HoverFades
+
+  func draw(in ctx: RenderContext) {
+    for item in NavItem.allCases {
+      let rect = layout.railItem(item)
+      let id = HitID.nav(item)
+      // `.rail-item`: transparent and ink at 50%; hovered or current, `--wash` and full ink.
+      let lit = item == activeNav ? 1 : hover.progress(id)
+      if lit > 0.002 {
+        ctx.addRect(rect, radiusPt: 10, fill: Theme.wash, opacity: lit)
+      }
+      ctx.draw(.nav(item), center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink, opacity: 0.5 + 0.5 * lit)
+      ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: item.label, isSelected: item == activeNav))
+    }
+
+    let avatar = layout.avatar
+    ctx.addRect(avatar, radiusPt: Float(avatar.height / 2), fill: Theme.avatarTop, fillBottom: Theme.avatarBottom,
+                gradientAxis: 1, border: Theme.avatarEdge, borderWidthPt: Theme.hairlineWidth)
+    ctx.registerHit(HitRegion(id: HitID.account, rectPt: avatar, role: .button, label: "Account", isInteractive: false))
+
+    // `.panel`: a hairline inside its rounded edge.
+    ctx.addRect(layout.panel, radiusPt: Theme.panelRadius, fill: .zero, border: Theme.hairline,
+                borderWidthPt: Theme.hairlineWidth)
+  }
+}

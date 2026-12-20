@@ -11,6 +11,8 @@ public enum HitID {
   public static let search = "search"
 
   public static func layout(_ mode: LayoutMode) -> String { "toolbar.layout.\(mode.rawValue)" }
+  public static func nav(_ item: NavItem) -> String { "rail.\(item.rawValue)" }
+  public static let account = "rail.account"
 }
 
 /// Translates input into `Action`s. Pure, so the keyboard and pointer contract is testable.
@@ -23,6 +25,7 @@ public enum InputMap {
     case HitID.periodNext: return .stepPeriod(1)
     case HitID.search: return .focusSearch
     default:
+      if let item = NavItem.allCases.first(where: { HitID.nav($0) == id }) { return .navigate(item) }
       return LayoutMode.allCases.first { HitID.layout($0) == id }.map(Action.chooseLayout)
     }
   }

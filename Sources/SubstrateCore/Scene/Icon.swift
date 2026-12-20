@@ -6,6 +6,7 @@ import ZeroKitCore
 /// rasterizer turns into the SVG; the renderer tints them like any symbol.
 public enum Icon: Sendable {
   case list, grid, timeline, filter, search, chevronDown, chevronLeft, chevronRight, newInvoice
+  case nav(NavItem)
 
   /// Prefix of the symbol names the host's icon rasterizer answers.
   public static let symbolPrefix = "substrate.icon."
@@ -23,6 +24,7 @@ public enum Icon: Sendable {
     case .chevronDown: "ChevronDown"
     case .chevronLeft, .chevronRight: "ChevronLeft"
     case .newInvoice: "NewInvoice"
+    case .nav(let item): item.label
     }
   }
 
@@ -34,11 +36,20 @@ public enum Icon: Sendable {
     case .search, .newInvoice: 14
     case .chevronDown: 9 // 8 × 9
     case .chevronLeft, .chevronRight: 16
+    // The rail icons' own view boxes (longest side).
+    case .nav(let item):
+      switch item {
+      case .home, .products: 16.8333
+      case .payments: 17.1152
+      case .inbox, .clients, .bills: 17.6667
+      case .invoices: 17.6671
+      }
     }
   }
 
   public var symbolName: String {
-    Self.symbolPrefix + fileName + (self == .chevronRight ? Self.turnedSuffix : "")
+    if case .chevronRight = self { return Self.symbolPrefix + fileName + Self.turnedSuffix }
+    return Self.symbolPrefix + fileName
   }
 }
 

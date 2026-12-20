@@ -36,6 +36,10 @@ final class PageController: ZeroKitPageController {
     if let action = InputMap.action(forHit: id) { perform(action) }
   }
 
+  func handleHover(id: String?, pointerPt: CGPoint?) {
+    if page.hover(id) { requestRender() }
+  }
+
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
     if page.layout.search.contains(pointPt) {

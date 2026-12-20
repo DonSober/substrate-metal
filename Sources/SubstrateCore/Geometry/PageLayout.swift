@@ -40,6 +40,26 @@ public struct PageLayout: Equatable, Sendable {
                     width: width, height: max(0, panel.maxY - panel.minY - Self.columnTop))
   }
 
+  // MARK: Rail (`.rail`)
+
+  /// `.rail-item`: 36 × 36, 6 pt apart, the list centred down the rail.
+  static let railItemSize: CGFloat = 36
+  static let railItemGap: CGFloat = 6
+
+  public func railItem(_ item: NavItem) -> CGRect {
+    let count = CGFloat(NavItem.allCases.count)
+    let listHeight = count * Self.railItemSize + (count - 1) * Self.railItemGap
+    let top = (rail.midY - listHeight / 2).rounded()
+    return CGRect(x: rail.midX - Self.railItemSize / 2,
+                  y: top + CGFloat(item.rawValue) * (Self.railItemSize + Self.railItemGap),
+                  width: Self.railItemSize, height: Self.railItemSize)
+  }
+
+  /// `.avatar`: 24 pt, 13 pt above the rail's foot.
+  public var avatar: CGRect {
+    CGRect(x: rail.midX - 12, y: rail.maxY - 13 - 24, width: 24, height: 24)
+  }
+
   // MARK: Period bar (`.period-bar`)
 
   public var periodBar: CGRect {

@@ -7,6 +7,8 @@ public struct PageState: Equatable, Sendable {
   public private(set) var anchor: Date
   public private(set) var period: PeriodKind = .week
   public private(set) var layout: LayoutMode = .list
+  /// The web starts on Home.
+  public private(set) var activeNav: NavItem = .home
   public private(set) var isSearchFocused = false
   /// The search field's text and selection. ZeroKit's text input edits it through `editSearch`.
   public private(set) var search = TextEditorState(text: "")
@@ -24,6 +26,7 @@ public struct PageState: Equatable, Sendable {
     public static let period = Changes(rawValue: 1 << 0)
     public static let layout = Changes(rawValue: 1 << 1)
     public static let search = Changes(rawValue: 1 << 2)
+    public static let nav = Changes(rawValue: 1 << 3)
   }
 
   @discardableResult
@@ -44,6 +47,10 @@ public struct PageState: Equatable, Sendable {
       guard next != layout else { return [] }
       layout = next
       return .layout
+    case .navigate(let item):
+      guard item != activeNav else { return [] }
+      activeNav = item
+      return .nav
     case .focusSearch:
       guard !isSearchFocused else { return [] }
       isSearchFocused = true

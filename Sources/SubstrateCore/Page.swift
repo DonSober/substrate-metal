@@ -10,6 +10,7 @@ public final class Page {
   public private(set) var layout: PageLayout
   public let appearance: Appearance
   private var motion: PageMotion
+  private var hover = HoverFades()
   private let measurer: TextMeasuring
   /// The search field's text layout from the last frame, for caret and IME geometry.
   public private(set) var searchTextLayout: TextEditorLayout?
@@ -46,6 +47,14 @@ public final class Page {
     return !changes.isEmpty
   }
 
+  /// The pointer moved onto the hit region `id` (nil: onto none). Returns whether to draw.
+  @discardableResult
+  public func hover(_ id: String?) -> Bool {
+    guard id != hover.hoveredID else { return false }
+    hover.hover(id)
+    return true
+  }
+
   /// Text input's edits to the focused search field.
   public func editSearch(_ mutate: (inout TextEditorState) -> Void) {
     state.editSearch(mutate)
@@ -61,12 +70,14 @@ public final class Page {
   /// Advances motion by `dtMs`. Returns `true` while another frame is needed. A focused field
   /// does not keep frames coming: the canvas drives the caret's blink on its own timer.
   public func advance(dtMs: Double) -> Bool {
-    motion.advance(dtMs: dtMs)
+    let moving = motion.advance(dtMs: dtMs)
+    return hover.advance(dtMs: dtMs) || moving
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
     if layout.viewport != viewport { layout = PageLayout(viewport: viewport) }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
+    ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
     PeriodBarScene(
       layout: layout,
       period: state.period,

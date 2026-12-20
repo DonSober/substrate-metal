@@ -13,6 +13,15 @@ public enum Theme {
   /// `--hairline`: ink at 12%.
   public static let hairline = ink(0.12)
   public static let hairlineWidth: Float = 0.5
+  /// `--wash`: ink at 4%, the rail's hover and current-page fill.
+  public static let wash = ink(0.04)
+  /// `.avatar`: a 45° gradient between two violets (clipped to sRGB from the web's P3).
+  public static let avatarTop = SIMD4<Float>(0.5922, 0.5686, 1, 1)
+  public static let avatarBottom = SIMD4<Float>(0.4784, 0.4510, 1, 1)
+  /// `.avatar` edge: ink at 20%.
+  public static let avatarEdge = ink(0.2)
+  /// `.panel` corner radius.
+  public static let panelRadius: Float = 19
   /// `--pill-bg`: white at 40%.
   public static let pillFill = SIMD4<Float>(1, 1, 1, 0.4)
   /// `--pill-shadow`'s two outer shadows (1px 3px 4px and 0 1px 1px at ink 2%), folded into one.
