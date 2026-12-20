@@ -32,22 +32,19 @@ public enum InputMap {
 
   /// The action a key press means, or `nil` to let the system have it.
   ///
-  /// In the search field, Escape clears the text if there is any (as the web's `search-field.tsx`);
-  /// typing itself goes to ZeroKit's text input. Elsewhere, unmodified letters are the app's own
-  /// shortcuts. Any press with Command, Control or Option is left alone, so Command-W and
-  /// Command-M still close and minimise the window.
+  /// As the web: in the search field, Escape clears the text if there is any (`search-field.tsx`)
+  /// and typing goes to ZeroKit's text input. Elsewhere a bare W or M picks the unit
+  /// (`period-bar.tsx` `shortcutKind`; Q and Y arrive with those units in M2). A press with any
+  /// modifier, or a key held down, is left alone, so Command-W still closes the window.
   public static func action(forKey event: KeyEvent, in state: PageState) -> Action? {
     if state.isSearchFocused {
       guard event.keyCode == escapeKeyCode, !state.search.text.isEmpty else { return nil }
       return .clearSearch
     }
-    guard event.modifiers.isDisjoint(with: [.command, .control, .option]) else { return nil }
+    guard !event.isRepeat, event.modifiers.isEmpty else { return nil }
     switch event.charactersIgnoringModifiers.lowercased() {
     case "w": return .choosePeriod(.week)
     case "m": return .choosePeriod(.month)
-    case "[": return .stepPeriod(-1)
-    case "]": return .stepPeriod(1)
-    case "/": return .focusSearch
     default: return nil
     }
   }

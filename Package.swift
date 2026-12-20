@@ -45,7 +45,7 @@ let package = Package(
       name: "Substrate",
       dependencies: ["SubstrateCore", "ZeroKitCore", "ZeroKitMac"],
       path: "Sources/Substrate",
-      resources: [.copy("Resources/Fonts")],
+      resources: [.copy("Resources/Fonts"), .copy("Resources/Icons")],
       swiftSettings: [.swiftLanguageMode(.v5)]
     ),
     .testTarget(

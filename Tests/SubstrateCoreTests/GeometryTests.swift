@@ -1,4 +1,5 @@
 import CoreGraphics
+import Metal
 import XCTest
 import ZeroKitCore
 @testable import SubstrateCore
@@ -37,26 +38,49 @@ final class PageLayoutTests: XCTestCase {
 
 /// Fixed-width text, so width rules can be checked without fonts: every character is 6 pt.
 private final class FixedMeasurer: TextMeasuring {
-  func width(of text: String, role: FontRole, sizePt: CGFloat) -> CGFloat { CGFloat(text.count) * 6 }
+  func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat { CGFloat(text.count) * 6 }
 }
 
 final class PeriodBarWidthsTests: XCTestCase {
   func testWeekWidthsFollowTheWebRules() {
     let labels = PeriodLabels(trigger: "Week", dates: .range(first: "Dec 20", last: "Dec 26"))
     let widths = PeriodBarWidths.resting(for: labels, kind: .week, measurer: FixedMeasurer())
-    XCTAssertEqual(widths.trigger, 3 + 24 + 20 + 26 + 3) // inset, text, 10 + 10, chevron, inset
+    XCTAssertEqual(widths.trigger, 3 + (24 + 6) + 16 + 26 + 3) // inset, tab part, pill padding, chevron, inset
     XCTAssertEqual(widths.first, 36 + 22, "sized by the widest sizer, all 6 characters here")
     XCTAssertEqual(widths.to, 12 + 12)
     XCTAssertEqual(widths.tray, 3 + 58 + 24 + 58 + 3)
-    XCTAssertEqual(widths.triggerPill, 44)
+    XCTAssertEqual(widths.triggerPill, 46)
   }
 
   func testMonthHasOnePill() {
-    let labels = PeriodLabels(trigger: "Month", dates: .single("December"))
+    let labels = PeriodLabels(trigger: "Month", dates: .single("Dec"))
     let widths = PeriodBarWidths.resting(for: labels, kind: .month, measurer: FixedMeasurer())
     XCTAssertEqual(widths.first, 0)
     XCTAssertEqual(widths.to, 0)
-    XCTAssertEqual(widths.last, 48 + 22)
-    XCTAssertEqual(widths.tray, 3 + 70 + 3)
+    XCTAssertEqual(widths.last, 18 + 22)
+    XCTAssertEqual(widths.tray, 3 + 40 + 3)
+  }
+
+  /// With Geist and ZeroKit's own atlas, the bar's resting widths equal the web's boxes
+  /// (`reference/web/rest-boxes.json`): sort-trigger 90, period-date 68, "to" 26, period-dates 168.
+  func testRealTextMatchesTheWebBoxes() throws {
+    let fonts = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Sources/Substrate/Resources/Fonts")
+    let urls = try FileManager.default.contentsOfDirectory(at: fonts, includingPropertiesForKeys: nil)
+      .filter { $0.pathExtension == "ttf" }
+    GeistFonts.register(urls: urls)
+    try XCTSkipUnless(GeistFonts.isRegistered, "Geist did not register")
+    let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+    let atlas = GlyphAtlas(device: device)
+
+    let week = PeriodLabels(trigger: "Week", dates: .range(first: "Dec 20", last: "Dec 26"))
+    let widths = PeriodBarWidths.resting(for: week, kind: .week, measurer: atlas)
+    XCTAssertEqual(widths.trigger, 90)
+    XCTAssertEqual(widths.triggerPill, 58, "sort-trigger-value")
+    XCTAssertEqual(widths.first, 68)
+    XCTAssertEqual(widths.last, 68)
+    XCTAssertEqual(widths.to, 26)
+    XCTAssertEqual(widths.tray, 168)
   }
 }

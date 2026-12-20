@@ -3,14 +3,21 @@ import ZeroKitCore
 
 /// Measures text the way the scene draws it. `GlyphAtlas` is the real one; tests supply their own.
 public protocol TextMeasuring: AnyObject {
-  func width(of text: String, role: FontRole, sizePt: CGFloat) -> CGFloat
+  func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat
 }
 
 extension GlyphAtlas: TextMeasuring {
-  public func width(of text: String, role: FontRole, sizePt: CGFloat) -> CGFloat {
-    measureWidth(text: text, role: role, sizePt: sizePt)
+  public func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat {
+    measureWidth(text: text, role: role, sizePt: sizePt, features: features)
   }
 }
+
+/// The web rounds each measured label up to a whole pixel (`pixel.ts` `snap`:
+/// `Math.ceil(width - 0.01)`), so text never wraps or clips on a fractional width.
+public func snapWidth(_ width: CGFloat) -> CGFloat { (width - 0.01).rounded(.up) }
+
+/// The web shifts a label's left edge to a whole pixel (`pixel.ts` `snapX`).
+public func snapX(_ x: CGFloat) -> CGFloat { x.rounded() }
 
 /// The period bar's fixed metrics, from the deployed page's `styles.css`.
 public enum PeriodBarMetrics {
@@ -20,11 +27,15 @@ public enum PeriodBarMetrics {
   public static let pillHeight: CGFloat = 26
   public static let groupGap: CGFloat = 8
   public static let trayRadius: CGFloat = 16
+  /// `.sort-trigger`, `.period-dates`: `500 13px`, `letter-spacing: 0.12px`, tabular figures.
   public static let fontSize: CGFloat = 13
   public static let fontRole: FontRole = .medium
+  public static let textFeatures = TextFeatures(trackingPt: 0.12, tabularFigures: true)
 
-  /// `.sort-trigger-value` pads 8 pt and its `.tab-part` 2 pt more on each side of the text.
-  public static let triggerTextInset: CGFloat = 10
+  /// `.sort-trigger-value` pads its label 8 pt each side.
+  public static let triggerPillPadding: CGFloat = 8
+  /// `.sort-trigger-value .tab-part` pads the text 3 pt each side; the part's width is snapped.
+  public static let triggerTextPadding: CGFloat = 3
   /// `.sort-trigger-chevron`.
   public static let chevronWidth: CGFloat = 26
   /// `.period-date` holds its text slot 11 pt in from each side.
@@ -95,21 +106,20 @@ public struct PeriodBarWidths: Equatable, Sendable {
   /// The widths the bar settles at for `labels`.
   public static func resting(for labels: PeriodLabels, kind: PeriodKind, measurer: TextMeasuring) -> PeriodBarWidths {
     typealias M = PeriodBarMetrics
-    func measure(_ text: String) -> CGFloat { measurer.width(of: text, role: M.fontRole, sizePt: M.fontSize) }
-    /// A date pill is as wide as its slot, and the slot as wide as the widest sizer (rounded up).
-    func datePill(_ text: String) -> CGFloat {
-      let candidates = PeriodCalendar.sizerLabels(for: kind) ?? [text]
-      let slot = candidates.map(measure).max() ?? 0
-      return slot.rounded(.up) + 2 * M.dateTextInset
+    func measure(_ text: String) -> CGFloat {
+      measurer.width(of: text, role: M.fontRole, sizePt: M.fontSize, features: M.textFeatures)
     }
+    // Both date pills share one slot width: the widest label the unit can show, snapped.
+    let datePill = snapWidth(PeriodCalendar.sizerLabels(for: kind).map(measure).max() ?? 0) + 2 * M.dateTextInset
 
-    let trigger = M.inset + measure(labels.trigger) + 2 * M.triggerTextInset + M.chevronWidth + M.inset
-    let last = datePill(labels.last)
-    guard let firstText = labels.first else {
+    let tabPart = snapWidth(measure(labels.trigger) + 2 * M.triggerTextPadding)
+    let trigger = M.inset + tabPart + 2 * M.triggerPillPadding + M.chevronWidth + M.inset
+    let last = datePill
+    guard labels.first != nil else {
       return PeriodBarWidths(trigger: trigger, tray: M.inset + last + M.inset, first: 0, to: 0, last: last)
     }
-    let first = datePill(firstText)
-    let to = measure("to") + 2 * M.toInset
+    let first = datePill
+    let to = snapWidth(measure("to")) + 2 * M.toInset
     return PeriodBarWidths(trigger: trigger, tray: M.inset + first + to + last + M.inset, first: first, to: to, last: last)
   }
 }

@@ -18,26 +18,27 @@ final class PeriodTests: XCTestCase {
 
   func testWeekCrossesTheYear() {
     XCTAssertEqual(PeriodCalendar.labels(of: .week, containing: date(2026, 12, 30)).dates,
-                   .range(first: "Dec 27", last: "Jan 2"))
+                   .range(first: "Dec 27", last: "Jan 02"), "days are zero-padded")
   }
 
   func testMonthShowsOnePill() {
     let labels = PeriodCalendar.labels(of: .month, containing: date(2026, 12, 20))
     XCTAssertEqual(labels.trigger, "Month")
     XCTAssertNil(labels.first)
-    XCTAssertEqual(labels.last, "December")
+    XCTAssertEqual(labels.last, "Dec", "the short month name")
   }
 
   func testStepping() {
     XCTAssertEqual(PeriodCalendar.labels(of: .week, containing: PeriodCalendar.stepped(.week, from: date(2026, 12, 20), by: 1)).last,
-                   "Jan 2")
+                   "Jan 02")
     XCTAssertEqual(PeriodCalendar.labels(of: .month, containing: PeriodCalendar.stepped(.month, from: date(2026, 12, 20), by: -1)).last,
-                   "November")
+                   "Nov")
   }
 
-  func testWeekSizersAreDayTenOfEachMonth() {
-    XCTAssertEqual(PeriodCalendar.sizerLabels(for: .week)?.first, "Jan 10")
-    XCTAssertEqual(PeriodCalendar.sizerLabels(for: .week)?.count, 12)
-    XCTAssertNil(PeriodCalendar.sizerLabels(for: .month))
+  func testSizersAreOnePerMonth() {
+    XCTAssertEqual(PeriodCalendar.sizerLabels(for: .week).first, "Jan 10")
+    XCTAssertEqual(PeriodCalendar.sizerLabels(for: .week).count, 12)
+    XCTAssertEqual(PeriodCalendar.sizerLabels(for: .month), ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
   }
 }

@@ -5,8 +5,9 @@ import Foundation
 /// The app registers the bundled TTFs once at launch; until then, and for any name that isn't
 /// registered, `GlyphAtlas` keeps the system font.
 public enum GeistFonts {
-    /// Set after `register(urls:)` finds the faces.
-    public private(set) static var isRegistered = false
+    /// Set after `register(urls:)` finds the faces. Written once at launch, before any text is
+    /// laid out, and only read afterwards.
+    public private(set) nonisolated(unsafe) static var isRegistered = false
 
     /// Registers font files for this process only.
     public static func register(urls: [URL]) {

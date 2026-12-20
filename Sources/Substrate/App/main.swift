@@ -22,6 +22,7 @@ func registerFonts() {
 func makeCanvas(today: Date, viewport: CGSize) throws -> (ZeroKitCanvasView, PageController) {
   guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
   let canvas = try ZeroKitCanvasView(frame: NSRect(origin: .zero, size: viewport), device: device)
+  canvas.compositor.atlas.symbolRasterizer = IconRasterizer.rasterizer
   let page = Page(today: today, viewport: viewport, measurer: canvas.compositor.atlas)
   let controller = PageController(page: page)
   controller.requestRender = { [weak canvas] in canvas?.requestRender() }

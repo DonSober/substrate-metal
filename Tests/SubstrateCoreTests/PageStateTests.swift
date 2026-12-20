@@ -44,18 +44,19 @@ final class InputMapTests: XCTestCase {
     KeyEvent(keyCode: code, characters: characters, charactersIgnoringModifiers: characters, modifiers: modifiers)
   }
 
-  func testShortcuts() {
+  func testShortcutsAreTheWebs() {
     let state = PageState(today: today)
     XCTAssertEqual(InputMap.action(forKey: key("m"), in: state), .choosePeriod(.month))
-    XCTAssertEqual(InputMap.action(forKey: key("]"), in: state), .stepPeriod(1))
-    XCTAssertEqual(InputMap.action(forKey: key("/"), in: state), .focusSearch)
+    XCTAssertEqual(InputMap.action(forKey: key("W"), in: state), .choosePeriod(.week))
+    XCTAssertNil(InputMap.action(forKey: key("]"), in: state), "not a web shortcut")
   }
 
-  func testSystemShortcutsPassThrough() {
+  func testModifiedOrHeldKeysPassThrough() {
     let state = PageState(today: today)
     XCTAssertNil(InputMap.action(forKey: key("w", [.command]), in: state), "Command-W closes the window")
-    XCTAssertNil(InputMap.action(forKey: key("m", [.command]), in: state), "Command-M minimises")
-    XCTAssertNil(InputMap.action(forKey: key("m", [.control]), in: state))
+    XCTAssertNil(InputMap.action(forKey: key("m", [.shift]), in: state), "the web ignores Shift too")
+    let held = KeyEvent(keyCode: 0, characters: "m", charactersIgnoringModifiers: "m", isRepeat: true)
+    XCTAssertNil(InputMap.action(forKey: held, in: state))
   }
 
   func testEscapeInSearchClearsTextAsTheWebDoes() {

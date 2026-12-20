@@ -23,4 +23,6 @@ public enum Theme {
   /// `.new-invoice`: ink, darkening toward the bottom edge.
   public static let darkTray = ink
   public static let darkTrayFoot = SIMD4<Float>(0.141, 0.141, 0.141, 1)
+  /// `.new-invoice-face`: white at 5%.
+  public static let newInvoiceFace = SIMD4<Float>(1, 1, 1, 0.05)
 }

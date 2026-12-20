@@ -36,11 +36,12 @@ struct ToolbarScene {
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
     Chrome.pill(ctx, item(indicatorPosition))
-    let symbols: [LayoutMode: String] = [.list: "list.bullet", .grid: "square.grid.2x2", .timeline: "chart.bar.xaxis"]
+    let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     for mode in LayoutMode.allCases {
       let rect = item(CGFloat(mode.rawValue))
-      ctx.drawSymbol(symbols[mode] ?? "", centerXPt: Float(rect.midX), centerYPt: Float(rect.midY), pointSize: 13,
-                     role: .medium, color: mode == selectedLayout ? Theme.labelInk : Theme.mutedInk)
+      // `.view-toggle svg`: ink at 50%, 80% when checked.
+      ctx.draw(icons[mode] ?? .list, center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
+               opacity: mode == selectedLayout ? 0.8 : 0.5)
       Chrome.button(ctx, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
                     isSelected: mode == selectedLayout)
     }
@@ -51,8 +52,7 @@ struct ToolbarScene {
     Chrome.tray(ctx, filter)
     let face = filter.insetBy(dx: M.inset, dy: M.inset)
     Chrome.pill(ctx, face)
-    ctx.drawSymbol("line.3.horizontal.decrease", centerXPt: Float(face.midX), centerYPt: Float(face.midY), pointSize: 13,
-                   role: .medium, color: Theme.labelInk)
+    ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink, opacity: 0.8)
     // The status menu it opens lands with the menus in M2.
     Chrome.button(ctx, id: HitID.filter, rect: filter, label: "Filter by status")
   }
@@ -67,7 +67,7 @@ struct ToolbarScene {
       state: search,
       placeholder: Self.searchPlaceholder,
       role: .regular,
-      fontSizePt: 13,
+      fontSizePt: 12, // `.search-field-input`: 400 12px
       multiline: false,
       isFocused: isSearchFocused,
       useGlass: true,
@@ -76,9 +76,8 @@ struct ToolbarScene {
       layer: .glassChrome
     )
     // Drawn after the glass, on its layer, so the icon sits on the panel rather than under it.
-    ctx.drawSymbol("magnifyingglass", centerXPt: Float(field.minX + Self.searchPadding + Self.searchIconWidth / 2),
-                   centerYPt: Float(field.midY), pointSize: 13, role: .medium, color: Theme.mutedInk,
-                   layer: .glassChrome)
+    ctx.draw(.search, center: CGPoint(x: field.minX + Self.searchPadding + Self.searchIconWidth / 2, y: field.midY),
+             color: Theme.ink, opacity: 0.5, layer: .glassChrome)
     return textLayout
   }
 }

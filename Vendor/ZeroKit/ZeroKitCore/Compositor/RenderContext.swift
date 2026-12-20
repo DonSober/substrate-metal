@@ -2035,7 +2035,8 @@ public final class RenderContext {
         isRTL: Bool = false,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
-        vibrancy: GlyphVibrancy = .none
+        vibrancy: GlyphVibrancy = .none,
+        features: TextFeatures = .none
     ) -> Float {
         guard !text.isEmpty, opacity > 0.002 else { return 0 }
         let useDirectTruncate = !isRTL && maxWidthPt != nil && !Self.containsRTLScalar(text)
@@ -2043,14 +2044,14 @@ public final class RenderContext {
         var directMaxW: Float? = nil
         if useDirectTruncate, let mw = maxWidthPt {
             guard mw > 4 else { return 0 }
-            shaped = atlas.shapeLine(text: text, role: role, sizePt: sizePt, scale: scale, isRTL: false)
+            shaped = atlas.shapeLine(text: text, role: role, sizePt: sizePt, scale: scale, isRTL: false, features: features)
             if shaped.widthPt > Float(mw) {
                 directMaxW = Float(mw)
             }
         } else {
             let fitted = maxWidthPt.map { atlas.truncateSingleLine(text: text, role: role, sizePt: sizePt, maxWidthPt: $0) } ?? text
             guard !fitted.isEmpty else { return 0 }
-            shaped = atlas.shapeLine(text: fitted, role: role, sizePt: sizePt, scale: scale, isRTL: isRTL)
+            shaped = atlas.shapeLine(text: fitted, role: role, sizePt: sizePt, scale: scale, isRTL: isRTL, features: features)
         }
         let clipPx = toClipPx(clipPt)
         let morphed = lockModernChrome ? (color: color, vibrancy: vibrancy) : AppleUIEra.morphGlyph(color: color, vibrancy: vibrancy, eraProgress: eraProgress, isLightMode: isLightMode, timeline: eraTimeline)

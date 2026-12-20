@@ -7,6 +7,22 @@ import simd
 
 /// Semantic font roles mapped to native Apple system fonts (SF Pro, SF Mono, New York Serif)
 /// with automatic CoreText cascade fallback for CJK, Arabic RTL, Devanagari, Thai, and Apple Color Emoji.
+/// Letter-spacing and figure style for one run of text: CSS `letter-spacing` and
+/// `font-variant-numeric: tabular-nums` (Substrate; see Vendor/ZeroKit/CHANGES.md).
+public struct TextFeatures: Hashable, Sendable {
+    /// Added after every glyph, in points, keeping the font's own kerning.
+    public var trackingPt: CGFloat
+    /// Tabular (fixed-width) figures, OpenType `tnum`.
+    public var tabularFigures: Bool
+
+    public init(trackingPt: CGFloat = 0, tabularFigures: Bool = false) {
+        self.trackingPt = trackingPt
+        self.tabularFigures = tabularFigures
+    }
+
+    public static let none = TextFeatures()
+}
+
 public enum FontRole: Int, Hashable, Sendable, CaseIterable {
     case regular = 0
     case medium = 1
@@ -167,6 +183,7 @@ public final class GlyphAtlas {
     private struct FontKey: Hashable {
         let role: FontRole
         let sizeTenths: Int
+        var tabularFigures = false
     }
     private struct GlyphKey: Hashable {
         let fontID: UInt32
@@ -187,11 +204,13 @@ public final class GlyphAtlas {
         let sizeTenths: Int
         let scaleTenths: Int
         let isRTL: Bool
+        let features: TextFeatures
     }
     private struct WidthKey: Hashable {
         let text: UTF16ExactStringKey
         let role: FontRole
         let sizeTenths: Int
+        let features: TextFeatures
     }
     private struct WrapKey: Hashable {
         let text: UTF16ExactStringKey
@@ -382,6 +401,32 @@ public final class GlyphAtlas {
         appendNewPage(isR8: true)
     }
 
+    public func font(role: FontRole, sizePt: CGFloat, tabularFigures: Bool) -> CTFont {
+        let base = font(role: role, sizePt: sizePt)
+        guard tabularFigures else { return base }
+        let scaledSize = max(6.0, sizePt * systemTextScale)
+        let key = FontKey(role: role, sizeTenths: Int((scaledSize * 10).rounded()), tabularFigures: true)
+        if let cached = fontCache[key] { return cached }
+        let feature: [CFString: Any] = [kCTFontOpenTypeFeatureTag: "tnum", kCTFontOpenTypeFeatureValue: 1]
+        let descriptor = CTFontDescriptorCreateCopyWithAttributes(
+            CTFontCopyFontDescriptor(base), [kCTFontFeatureSettingsAttribute: [feature]] as CFDictionary
+        )
+        let created = CTFontCreateWithFontDescriptor(descriptor, scaledSize, nil)
+        fontCache[key] = created
+        return created
+    }
+
+    /// The attributes CoreText lays a run out with: its font and, when set, its tracking.
+    private func lineAttributes(role: FontRole, sizePt: CGFloat, features: TextFeatures) -> [NSAttributedString.Key: Any] {
+        var attrs: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): font(role: role, sizePt: sizePt, tabularFigures: features.tabularFigures)
+        ]
+        if features.trackingPt != 0 {
+            attrs[NSAttributedString.Key(kCTTrackingAttributeName as String)] = features.trackingPt
+        }
+        return attrs
+    }
+
     public func font(role: FontRole, sizePt: CGFloat) -> CTFont {
         let scaledSize = max(6.0, sizePt * systemTextScale)
         let key = FontKey(role: role, sizeTenths: Int((scaledSize * 10).rounded()))
@@ -460,13 +505,13 @@ public final class GlyphAtlas {
         return Float(max(natural, sizePt * systemTextScale * multiplier).rounded(.up))
     }
 
-    public func measureWidth(text: String, role: FontRole, sizePt: CGFloat) -> CGFloat {
+    public func measureWidth(text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures = .none) -> CGFloat {
         guard !text.isEmpty else { return 0 }
         let scaledSize = max(6.0, sizePt * systemTextScale)
         let sizeTenths = Int((scaledSize * 10).rounded())
 
         // O(1) fixed-pitch ASCII fast path for `.mono` / `.monoMedium` (~2 ns vs ~3,000 ns CTLine!)
-        if role == .mono || role == .monoMedium {
+        if (role == .mono || role == .monoMedium) && features == .none {
             var isPrintableASCII = true
             var asciiCount = 0
             for b in text.utf8 {
@@ -489,15 +534,14 @@ public final class GlyphAtlas {
             }
         }
 
-        let key = WidthKey(text: UTF16ExactStringKey(text), role: role, sizeTenths: sizeTenths)
+        let key = WidthKey(text: UTF16ExactStringKey(text), role: role, sizeTenths: sizeTenths, features: features)
         if let cached = fullWidthCache[key] { return cached }
         if let cachedPrev = fullWidthCachePrev[key] {
             fullWidthCache[key] = cachedPrev
             return cachedPrev
         }
 
-        let ctFont = font(role: role, sizePt: sizePt)
-        let attr = NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont])
+        let attr = NSAttributedString(string: text, attributes: lineAttributes(role: role, sizePt: sizePt, features: features))
         let line = CTLineCreateWithAttributedString(attr)
         let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         if fullWidthCache.count >= 2400 {
@@ -666,7 +710,8 @@ public final class GlyphAtlas {
         role: FontRole,
         sizePt: CGFloat,
         scale: Float,
-        isRTL: Bool = false
+        isRTL: Bool = false,
+        features: TextFeatures = .none
     ) -> ShapedLine {
         guard !text.isEmpty else {
             return ShapedLine(glyphs: [], widthPt: 0, ascentPt: Float(sizePt * 0.8), descentPt: Float(sizePt * 0.2), heightPt: Float(sizePt * 1.2))
@@ -678,7 +723,8 @@ public final class GlyphAtlas {
             role: role,
             sizeTenths: Int((scaledSize * 10).rounded()),
             scaleTenths: Int((safeScale * 10).rounded()),
-            isRTL: isRTL
+            isRTL: isRTL,
+            features: features
         )
         if let cached = shapedLineCache[key] { return cached }
         if let cachedPrev = shapedLineCachePrev[key] {
@@ -686,8 +732,8 @@ public final class GlyphAtlas {
             return cachedPrev
         }
 
-        let ctFont = font(role: role, sizePt: sizePt)
-        var attrs: [NSAttributedString.Key: Any] = [NSAttributedString.Key(kCTFontAttributeName as String): ctFont]
+        let ctFont = font(role: role, sizePt: sizePt, tabularFigures: features.tabularFigures)
+        var attrs = lineAttributes(role: role, sizePt: sizePt, features: features)
         if isRTL {
             var dir: CTWritingDirection = .rightToLeft
             let setting = withUnsafePointer(to: &dir) { ptr in

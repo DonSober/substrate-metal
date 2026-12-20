@@ -25,8 +25,9 @@ struct PeriodBarScene {
     let triggerPill = CGRect(x: group.minX + M.inset, y: pillY, width: widths.triggerPill, height: M.pillHeight)
     Chrome.pill(ctx, triggerPill)
     crossfade(ctx, old: previousLabels.trigger, new: labels.trigger, in: triggerPill, centred: false)
-    ctx.drawSymbol("chevron.down", centerXPt: Float(group.maxX - M.inset - M.chevronWidth / 2), centerYPt: Float(bar.midY),
-                   pointSize: 10, role: .medium, color: Theme.mutedInk)
+    // `.sort-trigger-chevron`: the trigger's 80% ink at half opacity.
+    ctx.draw(.chevronDown, center: CGPoint(x: group.maxX - M.inset - M.chevronWidth / 2, y: bar.midY),
+             color: Theme.labelInk, opacity: 0.5)
     Chrome.button(ctx, id: HitID.periodTrigger, rect: group, label: "Period: \(labels.trigger)")
 
     // Date tray: the first pill, "to", and the last pill pinned to the tray's right edge.
@@ -52,20 +53,20 @@ struct PeriodBarScene {
     // The web rounds the pager buttons' inner corners to 4 pt; ZeroKit has one radius per rect.
     Chrome.pill(ctx, previous)
     Chrome.pill(ctx, next)
-    ctx.drawSymbol("chevron.left", centerXPt: Float(previous.midX), centerYPt: Float(previous.midY), pointSize: 11,
-                   role: .medium, color: Theme.labelInk)
-    ctx.drawSymbol("chevron.right", centerXPt: Float(next.midX), centerYPt: Float(next.midY), pointSize: 11,
-                   role: .medium, color: Theme.labelInk)
+    // `.pager-button svg`: ink at 80%.
+    ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: 0.8)
+    ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: 0.8)
     let unit = period.title.lowercased()
     Chrome.button(ctx, id: HitID.periodPrevious, rect: previous, label: "Previous \(unit)")
     Chrome.button(ctx, id: HitID.periodNext, rect: next, label: "Next \(unit)")
 
-    // New invoice: a dark tray with a white plus.
+    // New invoice: a dark tray, shaded toward its foot, holding a faintly lit pill with a white plus.
     let newInvoice = layout.newInvoice
     ctx.addRect(newInvoice, radiusPt: Float(newInvoice.height / 2), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot,
                 gradientAxis: 1)
-    ctx.drawSymbol("plus", centerXPt: Float(newInvoice.midX), centerYPt: Float(newInvoice.midY), pointSize: 13,
-                   role: .semibold, color: Theme.white)
+    let face = newInvoice.insetBy(dx: 2, dy: 2) // `.new-invoice` padding 2 px; `.new-invoice-face` 36 × 26
+    ctx.addRect(face, radiusPt: Float(face.height / 2), fill: Theme.newInvoiceFace)
+    ctx.draw(.newInvoice, center: CGPoint(x: face.midX, y: face.midY), color: Theme.white)
     Chrome.button(ctx, id: HitID.newInvoice, rect: newInvoice, label: "New invoice")
   }
 
@@ -77,7 +78,7 @@ struct PeriodBarScene {
       if centred {
         Chrome.centredLabel(ctx, text, in: pill, opacity: alpha)
       } else {
-        Chrome.label(ctx, text, x: pill.minX + M.triggerTextInset, in: pill, opacity: alpha)
+        Chrome.label(ctx, text, x: pill.minX + M.triggerPillPadding + M.triggerTextPadding, in: pill, opacity: alpha)
       }
     }
     if old == new || labelProgress >= 1 {

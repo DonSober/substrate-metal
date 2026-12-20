@@ -18,9 +18,9 @@ public enum PeriodKind: String, CaseIterable, Sendable {
 /// What the period bar shows for one period.
 public struct PeriodLabels: Equatable, Sendable {
   public enum Dates: Equatable, Sendable {
-    /// A week: its first and last day ("Dec 20", "Dec 26").
+    /// A week: its first and last day, days zero-padded ("Nov 29", "Dec 05").
     case range(first: String, last: String)
-    /// A month: one pill ("December").
+    /// A month: one pill, the short name ("Dec").
     case single(String)
   }
 
@@ -59,8 +59,10 @@ public enum PeriodCalendar {
     return formatter
   }
 
-  private static let dayFormatter = formatter("MMM d")
-  private static let monthFormatter = formatter("MMMM")
+  /// `format.ts` `shortDay`: short month and a two-digit day.
+  private static let dayFormatter = formatter("MMM dd")
+  /// `format.ts` `month`: the short month name.
+  private static let monthFormatter = formatter("MMM")
 
   /// The first day of the period that holds `anchor`.
   public static func start(of kind: PeriodKind, containing anchor: Date) -> Date {
@@ -95,17 +97,13 @@ public enum PeriodCalendar {
     }
   }
 
-  /// The strings the web sizes a date pill against, so the pill keeps one width whatever the date:
-  /// day 10 of every month ("Jan 10" … "Dec 10"), as the deployed page's hidden sizers hold.
-  /// `nil` means the pill sizes to its own text (months: the deployed sizer for them is unverified).
-  public static func sizerLabels(for kind: PeriodKind) -> [String]? {
-    switch kind {
-    case .week:
-      return (1...12).compactMap { month in
-        calendar.date(from: DateComponents(year: 2026, month: month, day: 10)).map(dayFormatter.string)
-      }
-    case .month:
-      return nil
+  /// Every label a pill can show in `kind`, one per month (`period.ts` `pillSamples`): the pill
+  /// takes the widest, so stepping through a unit never changes its width. Weeks sample day 10 of
+  /// each month (the figures are tabular, so every day is as wide); months, each short name.
+  public static func sizerLabels(for kind: PeriodKind) -> [String] {
+    let formatter = kind == .week ? dayFormatter : monthFormatter
+    return (1...12).compactMap { month in
+      calendar.date(from: DateComponents(year: 2026, month: month, day: 10)).map(formatter.string)
     }
   }
 

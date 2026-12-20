@@ -21,18 +21,20 @@ enum Chrome {
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity)
   }
 
-  /// 13 pt medium text starting at `x`, centred vertically on `rect`.
+  /// A period-bar label (13 pt medium, tracked, tabular) starting at `x`, centred vertically on `rect`.
   static func label(_ ctx: RenderContext, _ text: String, x: CGFloat, in rect: CGRect,
                     color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
     ctx.drawText(text, xPt: Float(x), yPt: Float(rect.midY) + textTopOffset, role: PeriodBarMetrics.fontRole,
-                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity)
+                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity,
+                 features: PeriodBarMetrics.textFeatures)
   }
 
-  /// 13 pt medium text centred in `rect`.
+  /// A period-bar label centred in `rect`, its left edge on a whole pixel as the web snaps it.
   static func centredLabel(_ ctx: RenderContext, _ text: String, in rect: CGRect,
                            color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1) {
-    let width = ctx.atlas.measureWidth(text: text, role: PeriodBarMetrics.fontRole, sizePt: PeriodBarMetrics.fontSize)
-    label(ctx, text, x: rect.midX - width / 2, in: rect, color: color, opacity: opacity)
+    let width = ctx.atlas.measureWidth(text: text, role: PeriodBarMetrics.fontRole, sizePt: PeriodBarMetrics.fontSize,
+                                       features: PeriodBarMetrics.textFeatures)
+    label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity)
   }
 
   /// One button's hit region, with the label VoiceOver reads.

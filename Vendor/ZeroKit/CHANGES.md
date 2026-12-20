@@ -7,4 +7,12 @@
 3. `RenderContext.textEditor(...)`: new `leadingInsetPt` (default 0), the mirror of
    `trailingInsetPt`, so a field can keep an icon inside its own glass (Substrate's search field).
 
-Still to add in this milestone: letter-spacing per size, rounded clips, blur on small groups.
+4. `TextFeatures` (new, `GlyphAtlas.swift`): per-call tracking (CoreText tracking, which keeps
+   the font's kerning) and tabular figures (OpenType `tnum`). `measureWidth`, `shapeLine` and
+   `RenderContext.drawText` take `features:` (default `.none`) and cache by it. The web sets
+   letter-spacing per style, not per size, so this is per call. Truncation (`maxWidthPt`) still
+   measures without features.
+5. `GeistFonts.isRegistered` is `nonisolated(unsafe)`: written once at launch, read after.
+
+Still to add in this milestone: per-corner radii (the pager's 4 pt inner corners), rounded clips,
+blur on small groups.

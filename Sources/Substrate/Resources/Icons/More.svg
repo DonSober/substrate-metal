@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 15 15"
+      width="15"
+      height="15"
+      fill="currentColor"
+      aria-hidden="true"
+      
+    >
+      <circle cx="2.75" cy="7.5" r="1.25" />
+      <circle cx="7.5" cy="7.5" r="1.25" />
+      <circle cx="12.25" cy="7.5" r="1.25" />
+    </svg>
