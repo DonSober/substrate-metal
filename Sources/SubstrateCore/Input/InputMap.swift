@@ -17,6 +17,19 @@ public enum HitID {
   /// A table's sortable header, and its "Show more" / "Show less" button.
   public static func sort(_ group: DocGroup.ID, _ key: SortKey) -> String { "table.\(group.rawValue).sort.\(key.rawValue)" }
   public static func more(_ group: DocGroup.ID) -> String { "table.\(group.rawValue).more" }
+  /// A row's checkbox; the row itself, which toggles too while anything is selected; and the
+  /// row's menu button, which keeps a press from reaching the row.
+  public static func check(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).check.\(doc)" }
+  public static func row(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).row.\(doc)" }
+  public static func rowMenu(_ group: DocGroup.ID, _ doc: String) -> String { "table.\(group.rawValue).menu.\(doc)" }
+
+  /// The selection bar's buttons, and the bar itself (it takes presses so they don't reach the rows).
+  public static let selectionBar = "selection"
+  public static let selectionActions = "selection.actions"
+  public static let selectionAgent = "selection.agent"
+  public static let selectionClear = "selection.clear"
+  /// The sticky toolbar's box, over rows scrolling under it.
+  public static let toolbar = "toolbar"
 
   /// Parses a table hit id back into its group and part.
   static func table(_ id: String) -> (group: DocGroup.ID, part: Substring)? {
@@ -35,10 +48,14 @@ public enum InputMap {
     case HitID.periodPrevious: return .stepPeriod(-1)
     case HitID.periodNext: return .stepPeriod(1)
     case HitID.search: return .focusSearch
+    case HitID.selectionClear: return .clearSelection
     default:
       if let (group, part) = HitID.table(id) {
         if part == "more" { return .toggleMore(group) }
         if part.hasPrefix("sort."), let key = SortKey(rawValue: String(part.dropFirst(5))) { return .sort(group, key) }
+        for prefix in ["check.", "row."] where part.hasPrefix(prefix) {
+          return .toggleSelected(String(part.dropFirst(prefix.count)))
+        }
         return nil
       }
       if let item = NavItem.allCases.first(where: { HitID.nav($0) == id }) { return .navigate(item) }

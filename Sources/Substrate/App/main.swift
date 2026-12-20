@@ -35,12 +35,18 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                             appearance: options.appearance)
   controller.page.scroll(by: options.scrollY)
+  let settle = { for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) } }
   for (i, point) in options.pointer.enumerated() {
     controller.page.pointerMoved(to: point, over: nil)
     // Every point but the last settles before the next.
-    if i < options.pointer.count - 1 {
-      for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) }
-    }
+    if i < options.pointer.count - 1 || !options.clicks.isEmpty { settle() }
+  }
+  for (i, point) in options.clicks.enumerated() {
+    // Hit-test the scene as it stands, as the canvas does under the pointer.
+    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
+    controller.page.pointerMoved(to: point, over: hit?.id)
+    if let id = hit?.id { controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1) }
+    if i < options.clicks.count - 1 { settle() }
   }
   if let change = options.change { controller.page.apply(change.action) }
   // Whole frames at 120 Hz, like the web harness's clock, so both sides sample the same instants.
@@ -78,6 +84,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       self.controller = controller
       controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
+      // --click in the window: press each point once the first frames are up, as a pointer would.
+      for (i, point) in options.clicks.enumerated() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1 + 0.6 * Double(i)) { [weak canvas] in
+          guard let id = canvas?.lastScene?.hitTest(pointPt: point)?.id else { return }
+          controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)
+        }
+      }
       NSApp.activate()
     } catch {
       fputs("Substrate: \(error)\n", stderr)

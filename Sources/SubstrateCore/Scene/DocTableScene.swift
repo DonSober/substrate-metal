@@ -2,6 +2,19 @@ import CoreGraphics
 import Foundation
 import ZeroKitCore
 
+/// What a table's rows show of the hover and the selection, from the page's motion.
+@MainActor
+struct TableRowStates {
+  /// 0 … 1 as a row's checkbox shows and its stripe goes (hovered, or anything selected).
+  var shown: (String) -> Float
+  /// 0 … 1 as a row's checkbox fills in.
+  var checked: (String) -> Float
+  var selected: Set<String>
+  var isSelecting: Bool
+  /// The selection fills' tops (from the first row) and heights.
+  var fills: [(y: CGFloat, height: CGFloat)]
+}
+
 /// One group of the list layout (`doc-table.tsx` `DocTable`): its section header, the tray with
 /// the column header, and the card of rows, with "Show more" under it when the group has more.
 @MainActor
@@ -18,6 +31,7 @@ struct DocTableScene {
   let days: Days
   let avatars: Avatars
   let hover: RowHover
+  let rowStates: TableRowStates
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
 
@@ -33,6 +47,7 @@ struct DocTableScene {
     // The rows scroll under the pinned header, cut off along the card's top edge.
     let rows = frame.card.intersection(clip)
     ctx.withClip(frame.card) {
+      drawSelectionFills(ctx)
       drawHoverFill(ctx)
       for (i, doc) in docs.enumerated() {
         let row = frame.row(i)
@@ -125,12 +140,18 @@ struct DocTableScene {
 
   private func drawRow(_ ctx: RenderContext, _ doc: Doc, row: CGRect, stripe: Bool,
                        columns: [(column: DocColumn, minX: CGFloat, width: CGFloat)]) {
-    let hovered = hover.progress(doc.id)
-    // The hovered row drops its stripe, so the hover fill is never stacked on one.
-    if stripe, hovered < 1 {
-      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, opacity: 1 - hovered, clipPt: clip)
+    let shown = rowStates.shown(doc.id)
+    // The hovered row drops its stripe, so the hover fill is never stacked on one; once anything
+    // is selected every row does, and the selection fills carry the table.
+    if stripe, shown < 1 {
+      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, opacity: 1 - shown, clipPt: clip)
     }
-    drawCheckbox(ctx, row: row, opacity: hovered)
+    // While selecting, a press anywhere on the row toggles it.
+    if rowStates.isSelecting {
+      ctx.registerHit(HitRegion(id: HitID.row(group.id, doc.id), rectPt: row, clipRectPt: clip, role: .row,
+                                label: "\(doc.name), \(doc.number)", isSelected: rowStates.selected.contains(doc.id)))
+    }
+    drawCheckbox(ctx, doc, row: row, opacity: shown)
     let primaryY = row.minY + M.primaryCentre
     let secondaryY = row.minY + M.secondaryCentre
     let midY = row.midY
@@ -174,6 +195,11 @@ struct DocTableScene {
     // The actions track: the "more" button, 14 pt from the row's end.
     let moreCentre = CGPoint(x: row.maxX - M.moreIconRight - M.moreButton / 2, y: midY)
     ctx.draw(.more, center: moreCentre, color: Theme.ink, opacity: 0.5, clip: clip)
+    // Its menu lands with the palettes; until then it only keeps a press from toggling the row.
+    let menu = CGRect(x: moreCentre.x - M.moreButton / 2, y: moreCentre.y - M.moreButton / 2,
+                      width: M.moreButton, height: M.moreButton)
+    ctx.registerHit(HitRegion(id: HitID.rowMenu(group.id, doc.id), rectPt: menu, clipRectPt: clip, role: .button,
+                              label: "More actions for \(doc.name)"))
   }
 
   /// `.doc-row-hover`: one fill per table, behind the rows, gliding to the hovered row.
@@ -187,13 +213,37 @@ struct DocTableScene {
                 borderWidthPt: Theme.hairlineWidth, opacity: alpha, clipPt: clip)
   }
 
-  /// `.card-check` in the lead track: right-aligned 2 pt from its end, shown on hover.
-  private func drawCheckbox(_ ctx: RenderContext, row: CGRect, opacity: Float) {
-    guard opacity > 0 else { return }
+  /// `.doc-select-fill`: one per run of selected rows, behind the rows and the hover fill.
+  private func drawSelectionFills(_ ctx: RenderContext) {
+    guard !docs.isEmpty else { return }
+    let first = frame.row(0)
+    for fill in rowStates.fills {
+      let rect = CGRect(x: first.minX, y: first.minY + fill.y, width: first.width, height: fill.height)
+      ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.selectedTint, clipPt: clip)
+    }
+  }
+
+  /// `.card-check` in the lead track, right-aligned 2 pt from its end: shown on hover and while
+  /// selecting. It takes presses even while it can't be seen, as the web's does.
+  private func drawCheckbox(_ ctx: RenderContext, _ doc: Doc, row: CGRect, opacity: Float) {
     let box = CGRect(x: row.minX + TableTracks.lead - M.checkInset - M.checkbox,
                      y: row.midY - M.checkbox / 2, width: M.checkbox, height: M.checkbox)
-    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: Theme.ink(0.06), border: Theme.hairline,
+    let isChecked = rowStates.selected.contains(doc.id)
+    ctx.registerHit(HitRegion(id: HitID.check(group.id, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
+                              label: "Select \(doc.name), \(doc.number)", isSelected: isChecked))
+    guard opacity > 0 else { return }
+    // The fill fades to the checked colour (`background-color 120ms`); the border and the tick
+    // change at once.
+    let fill = Theme.mix(Theme.unchecked, Theme.checked, rowStates.checked(doc.id))
+    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: fill,
+                border: isChecked ? Theme.checkedBorder : Theme.checkBorder, borderWidthPt: 1, opacity: opacity,
+                clipPt: clip)
+    // The inset hairline sits inside the border.
+    ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)
+    if isChecked {
+      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: SIMD4(1, 1, 1, 1), opacity: opacity, clip: clip)
+    }
   }
 
   private func drawAvatar(_ ctx: RenderContext, _ clientId: String, in rect: CGRect) {

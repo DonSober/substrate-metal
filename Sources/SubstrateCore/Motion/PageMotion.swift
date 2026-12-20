@@ -49,7 +49,8 @@ struct PageMotion {
     labelMix.animate(to: 1, with: .tween(durationMs: Self.labelMixMs, ease: { $0 }))
     rangeOpacity.animate(to: new.first == nil ? 0 : 1, with: .tween(durationMs: Self.rangeFadeMs, ease: { $0 }))
     for part in PeriodBarWidths.Part.allCases {
-      widths[part]?.animate(to: Double(resting[part]), with: MotionPresets.reshape)
+      // Motion's `animate` (`spring-width.ts`): anchored at the change, so no held first frame.
+      widths[part]?.animate(to: Double(resting[part]), with: MotionPresets.reshape, holdsFirstFrame: false)
     }
   }
 

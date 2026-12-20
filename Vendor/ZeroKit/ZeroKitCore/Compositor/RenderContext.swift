@@ -1828,16 +1828,18 @@ public final class RenderContext {
         radiusPt: Float,
         sigmaPt: Float,
         offsetYPt: Float = 6,
+        offsetXPt: Float = 0,
         color: SIMD4<Float> = SIMD4<Float>(0, 0, 0, 0.28),
         opacity: Float = 1.0,
         occluderOpaque: Bool = false,
+        clipsToShape: Bool = false,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome
     ) {
         guard rectPt.width > 0.5, rectPt.height > 0.5, opacity > 0.002 else { return }
         var effRadius = lockModernChrome ? radiusPt : AppleUIEra.morphRadius(radiusPt, rectPt: rectPt, eraProgress: eraProgress, timeline: eraTimeline)
         var effSigma = sigmaPt
-        var effOffX: Float = 0
+        var effOffX = offsetXPt
         var effOffY = offsetYPt
         var effColor = color
         var effOp = opacity
@@ -1863,8 +1865,8 @@ public final class RenderContext {
             clipRect: toClipPx(clipPt),
             fillColor: effColor,
             params0: SIMD4<Float>(effRadius * scale, 0, 3.0, effOp),
-            params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, effSigma * scale, 0, scale),
-            params2: SIMD4<Float>(padPt * scale, occluderOpaque ? 1.0 : 0.0, effOffY * scale, 0)
+            params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, effSigma * scale, effOffX * scale, scale),
+            params2: SIMD4<Float>(padPt * scale, clipsToShape ? 2.0 : (occluderOpaque ? 1.0 : 0.0), effOffY * scale, 0)
         )
         layerUI[layer.rawValue].append(inst)
     }

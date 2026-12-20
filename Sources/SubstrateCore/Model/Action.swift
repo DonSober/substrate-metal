@@ -48,4 +48,8 @@ public enum Action: Equatable, Sendable {
   case sort(DocGroup.ID, SortKey)
   /// "Show more" / "Show less" under a table.
   case toggleMore(DocGroup.ID)
+  /// A row's checkbox, or a press on the row while anything is selected (`store.ts`).
+  case toggleSelected(String)
+  /// The selection bar's close button.
+  case clearSelection
 }

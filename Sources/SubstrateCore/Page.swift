@@ -18,6 +18,14 @@ public final class Page {
   /// The rows changed under the pointer (a sort, a filter): no row shows the hover until the
   /// pointer moves, as the web drops it then.
   private var rowHoverHeld = false
+  /// Each row's checkbox showing and stripe going (hovered, or anything selected), and its
+  /// checkbox filling in, by doc id.
+  private var rowShown = Fades(RowHover.fade)
+  private var rowChecked = Fades(RowHover.fade)
+  /// Each table's selection fills, and the runs they were last given.
+  private var selectionFills: [DocGroup.ID: SelectionFills] = [:]
+  private var selectionRuns: [DocGroup.ID: [SelectionFills.Run]] = [:]
+  private var selectionBar = SelectionBarMotion()
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false
   private let measurer: TextMeasuring
@@ -95,7 +103,11 @@ public final class Page {
     if changes.contains(.table) || changes.contains(.period) || changes.contains(.search) {
       rowHoverHeld = true
     }
+    if changes.contains(.selection) {
+      selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
+    }
     refreshRowHover()
+    refreshRows()
     return !changes.isEmpty
   }
 
@@ -106,6 +118,7 @@ public final class Page {
     pointer = point
     rowHoverHeld = false
     let rowsChanged = refreshRowHover()
+    if rowsChanged { refreshRows() }
     guard id != hover.hoveredID else { return rowsChanged }
     hover.hover(id)
     return true
@@ -116,7 +129,9 @@ public final class Page {
   @discardableResult
   private func refreshRowHover() -> Bool {
     var hit: (group: DocGroup.ID, doc: String, index: Int)?
-    if let pointer, !rowHoverHeld, state.layout == .list, layout.panel.contains(pointer) {
+    // The sticky toolbar's box and the selection bar sit over the rows and take the pointer.
+    if let pointer, !rowHoverHeld, state.layout == .list, layout.panel.contains(pointer),
+       !layout.toolbar.contains(pointer), selectionBarLayout?.bar.contains(pointer) != true {
       for (group, frame) in groupFrames() where frame.card.contains(pointer) {
         let index = Int(((pointer.y - frame.row(0).minY) / DocTableMetrics.rowHeight).rounded(.down))
         let shown = shownDocs(group)
@@ -139,6 +154,35 @@ public final class Page {
     return changed
   }
 
+  /// Points every row's fades and each table's selection fills at what the rows now show.
+  private func refreshRows() {
+    let selected = Set(state.selected)
+    var keep = Set<String>()
+    for group in groups {
+      let ids = shownDocs(group).map(\.id)
+      let hovered = rowHovers[group.id]?.row
+      for id in ids {
+        rowShown.set(id, on: id == hovered || state.isSelecting, reduceMotion: reduceMotion)
+        rowChecked.set(id, on: selected.contains(id), reduceMotion: reduceMotion)
+      }
+      keep.formUnion(ids)
+      let runs = SelectionFills.runs(ids, selected: selected)
+      if selectionRuns[group.id] != runs {
+        selectionRuns[group.id] = runs
+        selectionFills[group.id, default: SelectionFills()].update(runs, reduceMotion: reduceMotion)
+      }
+    }
+    rowShown.setOff(except: keep, reduceMotion: reduceMotion)
+    rowChecked.setOff(except: keep, reduceMotion: reduceMotion)
+  }
+
+  /// The selection bar at rest, while it's docked.
+  private var selectionBarLayout: SelectionBarLayout? {
+    guard selectionBar.isDocked else { return nil }
+    return SelectionBarLayout(count: SelectionBarLayout.countText(selectionBar.count), panel: layout.panel,
+                              measurer: measurer)
+  }
+
   /// Text input's edits to the focused search field.
   public func editSearch(_ mutate: (inout TextEditorState) -> Void) {
     let before = state.search.text
@@ -146,6 +190,9 @@ public final class Page {
     if state.search.text != before {
       regroup()
       holdScroll()
+      rowHoverHeld = true
+      refreshRowHover()
+      refreshRows()
     }
   }
 
@@ -165,6 +212,15 @@ public final class Page {
     for id in Array(rowHovers.keys) {
       moving = rowHovers[id]!.advance(dtMs: dtMs) || moving
     }
+    for id in Array(selectionFills.keys) {
+      moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
+    }
+    moving = rowShown.advance(dtMs: dtMs) || moving
+    moving = rowChecked.advance(dtMs: dtMs) || moving
+    let wasDocked = selectionBar.isDocked
+    moving = selectionBar.advance(dtMs: dtMs) || moving
+    // The bar gone, the panel gives back the room it made for it, without pulling the view up.
+    if wasDocked && !selectionBar.isDocked { holdScroll() }
     return moving
   }
 
@@ -190,6 +246,8 @@ public final class Page {
       if state.layout == .list {
         for (group, frame) in groupFrames() { drawTable(ctx, group, frame) }
       }
+      // The stuck toolbar's box takes presses over the rows scrolling under it.
+      ctx.registerHit(HitRegion(id: HitID.toolbar, rectPt: layout.toolbar, role: .group))
       searchTextLayout = ToolbarScene(
         layout: layout,
         selectedLayout: state.layout,
@@ -198,6 +256,11 @@ public final class Page {
         isSearchFocused: state.isSearchFocused,
         appearance: appearance
       ).draw(in: ctx)
+      if let bar = selectionBarLayout {
+        SelectionBarScene(layout: bar, count: selectionBar.count, opacity: selectionBar.opacity,
+                          offsetY: selectionBar.offsetY, scale: selectionBar.scale, hover: hover,
+                          appearance: appearance).draw(in: ctx)
+      }
     }
   }
 
@@ -206,7 +269,8 @@ public final class Page {
   /// The furthest the panel can scroll for its content now.
   private var contentMaxScroll: CGFloat {
     let restingBottom = (groupFrames().last.map { $0.1.top + $0.1.height } ?? ListLayout.top(layout)) + layout.scrollY
-    return max(0, restingBottom + PageLayout.panelPadding - layout.panel.maxY)
+    let padding = selectionBar.isDocked ? SelectionBarLayout.dockedPanelPadding : PageLayout.panelPadding
+    return max(0, restingBottom + padding - layout.panel.maxY)
   }
 
   /// `scroll-floor.tsx`: when the content gets shorter the view stays where it is rather than
@@ -220,7 +284,7 @@ public final class Page {
     setScroll(before + dy)
     guard layout.scrollY != before else { return false }
     // Rows move under a resting pointer.
-    refreshRowHover()
+    if refreshRowHover() { refreshRows() }
     return true
   }
 
@@ -253,12 +317,19 @@ public final class Page {
     }
   }
 
+  private func rowStates(_ group: DocGroup) -> TableRowStates {
+    let shown = rowShown, checked = rowChecked
+    return TableRowStates(shown: { shown.progress($0) }, checked: { checked.progress($0) },
+                          selected: Set(state.selected), isSelecting: state.isSelecting,
+                          fills: selectionFills[group.id]?.rects ?? [])
+  }
+
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
     let shown = shownDocs(group)
     guard let tracks = TableTracks(content: widths(group, shown), available: frame.available) else { return }
     DocTableScene(group: group, docs: shown, frame: frame, tracks: tracks, sort: state.sorts[group.id],
                   isExpanded: state.expanded.contains(group.id), days: days, avatars: avatars,
-                  hover: rowHovers[group.id] ?? RowHover(), clip: layout.panel).draw(in: ctx)
+                  hover: rowHovers[group.id] ?? RowHover(), rowStates: rowStates(group), clip: layout.panel).draw(in: ctx)
   }
 
 }

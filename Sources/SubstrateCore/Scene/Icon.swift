@@ -10,6 +10,8 @@ public enum Icon: Sendable {
   /// The table's status icons, by tone.
   case status(Doc.Tone)
   case more, check, chevronDownSmall, sortArrow, sortClear
+  /// The selection bar's agent and clear buttons.
+  case agent, closeSmall
 
   /// Prefix of the symbol names the host's icon rasterizer answers.
   public static let symbolPrefix = "substrate.icon."
@@ -42,6 +44,8 @@ public enum Icon: Sendable {
     case .chevronDownSmall: "ChevronDownSmall"
     case .sortArrow: "SortArrow"
     case .sortClear: "SortClear"
+    case .agent: "Agent"
+    case .closeSmall: "CloseSmall"
     }
   }
 
@@ -66,6 +70,7 @@ public enum Icon: Sendable {
     case .check: 9 // `.card-check svg`: 9 × 7
     case .chevronDownSmall: 14
     case .sortArrow: 15
+    case .agent, .closeSmall: 16
     }
   }
 

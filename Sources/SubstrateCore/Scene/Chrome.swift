@@ -16,8 +16,11 @@ enum Chrome {
   static func pill(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     guard rect.width > 0.5, opacity > 0.002 else { return }
     let radius = Float(rect.height / 2)
-    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 1, color: Theme.pillShadow, opacity: opacity,
-                      layer: layer)
+    // `--pill-shadow`: `0 1px 1px` and `1px 3px 4px`, ink at 2%, neither drawn under the pill.
+    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 0.5, offsetYPt: 1, color: Theme.pillShadow, opacity: opacity,
+                      clipsToShape: true, layer: layer)
+    ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, offsetXPt: 1, color: Theme.pillShadow,
+                      opacity: opacity, clipsToShape: true, layer: layer)
     ctx.addRect(rect, radiusPt: radius, fill: Theme.pillFill, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: layer)
   }

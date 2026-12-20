@@ -9,6 +9,8 @@ import SubstrateCore
 ///     add --scroll 600 to scroll the panel that many points down first
 ///     add --pointer 700,640 to rest the pointer there; --pointer 700,640:700,700 rests it at
 ///     the first point, lets the page settle, then moves it to the last, and --at counts from that
+///     add --click 374,643:374,695 to then click each point in turn (settling between); --at
+///     counts from the last click
 ///
 /// A snapshot renders one frame off screen at 2x on the reference clock (Dec 20, 2026, 12:00
 /// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
@@ -47,6 +49,7 @@ struct LaunchOptions {
   var appearance = Appearance()
   var scrollY: CGFloat = 0
   var pointer: [CGPoint] = []
+  var clicks: [CGPoint] = []
 
   /// Snapshots use the reference clock so they compare with the web; the window uses today.
   var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
@@ -80,13 +83,14 @@ struct LaunchOptions {
         let text = try value(for: flag)
         guard let y = Double(text), y >= 0 else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
-      case "--pointer":
+      case "--pointer", "--click":
         let text = try value(for: flag)
-        pointer = try text.split(separator: ":").map { pair in
+        let points = try text.split(separator: ":").map { pair in
           let xy = pair.split(separator: ",").compactMap { Double($0) }
-          guard xy.count == 2 else { throw UsageError(description: "--pointer takes x,y[:x,y…], not \(text)") }
+          guard xy.count == 2 else { throw UsageError(description: "\(flag) takes x,y[:x,y…], not \(text)") }
           return CGPoint(x: xy[0], y: xy[1])
         }
+        if flag == "--click" { clicks = points } else { pointer = points }
       case "--buttons":
         let name = try value(for: flag)
         guard let surface = Appearance.ButtonSurface(rawValue: name) else {

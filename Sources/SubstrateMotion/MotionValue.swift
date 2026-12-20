@@ -11,9 +11,10 @@ public enum MotionTransition: Sendable {
 /// current value as its origin and the current velocity (units per second) as its initial velocity.
 /// Step it with `advance(dtMs:)` each frame; it reports whether it is still moving.
 ///
-/// A new animation shows its origin on the first frame after it starts, as the web's do: a CSS
-/// transition and Motion's frame loop each take their start time from the first frame that sees
-/// the change, so the input that starts one only moves things a frame later.
+/// A new animation can show its origin on the first frame after it starts, as a CSS transition
+/// does: it takes its start time from the first frame that styles the change, so the input that
+/// starts one only moves things a frame later. Motion's `animate` anchors at the moment it's
+/// called instead, so its animations move on the first frame (`holdsFirstFrame: false`).
 ///
 /// Not `Sendable`: a running spring is a reference (`MotionSpring` keeps Motion's mutable generator
 /// state), so copies share it. Keep each value on one actor and don't copy one mid-animation.
@@ -47,11 +48,11 @@ public struct MotionValue {
   }
 
   /// Starts animating to `target`. A value already at `target` and at rest stays put.
-  public mutating func animate(to target: Double, with transition: MotionTransition) {
+  public mutating func animate(to target: Double, with transition: MotionTransition, holdsFirstFrame: Bool = true) {
     if !isAnimating && value == target { return }
     elapsed = 0
     isAnimating = true
-    isStarting = true
+    isStarting = holdsFirstFrame
     switch transition {
     case .spring(let k, let c, let m):
       driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, stiffness: k, damping: c, mass: m, velocity: velocity)))

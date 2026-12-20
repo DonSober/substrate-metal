@@ -26,3 +26,9 @@ blur on small groups.
 8. **Crisp borders.** The generic rect shader's border mask gave half coverage to the pixel just
    inside a hairline, so every 1-device-pixel border bled into a second pixel. It is now the box-
    filter coverage of the band `d >= -borderW` over the pixel's footprint (`Shaders/ZeroKitShaders.swift`).
+9. **Shadows clipped to their box.** `addSoftShadow(clipsToShape: true)` leaves out the shadow under
+   the box that casts it, as CSS draws an outer `box-shadow`, so a translucent box doesn't show its
+   own shadow through it; `offsetXPt` offsets it sideways (the shader reads it from `params1.z`).
+10. **Circular corners.** `sdRoundedRect` drew an Apple superellipse (n = 3.6) for any corner short of
+    a capsule, which reads markedly squarer than CSS's `border-radius` at the same radius. It now
+    draws exact circular arcs; `continuous: true` still asks for the superellipse path.

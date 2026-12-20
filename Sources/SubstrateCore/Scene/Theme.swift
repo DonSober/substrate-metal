@@ -7,6 +7,13 @@ public enum Theme {
   public static let white = SIMD4<Float>(1, 1, 1, 1)
 
   public static func ink(_ alpha: Float) -> SIMD4<Float> { SIMD4(ink.x, ink.y, ink.z, alpha) }
+  /// `from` to `to` at `t`, as premultiplied colours mix (a CSS colour transition, in sRGB).
+  public static func mix(_ from: SIMD4<Float>, _ to: SIMD4<Float>, _ t: Float) -> SIMD4<Float> {
+    let alpha = from.w + (to.w - from.w) * t
+    guard alpha > 0 else { return .zero }
+    let rgb = (SIMD3(from.x, from.y, from.z) * from.w * (1 - t) + SIMD3(to.x, to.y, to.z) * to.w * t) / alpha
+    return SIMD4(rgb.x, rgb.y, rgb.z, alpha)
+  }
 
   /// `--group-bg`: ink at 2%.
   public static let groupFill = ink(0.02)
@@ -25,8 +32,8 @@ public enum Theme {
   public static let panelRadius: Float = 19
   /// `--pill-bg`: white at 40%.
   public static let pillFill = SIMD4<Float>(1, 1, 1, 0.4)
-  /// `--pill-shadow`'s two outer shadows (1px 3px 4px and 0 1px 1px at ink 2%), folded into one.
-  public static let pillShadow = ink(0.05)
+  /// `--pill-shadow`'s two outer shadows (0 1px 1px and 1px 3px 4px), each ink at 2%.
+  public static let pillShadow = ink(0.02)
   /// Text and icons: 80% for labels and selected icons, 50% for secondary ones (`.view-toggle svg`).
   public static let labelInk = ink(0.8)
   public static let mutedInk = ink(0.5)
@@ -60,6 +67,13 @@ public enum Theme {
   public static let paid = SIMD4<Float>(0, 0.6705, 0.2001, 1)
   /// A checked box: `oklch(66.9% 0.1837 248.81)`, clipped to sRGB.
   public static let checked = SIMD4<Float>(0, 0.5999, 1, 1)
+  /// `.card-check`'s fill before it is checked: ink at 6%.
+  public static let unchecked = ink(0.06)
+  /// The checkbox's 1 pt border from the UI kit: `oklch(64% 0 0)`, and `oklch(14.5% 0 0)` checked.
+  public static let checkBorder = SIMD4<Float>(0.5489, 0.5489, 0.5489, 1)
+  public static let checkedBorder = SIMD4<Float>(0.0394, 0.0394, 0.0394, 1)
+  /// `--selected-tint`: `oklch(70.945% 0.16712 241.597 / 0.05)`, clipped to sRGB.
+  public static let selectedTint = SIMD4<Float>(0, 0.6706, 1, 0.05)
   /// `.client-avatar`: its backdrop and its outer edge (ink 16% at 2x).
   public static let avatarFill = SIMD4<Float>(0.9608, 0.9608, 0.9608, 1)
   public static let avatarRing = SIMD4<Float>(0, 0, 0, 0.16)

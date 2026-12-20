@@ -433,20 +433,10 @@ inline float sdRoundedRect(float2 p, float2 halfSize, float radius) {
         float2 d = abs(p) - halfSize;
         return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
     }
-    // Apple G2 continuous superellipse squircle for cards/modals, exact semicircle for capsule pills
-    float2 inner = max(halfSize - float2(r), float2(0.0));
-    float2 q = max(abs(p) - inner, float2(0.0));
-    float pillFactor = smoothstep(minH * 0.65, minH * 0.98, r);
-    float n = mix(3.6, 2.0, pillFactor);
-    float qx = max(q.x, 1e-5);
-    float qy = max(q.y, 1e-5);
-    float qScale = max(qx, qy);
-    float2 qn = float2(qx, qy) / qScale;
-    float cornerDist = qScale * pow(pow(qn.x, n) + pow(qn.y, n), 1.0 / n);
-    float2 raw = abs(p) - halfSize;
-    float outside = cornerDist - r;
-    float inside = min(max(raw.x, raw.y), 0.0);
-    return (q.x > 0.0 && q.y > 0.0) ? outside : (length(max(raw, 0.0)) + inside);
+    // Circular corners, as CSS's `border-radius` draws them (Substrate replicates a web page; the
+    // Apple superellipse this used to draw reads squarer at the same radius).
+    float2 q = abs(p) - halfSize + float2(r);
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
 // Fast Abramowitz-Stegun erf approximation (max error < 5e-4) for exact 2D Gaussian drop shadows.
@@ -2472,6 +2462,13 @@ fragment float4 uiSurfaceFragment(
             if (abs(occPos.x) < safeCore.x && abs(occPos.y) < safeCore.y) discard_fragment();
         }
         float alpha = gaussianShadowAlpha(in.localPos, innerHalf, radius, sigma);
+        // As CSS draws an outer box-shadow: nowhere under the box that casts it, so a
+        // translucent box doesn't show its own shadow through it.
+        if (in.params2.y > 1.5) {
+            float2 boxPos = in.localPos + float2(in.params1.z, in.params2.z);
+            float boxD = sdRoundedRect(boxPos, innerHalf, radius);
+            alpha *= saturate(boxD + 0.5);
+        }
         if (alpha <= 0.001) discard_fragment();
         return float4(in.fillColor.rgb, in.fillColor.a * alpha * opacity);
     }

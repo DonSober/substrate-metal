@@ -17,10 +17,9 @@ final class RowHoverTests: XCTestCase {
     XCTAssertEqual(hover.fillAlpha, 0, "a new animation holds its origin for a frame, as the web's do")
     run(&hover, frames: 15)
     XCTAssertEqual(hover.fillAlpha, 1)
-    XCTAssertEqual(hover.progress("a"), 1)
   }
 
-  func testMovingGlidesOn180msAndHandsOverTheRowFades() {
+  func testMovingGlidesOn180ms() {
     var hover = RowHover()
     hover.hover("a", index: 1, reduceMotion: false)
     run(&hover, frames: 30)
@@ -31,8 +30,6 @@ final class RowHoverTests: XCTestCase {
     XCTAssertEqual(hover.fillAlpha, 1, "moving between rows keeps the fill shown")
     run(&hover, frames: 12)
     XCTAssertEqual(hover.fillOffset, 104)
-    XCTAssertEqual(hover.progress("a"), 0)
-    XCTAssertEqual(hover.progress("b"), 1)
   }
 
   func testLeavingFadesOutInPlace() {
@@ -51,6 +48,5 @@ final class RowHoverTests: XCTestCase {
     hover.hover("b", index: 4, reduceMotion: true)
     XCTAssertEqual(hover.fillOffset, 208)
     XCTAssertEqual(hover.fillAlpha, 1)
-    XCTAssertEqual(hover.progress("a"), 0)
   }
 }

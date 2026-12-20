@@ -16,6 +16,11 @@ public struct PageState: Equatable, Sendable {
   public private(set) var sorts: [DocGroup.ID: DocSort] = [:]
   /// Tables showing all their rows.
   public private(set) var expanded: Set<DocGroup.ID> = []
+  /// Selected invoices' ids, in the order they were picked.
+  public private(set) var selected: [String] = []
+
+  /// Anything selected puts every table in selecting mode (`app.tsx` `selecting`).
+  public var isSelecting: Bool { !selected.isEmpty }
 
   public init(today: Date) {
     anchor = today
@@ -32,6 +37,7 @@ public struct PageState: Equatable, Sendable {
     public static let search = Changes(rawValue: 1 << 2)
     public static let nav = Changes(rawValue: 1 << 3)
     public static let table = Changes(rawValue: 1 << 4)
+    public static let selection = Changes(rawValue: 1 << 5)
   }
 
   @discardableResult
@@ -75,6 +81,13 @@ public struct PageState: Equatable, Sendable {
     case .toggleMore(let group):
       if expanded.remove(group) == nil { expanded.insert(group) }
       return .table
+    case .toggleSelected(let id):
+      if let i = selected.firstIndex(of: id) { selected.remove(at: i) } else { selected.append(id) }
+      return .selection
+    case .clearSelection:
+      guard !selected.isEmpty else { return [] }
+      selected = []
+      return .selection
     }
   }
 

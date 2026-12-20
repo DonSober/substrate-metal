@@ -23,6 +23,21 @@
   FakeDate.UTC = RealDate.UTC;
   window.Date = FakeDate;
 
+  // Motion anchors the WAAPI animations it makes with `animation.startTime = time.now()`, a
+  // virtual time on the real document timeline, which reads as long finished. Keep such a start in
+  // virtual time instead; syncAnimations drives the animation from it.
+  const startTime = Object.getOwnPropertyDescriptor(Animation.prototype, "startTime");
+  Object.defineProperty(Animation.prototype, "startTime", {
+    configurable: true,
+    get() { return started.has(this) ? started.get(this) : startTime.get.call(this); },
+    set(value) {
+      if (typeof value !== "number") { startTime.set.call(this, value); return; }
+      started.set(this, value);
+      this.pause();
+      this.currentTime = Math.max(0, now - value);
+    },
+  });
+
   // Web Animations run on their own timeline: pause every one and drive it from virtual time.
   const syncAnimations = () => {
     for (const a of document.getAnimations()) {
