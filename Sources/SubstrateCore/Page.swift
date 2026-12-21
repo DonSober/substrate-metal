@@ -40,6 +40,8 @@ public final class Page {
   private var columnFits: [TableSlot: ColumnFit] = [:]
   /// Each table's rows, by place: the invoice each shows and the morph to it.
   private var rowMorphs: [TableSlot: [RowMorph]] = [:]
+  /// Each table's section header, morphing when its slot takes another group.
+  private var labelMorphs: [TableSlot: LabelMorph] = [:]
   /// Each table's rows coming or going: a "Show more" / "Show less", or a reflow.
   private var batches: [TableSlot: RowBatch] = [:]
   /// Tables whose slot has no group any more, drawn while they fold away: the group each last
@@ -403,9 +405,17 @@ public final class Page {
       }
       morphs.removeLast(max(0, morphs.count - shown.count))
       rowMorphs[group.slot] = morphs
+      let label = SectionLabel(group, days: days)
+      if labelMorphs[group.slot] == nil {
+        labelMorphs[group.slot] = LabelMorph(label)
+      } else {
+        labelMorphs[group.slot]!.show(label, animate: frame.label.intersects(layout.panel) && !reduceMotion,
+                                      measurer: measurer)
+      }
     }
     for slot in columnFits.keys where !live.contains(slot) { columnFits[slot] = nil }
     for slot in rowMorphs.keys where !live.contains(slot) { rowMorphs[slot] = nil }
+    for slot in labelMorphs.keys where !live.contains(slot) { labelMorphs[slot] = nil }
   }
 
   /// Points every row's fades and each table's selection fills at what the rows now show.
@@ -516,6 +526,9 @@ public final class Page {
       for i in rowMorphs[slot]!.indices where rowMorphs[slot]![i].isMoving {
         moving = rowMorphs[slot]![i].advance(dtMs: dtMs) || moving
       }
+    }
+    for slot in Array(labelMorphs.keys) where labelMorphs[slot]!.isMoving {
+      moving = labelMorphs[slot]!.advance(dtMs: dtMs) || moving
     }
     // The header's tab follows its column as the columns settle.
     if columnsMoved {
@@ -662,7 +675,7 @@ public final class Page {
                   more: buttons, batch: batches[group.slot], buttonHover: { [hover] in hover.progress($0) },
                   days: days, avatars: avatars,
                   hover: rowHovers[group.slot] ?? RowHover(), rowStates: rowStates(group), header: headers[group.slot] ?? HeaderMotion(),
-                  morphs: rowMorphs[group.slot] ?? [], clip: layout.panel).draw(in: ctx)
+                  morphs: rowMorphs[group.slot] ?? [], labelMorph: labelMorphs[group.slot], clip: layout.panel).draw(in: ctx)
   }
 
 }

@@ -23,6 +23,7 @@ struct LetterMorph {
   static let ink: CGFloat = 0.3
   static let fade: CGFloat = 0.15
 
+  let from: String
   let to: String
   /// The still start (drawn as it rests), the old run with where it starts, and the new letters
   /// with theirs.
@@ -40,6 +41,7 @@ struct LetterMorph {
 
   /// `boxHeight` is the cell element's height; `rightAligned` cells anchor at their end.
   init(from: String, to: String, style: TextStyle, boxHeight: CGFloat, rightAligned: Bool, measurer: TextMeasuring) {
+    self.from = from
     self.to = to
     let was = from.map(String.init), now = to.map(String.init)
     var shared = 0

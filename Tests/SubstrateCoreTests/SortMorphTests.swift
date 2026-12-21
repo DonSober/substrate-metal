@@ -128,3 +128,29 @@ final class ColumnFadeTests: XCTestCase {
     XCTAssertNil(fit.applied?.widths[leaving])
   }
 }
+
+final class LabelMorphTests: XCTestCase {
+  private let overdue = SectionLabel(title: "Overdue", subtitle: "Previous 30 days", start: "Nov 20", end: "Dec 19")
+  private let results = SectionLabel(title: "Results", subtitle: "5 matches")
+
+  func testEveryChangedTextMorphsAndTheDatesLeave() {
+    var morph = LabelMorph(overdue)
+    morph.show(results, animate: true, measurer: SixPoint())
+    XCTAssertEqual(Set(morph.parts.keys), [.title, .subtitle, .start, .to, .end])
+    XCTAssertEqual(morph.parts[.to]?.from, "to")
+    XCTAssertEqual(morph.parts[.end]?.to, "")
+    var t = 0.0
+    while morph.advance(dtMs: 1000 / 120) { t += 1000 / 120 }
+    XCTAssertLessThan(t, 1500)
+    XCTAssertEqual(morph.label, results)
+  }
+
+  func testUnchangedOrStillSwitchesAtOnce() {
+    var morph = LabelMorph(overdue)
+    morph.show(overdue, animate: true, measurer: SixPoint())
+    XCTAssertFalse(morph.isMoving)
+    morph.show(results, animate: false, measurer: SixPoint())
+    XCTAssertFalse(morph.isMoving)
+    XCTAssertEqual(morph.label, results)
+  }
+}

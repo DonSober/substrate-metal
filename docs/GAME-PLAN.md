@@ -18,6 +18,12 @@ Port Motion's spring, tween and inertia exactly, and test them against samples t
   of data. A table's sort and Show more/less stay with the table (`TableSlot`). The web instead
   pins each group to a fixed table by id (`app.tsx` `SLOT_OF`), so a top or middle table can fold.
   Scenarios that change the number of groups are compared against this rule, not the web.
+  The section header's texts morph letter by letter like row cells (11 pt line, the title cut
+  at the new title's width as `.doc-name` is); dates that go away leave from where they were.
+  A table folds after its rows reflow down to one; one that comes back opens with one row and
+  the rest reflow in (fold: height, opacity, scale .98 from the top, spring .35 s, no bounce).
+- The search field's focus is the web's darker inset stroke on the glass; the web draws the same
+  stroke on its recessed fill (`--buttons web` covers the pill buttons, not the field yet).
 - The header tab stays on its column while the columns settle after a sort. The web follows its
   column with a ResizeObserver, which only fires when a box's size changes, so when a refit only
   moves the tab's column the web leaves the tab where it was (off the column, even at rest) until

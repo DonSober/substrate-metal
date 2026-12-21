@@ -45,6 +45,8 @@ struct DocTableScene {
   let header: HeaderMotion
   /// Each row's morph, by its place in the table: what it shows while the invoice in it changes.
   let morphs: [RowMorph]
+  /// The section header's texts morphing, when its slot now holds another group.
+  let labelMorph: LabelMorph?
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
 
@@ -88,24 +90,41 @@ struct DocTableScene {
   }
 
   private func drawLabel(_ ctx: RenderContext) {
-    let style = M.sectionTitle
+    let label = labelMorph?.label ?? SectionLabel(group, days: days)
     // 11 pt line boxes, 4 pt down the 19 pt header.
-    let capsY = frame.label.minY + 4 + 5.5
-    var x = frame.label.minX + M.labelInset
-    for (string, color) in [(group.title, Theme.ink(0.8)), ("|", Theme.ink(0.2)), (group.subtitle, Theme.ink(0.4))] {
-      text(ctx, string, style, x: x, capsOn: capsY, color: color)
-      x += snapWidth(style.width(string, ctx.atlas)) + M.titleGap
+    let boxTop = frame.label.minY + 4
+    let capsY = boxTop + 5.5
+    func show(_ part: SectionLabel.Part, at x: CGFloat, end: CGFloat, color: SIMD4<Float>) {
+      if let m = labelMorph?.parts[part] {
+        // The title's box is the new title's width, as `.doc-name`'s is: the old one is cut at the
+        // divider as it leaves.
+        let box = part == .title ? clip.intersection(CGRect(x: x, y: -1e6, width: end - x, height: 2e6)) : clip
+        drawLetters(ctx, m, style: part.style, anchor: part == .end ? end : x, capsOn: capsY, boxTop: boxTop,
+                    boxHeight: LabelMorph.boxHeight, color: color, clip: box)
+      } else if !label.text(part).isEmpty {
+        text(ctx, label.text(part), part.style, x: x, capsOn: capsY, color: color)
+      }
     }
-    guard let range = group.range else { return }
-    // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped.
-    let parts = [(Format.date(range.start, .short, days: days), Theme.ink(0.6)), ("to", Theme.ink(0.4)),
-                 (Format.date(range.end, .short, days: days), Theme.ink(0.6))]
-    let range_ = M.dateRange
-    let widths = parts.map { snapWidth(range_.width($0.0, ctx.atlas)) }
-    var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(parts.count - 1)
-    for (part, width) in zip(parts, widths) {
-      text(ctx, part.0, range_, x: rx, capsOn: capsY, color: part.1)
-      rx += width + M.titleGap
+    func width(_ s: String, _ style: TextStyle) -> CGFloat { s.isEmpty ? 0 : snapWidth(style.width(s, ctx.atlas)) }
+    // Laid out for the new texts from the first frame, as the row cells are.
+    var x = frame.label.minX + M.labelInset
+    let titleWidth = width(label.title, M.sectionTitle)
+    show(.title, at: x, end: x + titleWidth, color: Theme.ink(0.8))
+    x += titleWidth + M.titleGap
+    text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.ink(0.2))
+    x += width("|", M.sectionTitle) + M.titleGap
+    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: Theme.ink(0.4))
+    // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped. Dates on their
+    // way out keep the old layout.
+    let rangeParts: [SectionLabel.Part] = [.start, .to, .end]
+    var texts = rangeParts.map { label.text($0) }
+    if texts.allSatisfy(\.isEmpty) { texts = rangeParts.map { labelMorph?.parts[$0]?.from ?? "" } }
+    guard texts.contains(where: { !$0.isEmpty }) else { return }
+    let widths = texts.map { width($0, M.dateRange) }
+    var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(rangeParts.count - 1)
+    for (part, w) in zip(rangeParts, widths) {
+      show(part, at: rx, end: rx + w, color: Theme.ink(part == .to ? 0.4 : 0.6))
+      rx += w + M.titleGap
     }
   }
 
@@ -381,19 +400,27 @@ struct DocTableScene {
       let box = CGRect(x: anchor, y: -1e6, width: max(0, width), height: 2e6)
       clip = clip.intersection(box)
     }
-    let scale = CGFloat(ctx.scale)
-    let top = style.top(centringCapsOn: y, scale: scale)
+    let top = style.top(centringCapsOn: y, scale: CGFloat(ctx.scale))
     // The cell's box from its baseline: a 10 pt line puts the baseline 9.5 pt down (13 pt Geist,
     // ascent and descent rounded to 13 and 4), a 13 pt line 11 pt down; the name adds 4 pt above.
     let baseline = top + style.size * TextStyle.ascent
     let boxTop = baseline - (cell.boxHeight == 13 ? 11 : 9.5) - (cell == .name ? 4 : 0)
+    drawLetters(ctx, m, style: style, anchor: anchor, capsOn: y, boxTop: boxTop, boxHeight: cell.boxHeight,
+                color: color, clip: clip)
+  }
+
+  /// A letter morph in its line box (`boxTop`, `boxHeight`), with room for ink either side.
+  private func drawLetters(_ ctx: RenderContext, _ m: LetterMorph, style: TextStyle, anchor: CGFloat,
+                           capsOn y: CGFloat, boxTop: CGFloat, boxHeight: CGFloat, color: SIMD4<Float>,
+                           clip: CGRect) {
+    let top = style.top(centringCapsOn: y, scale: CGFloat(ctx.scale))
     let ink = LetterMorph.ink * style.size
     func draw(_ text: String, _ x: CGFloat, _ dy: CGFloat) {
       guard !text.isEmpty else { return }
       _ = ctx.drawText(text, xPt: Float(anchor + x), yPt: Float(top + dy), role: style.role, sizePt: style.size,
                    color: color, clipPt: clip, features: style.features)
     }
-    ctx.withGlyphBand(topPt: boxTop - ink, bottomPt: boxTop + cell.boxHeight + ink,
+    ctx.withGlyphBand(topPt: boxTop - ink, bottomPt: boxTop + boxHeight + ink,
                       featherPt: LetterMorph.fade * style.size) {
       draw(m.kept, m.startX, 0)
       draw(m.old, m.oldX, m.oldOffset)
