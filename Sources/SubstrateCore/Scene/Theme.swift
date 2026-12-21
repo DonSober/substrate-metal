@@ -23,9 +23,9 @@ public enum Theme {
   /// `--wash`: ink at 4%, the rail's hover and current-page fill.
   public static let wash = ink(0.04)
   /// `.avatar`: `linear-gradient(45deg, …)` from `oklch(63.41% 0.2016 281.22)` at the bottom-left
-  /// to `oklch(70.942% 0.15754 284.099)` at the top-right, clipped to sRGB.
-  public static let avatarStart = SIMD4<Float>(0.4784, 0.4510, 1, 1)
-  public static let avatarEnd = SIMD4<Float>(0.5922, 0.5686, 1, 1)
+  /// to `oklch(70.942% 0.15754 284.099)` at the top-right.
+  public static let avatarStart = DisplayColor.oklch(0.6341, 0.2016, 281.22)
+  public static let avatarEnd = DisplayColor.oklch(0.70942, 0.15754, 284.099)
   /// `.avatar` edge: ink at 20%.
   public static let avatarEdge = ink(0.2)
   /// `.panel` corner radius.
@@ -72,19 +72,19 @@ public enum Theme {
 
   /// The header's column dividers: ink at 10%.
   public static let divider = ink(0.1)
-  /// Overdue: `oklch(66.67% 0.2243 36.78)`, clipped to sRGB.
-  public static let overdue = SIMD4<Float>(1, 0.298, 0, 1)
-  /// Paid: `oklch(64.46% 0.1994 145.57)`, clipped to sRGB.
-  public static let paid = SIMD4<Float>(0, 0.6705, 0.2001, 1)
-  /// A checked box: `oklch(66.9% 0.1837 248.81)`, clipped to sRGB.
-  public static let checked = SIMD4<Float>(0, 0.5999, 1, 1)
+  /// Overdue: `oklch(66.67% 0.2243 36.78)`.
+  public static let overdue = DisplayColor.oklch(0.6667, 0.2243, 36.78)
+  /// Paid: `oklch(64.46% 0.1994 145.57)`.
+  public static let paid = DisplayColor.oklch(0.6446, 0.1994, 145.57)
+  /// A checked box: `oklch(66.9% 0.1837 248.81)`.
+  public static let checked = DisplayColor.oklch(0.669, 0.1837, 248.81)
   /// `.card-check`'s fill before it is checked: ink at 6%.
   public static let unchecked = ink(0.06)
   /// The checkbox's 1 pt border from the UI kit: `oklch(64% 0 0)`, and `oklch(14.5% 0 0)` checked.
   public static let checkBorder = SIMD4<Float>(0.5489, 0.5489, 0.5489, 1)
   public static let checkedBorder = SIMD4<Float>(0.0394, 0.0394, 0.0394, 1)
-  /// `--selected-tint`: `oklch(70.945% 0.16712 241.597 / 0.05)`, clipped to sRGB.
-  public static let selectedTint = SIMD4<Float>(0, 0.6706, 1, 0.05)
+  /// `--selected-tint`: `oklch(70.945% 0.16712 241.597 / 0.05)`.
+  public static let selectedTint = DisplayColor.oklch(0.70945, 0.16712, 241.597, alpha: 0.05)
   /// `.client-avatar`: its backdrop and its outer edge (ink 16% at 2x).
   public static let avatarFill = SIMD4<Float>(0.9608, 0.9608, 0.9608, 1)
   public static let avatarRing = SIMD4<Float>(0, 0, 0, 0.16)

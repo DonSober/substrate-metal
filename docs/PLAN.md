@@ -1,7 +1,7 @@
 # Substrate on Metal: game plan
 
 > **Superseded for milestone 1 by `docs/GAME-PLAN.md`.** Where the two differ, the game plan wins.
-> Differences: ZeroKit is vendored in `Vendor/ZeroKit/` (not a package dependency); fonts are Geist
+> Differences: ZeroKit is copied into `Sources/ZeroKitCore` and `Sources/ZeroKitMac` and owned (not a package dependency; see `docs/zerokit/CHANGES.md`); fonts are Geist
 > and Geist Mono (not SF); the reference is 1440 x 900 at 2x with the clock fixed to Dec 20, 2026;
 > Motion's solvers are ported and tested against Motion samples; milestone 1 is the doc table slice
 > (plus toolbar and search, keeping the period bar), and it passes only on the six checks in
@@ -19,7 +19,7 @@ Sources:
 - AppKit app being replaced (read only): `/Users/superslut/App Development/macOS/AppKit/Substrate`
 - Web reference: https://table-morph-perf-substrate.dossier-prance-0w.workers.dev/
 - SolidJS source: `donsober/substrate-solidjs` (the motion lives in `src/*.ts`, the look in `src/styles.css`)
-- ZeroKit (MIT), vendored at commit `899a888` in `Vendor/ZeroKit/`.
+- ZeroKit (MIT), copied at commit `899a888` into `Sources/ZeroKitCore` and `Sources/ZeroKitMac`.
 
 ## What Substrate is made of
 
@@ -101,6 +101,16 @@ period menu as a glass dropdown that grows from its trigger, menu pill follow, p
 
 **M3. Stats row and heat map.** Four totals with badges, the 2D grid with spring scroll, rubber
 band, hover pop and tooltip, scrubber, lasso filter.
+
+  Heat map first pass done: grid from the current invoices (no generated payment history), log
+  heat scale, sticky month labels, future hatch, hover pop and tooltip, two-finger swipes that
+  follow 1:1 and coast onto a week, rubber-band ends, press to brake. Timeline scrubber done:
+  quarter ticks, the hatched brush over the weeks on show, years (the shown ones darker); drag
+  the brush (1:1, thrown onto a week), press the track to jump there, sideways swipes on it at a
+  fifth of the map's speed. Colours are Display P3 (the canvas is P3): `DisplayColor` builds them
+  from the web's OKLCH with CSS Color 4 gamut mapping, so wide colours aren't clipped to sRGB, and
+  the brush multiplies over the track as on the web. Still to do: the scrubber's keyboard control, the stats row, click and
+  drag to filter the list.
 
 **M4. Doc table.** Grouped rows, sort, column fit, morphing rows, row menus, selection bar, cards.
 

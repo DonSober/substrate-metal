@@ -14,6 +14,9 @@ import SubstrateCore
 ///     the first point, lets the page settle, then moves it to the last, and --at counts from that
 ///     add --click 374,643:374,695 to then click each point in turn (settling between); --at
 ///     counts from the last click
+///     swift run Substrate --agent-inspect [--actions '<json>'] [--screenshot x.png] [--assert-invariants]
+///     prints hit regions, the accessibility tree, metrics and invariant checks as JSON (see
+///     AgentInspect.swift); takes the snapshot options above
 ///
 /// A snapshot renders one frame off screen at 2x on the reference clock (Dec 20, 2026, 12:00
 /// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
@@ -60,10 +63,13 @@ struct LaunchOptions {
   /// Keys typed into the search after the pointer moves, settling between ("<" is Backspace).
   var typed = ""
 
-  /// Snapshots use the reference clock so they compare with the web; the window uses today.
-  var today: Date { snapshotPath == nil ? Date() : Self.referenceDate }
+  /// Headless runs (snapshots, `--agent-inspect`) use the reference clock so they compare with the
+  /// web and with each other; the window uses today.
+  var headless = false
+  var today: Date { headless || snapshotPath != nil ? Self.referenceDate : Date() }
 
-  init(arguments: [String]) throws {
+  init(arguments: [String], headless: Bool = false) throws {
+    self.headless = headless
     var rest = arguments.dropFirst().makeIterator()
     func value(for flag: String) throws -> String {
       guard let value = rest.next() else { throw UsageError(description: "\(flag) needs a value") }

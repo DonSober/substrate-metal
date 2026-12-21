@@ -60,14 +60,77 @@ final class PageController: ZeroKitPageController {
 
   var verticalMomentumFriction: Double { page.momentumFriction }
 
+  /// Sideways swipes over the heat map or its timeline: the finger's movement, resampled to one
+  /// delta a frame by the canvas. macOS's momentum is ignored: on lift the map coasts onto a week
+  /// by itself.
+  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
+                              isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
+    let onTimeline = zoneID == Page.heatmapTimelineZoneID
+    guard zoneID == Page.heatmapZoneID || onTimeline, !isMomentum else { return }
+    if page.swipeHeatmap(by: CGFloat(deltaX), onTimeline: onTimeline, began: began, ended: ended,
+                         cancelled: cancelled) {
+      requestRender()
+    }
+  }
+
+  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
+                              viewportPt: CGSize) {
+    handleHorizontalScroll(zoneID: zoneID, deltaX: deltaX, isPrecise: isPrecise, began: began, ended: ended,
+                           isMomentum: false, cancelled: false, viewportPt: viewportPt)
+  }
+
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
+    if page.isGlassLabActive {
+      if page.glassLabPointerDown(at: pointPt) {
+        perform(.blurSearch)
+        requestRender()
+        return true
+      }
+      return false
+    }
     if page.layout.search.contains(pointPt) {
       perform(.focusSearch)
       return true
     }
     perform(.blurSearch)
+    // A press on the moving heat map brakes it, and does nothing else. A press on its timeline
+    // grabs the brush or jumps there, and is held until it lets go.
+    if page.pressHeatmap(at: pointPt) {
+      if page.isHoldingHeatmapTimeline { NSCursor.closedHand.set() }
+      requestRender()
+      return true
+    }
     return false
+  }
+
+  func handlePointerDrag(pointPt: CGPoint) {
+    if page.isGlassLabActive {
+      page.glassLabPointerDragged(to: pointPt)
+      requestRender()
+    } else if page.dragHeatmap(to: pointPt) {
+      requestRender()
+    }
+  }
+
+  func handlePointerUp(pointPt: CGPoint) {
+    if page.isGlassLabActive {
+      page.glassLabPointerUp()
+      requestRender()
+    } else if page.releaseHeatmap() {
+      // The canvas only updates the pointer on moves.
+      (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set()
+      requestRender()
+    }
+  }
+
+  /// An open hand over the timeline's brush, a closed one while it's held.
+  func preferredCursor(for hoveredID: String?, pointPt: CGPoint) -> NSCursor? {
+    switch page.heatmapCursor(at: pointPt) {
+    case .grab: .openHand
+    case .grabbing: .closedHand
+    case nil: nil
+    }
   }
 
   func handleKeyDown(_ event: KeyEvent) -> Bool {

@@ -13,6 +13,9 @@ import ZeroKitMac
 func registerFonts() {
   let urls = Bundle.module.urls(forResourcesWithExtension: "ttf", subdirectory: "Fonts") ?? []
   GeistFonts.register(urls: urls)
+  if let variable = Bundle.module.url(forResource: "Geist-Variable", withExtension: "ttf", subdirectory: "Fonts/Variable") {
+    GeistFonts.loadVariable(url: variable)
+  }
   if !GeistFonts.isRegistered { fputs("Substrate: Geist did not register; text falls back to the system font\n", stderr) }
 }
 
@@ -57,7 +60,13 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
     // Hit-test the scene as it stands, as the canvas does under the pointer.
     let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
     controller.page.pointerMoved(to: point, over: hit?.id)
-    if let id = hit?.id { controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1) }
+    // As the canvas does: the controller sees the press first (the heat map's timeline takes it),
+    // and only an unclaimed press acts on what's under it.
+    if controller.handlePointerDown(pointPt: point, clickCount: 1, modifiers: []) {
+      controller.handlePointerUp(pointPt: point)
+    } else if let id = hit?.id {
+      controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)
+    }
     if i < options.clicks.count - 1 || !options.after.isEmpty { settle() }
   }
   for (i, point) in options.after.enumerated() {
@@ -135,8 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let options: LaunchOptions
+let inspect: AgentInspectOptions?
 do {
-  options = try LaunchOptions(arguments: CommandLine.arguments)
+  var arguments = CommandLine.arguments
+  inspect = try AgentInspectOptions.extract(from: &arguments)
+  options = try LaunchOptions(arguments: arguments, headless: inspect != nil)
 } catch {
   fputs("Substrate: \(error)\n", stderr)
   exit(64) // EX_USAGE
@@ -144,6 +156,15 @@ do {
 registerFonts()
 
 MainActor.assumeIsolated {
+  if let inspect {
+    do {
+      try runAgentInspect(inspect, options)
+      exit(0)
+    } catch {
+      fputs("Substrate: agent-inspect failed: \(error)\n", stderr)
+      exit(1)
+    }
+  }
   if let path = options.snapshotPath {
     do {
       try runSnapshot(options, to: path)

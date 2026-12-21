@@ -52,8 +52,15 @@ struct PeriodBarScene {
     let previous = CGRect(x: pager.minX + M.inset, y: pillY, width: M.pagerButtonWidth, height: M.pillHeight)
     let next = previous.offsetBy(dx: M.pagerButtonWidth + M.pagerGap, dy: 0)
     // The web rounds the pager buttons' inner corners to 4 pt; ZeroKit has one radius per rect.
-    let pagerLayer = Chrome.buttonFace(ctx, previous, surface: appearance.buttons)
-    Chrome.buttonFace(ctx, next, surface: appearance.buttons)
+    // On glass the two are one field, so they can flow together.
+    let pagerLayer: RenderLayer
+    switch appearance.buttons {
+    case .glass:
+      pagerLayer = Chrome.glassFaces(ctx, [previous, next])
+    case .web:
+      pagerLayer = Chrome.buttonFace(ctx, previous, surface: .web)
+      Chrome.buttonFace(ctx, next, surface: .web)
+    }
     // `.pager-button svg`: ink at 80%.
     ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: 0.8,
              layer: pagerLayer)

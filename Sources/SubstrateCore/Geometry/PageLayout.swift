@@ -11,8 +11,13 @@ public struct PageLayout: Equatable, Sendable {
   static let railWidth: CGFloat = 50
   static let columnMaxWidth: CGFloat = 800
   static let columnTop: CGFloat = 24 // below the panel's top edge
-  /// The hero (stats row and heat map, milestone 2) is reserved but left blank in M1.
+  /// The hero: the period bar, the stats row (still to come), the heat map and its timeline.
   static let heroHeight: CGFloat = 421
+  /// `.hm-body` (day labels, month row, tiles) from the hero's top: the period bar, 20, the 90 pt
+  /// stats row, 20, and the map's 4 pt padding.
+  static let heatmapTop: CGFloat = 166
+  /// `.hm-timeline` from the hero's top: 20 pt under the map's 170 pt body.
+  static let timelineTop: CGFloat = 356
   /// `.toolbar` starts 8 pt under the hero and holds its controls 24 pt down.
   static let toolbarTop: CGFloat = 8
   static let toolbarControlsInset: CGFloat = 24
@@ -73,6 +78,20 @@ public struct PageLayout: Equatable, Sendable {
   /// `.new-invoice`: 40 × 30, right-aligned, 1 pt down so it centres on the 32 pt bar.
   public var newInvoice: CGRect {
     CGRect(x: column.maxX - 40, y: periodBar.minY + 1, width: 40, height: 30)
+  }
+
+  // MARK: Heat map (`.hm`)
+
+  /// `.hm-body`, scrolled: as wide as the column, as tall as the map.
+  public var heatmapBody: CGRect {
+    CGRect(x: column.minX, y: column.minY + Self.heatmapTop - scrollY, width: column.width,
+           height: HeatmapGeometry.monthsHeight + 7 * 18 + 6 * 4)
+  }
+
+  /// `.hm-timeline`, scrolled: the scrubber under the map.
+  public var heatmapTimeline: CGRect {
+    CGRect(x: column.minX, y: column.minY + Self.timelineTop - scrollY, width: column.width,
+           height: TimelineGeometry.height)
   }
 
   // MARK: Toolbar (`.toolbar`)

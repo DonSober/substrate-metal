@@ -35,9 +35,43 @@ enum Chrome {
       pill(ctx, rect, opacity: opacity, layer: layer)
       return layer
     case .glass:
-      ctx.addLiquidGlass(rect, radiusPt: Float(rect.height / 2), opacity: opacity, layer: .glassChrome)
-      return .glassChrome
+      return glassFaces(ctx, [rect], opacity: opacity)
     }
+  }
+
+  /// Clear Liquid Glass, as the system draws top-level controls (`frost` 0: the page shows through
+  /// sharp, refracted at the rims).
+  static let glassFrost: Float = 0
+  /// How close two faces of one group must come to flow into each other (the smooth-minimum
+  /// radius). Two shapes join once their gap is under half of this, so the pager's buttons, 3 pt
+  /// apart, lean toward each other without merging at rest.
+  static let glassBlend: Float = 5
+  /// White at 33% over the glass's face.
+  static let glassTint = SIMD4<Float>(1, 1, 1, 0.33)
+  /// Two stacked shadows, black at 2%: `0 1px 1px` and `1px 3px 4px` (in points).
+  static let glassShadows = [
+    LiquidFieldShadow(color: SIMD4(0, 0, 0, 0.02), offsetPt: SIMD2(0, 1), blurPt: 1),
+    LiquidFieldShadow(color: SIMD4(0, 0, 0, 0.02), offsetPt: SIMD2(1, 3), blurPt: 4),
+  ]
+  /// Room around a field for its shadows (offset plus three σ) and rim.
+  private static let glassOutset: CGFloat = 12
+
+  /// Buttons that share one piece of liquid glass: a smooth-minimum field over their capsules,
+  /// so neighbours flow together as they near each other. Returns the layer their labels and
+  /// icons go on (glass composites on its own).
+  @discardableResult
+  static func glassFaces(_ ctx: RenderContext, _ rects: [CGRect], opacity: Float = 1) -> RenderLayer {
+    let faces = rects.filter { $0.width > 0.5 && $0.height > 0.5 }
+    guard let first = faces.first, opacity > 0.002 else { return .glassChrome }
+    let shapes = faces.map { r in
+      (centerPt: SIMD2<Float>(Float(r.midX), Float(r.midY)), halfSizePt: SIMD2<Float>(Float(r.width / 2), Float(r.height / 2)),
+       radiusPt: Float(min(r.width, r.height) / 2), angleRad: Float(0))
+    }
+    let bounds = faces.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -glassOutset, dy: -glassOutset)
+    ctx.addLiquidField(boundsPt: bounds, shapes: shapes, smoothKPt: glassBlend, frost: glassFrost,
+                       shadows: glassShadows, tint: glassTint, opacity: opacity,
+                       layer: .glassChrome)
+    return .glassChrome
   }
 
   /// A period-bar label (13 pt medium, tracked, tabular) starting at `x`, centred vertically on `rect`.

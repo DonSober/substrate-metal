@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "zerokit": {
+      "command": "python3",
+      "args": ["tools/zerokit-mcp.py"]
+    }
+  }
+}

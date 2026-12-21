@@ -50,7 +50,9 @@ public final class Page {
   /// Tables folding away or opening up.
   private var folds: [TableSlot: SectionFold] = [:]
   /// Settings › Accessibility › Reduce motion.
-  public var reduceMotion = false
+  public var reduceMotion = false {
+    didSet { heatmap.reduceMotion = reduceMotion }
+  }
   private let measurer: TextMeasuring
   public let days: Days
   /// Every invoice, built once from the seed.
@@ -59,6 +61,10 @@ public final class Page {
   /// The list's groups for the current period and search.
   public private(set) var groups: [DocGroup] = []
   private let avatars = Avatars()
+  /// The heat map in the hero.
+  private let heatmap: Heatmap
+  /// The Liquid Glass lab, shown from the second rail item.
+  private let glassLab = GlassLab()
   /// The backing scale every client's avatar has been painted at, ahead of being needed.
   private var avatarsWarmedScale: CGFloat = 0
   /// Each table's widest cells, kept against the rows it showed when measured.
@@ -79,6 +85,7 @@ public final class Page {
     self.state = state
     self.layout = PageLayout(viewport: viewport)
     self.measurer = measurer
+    heatmap = Heatmap(docs: docs, days: days, measurer: measurer)
     motion = PageMotion(
       labels: state.labels,
       widths: PeriodBarWidths.resting(for: state.labels, kind: state.period, measurer: measurer),
@@ -276,9 +283,16 @@ public final class Page {
   public func pointerMoved(to point: CGPoint?, over id: String?) -> Bool {
     pointer = point
     rowHoverHeld = false
+    if isGlassLabActive {
+      guard id != hover.hoveredID else { return false }
+      hover.hover(id)
+      return true
+    }
     var changed = refreshRowHover()
     if changed { refreshRows() }
     changed = refreshHeaders() || changed
+    placeHeatmap()
+    changed = heatmap.pointerMoved(to: point) || changed
     guard id != hover.hoveredID else { return changed }
     hover.hover(id)
     return true
@@ -464,8 +478,83 @@ public final class Page {
     }
   }
 
+  // MARK: Glass lab
+
+  /// Whether the Liquid Glass lab page is showing (the second rail item).
+  public var isGlassLabActive: Bool { state.activeNav == .inbox }
+
+  @discardableResult
+  public func glassLabPointerDown(at point: CGPoint) -> Bool {
+    glassLab.pointerDown(at: point, in: layout.panel)
+  }
+
+  public func glassLabPointerDragged(to point: CGPoint) {
+    glassLab.pointerDragged(to: point, in: layout.panel)
+  }
+
+  public func glassLabPointerUp() {
+    glassLab.pointerUp()
+  }
+
+  // MARK: Heat map
+
+  /// The canvas's scroll-zone ids for sideways swipes over the heat map and over its timeline.
+  public static let heatmapZoneID = Heatmap.zoneID
+  public static let heatmapTimelineZoneID = Heatmap.timelineZoneID
+
+  /// A sideways swipe over the heat map (or, `onTimeline`, its timeline, where it moves the map a
+  /// fifth as far) moved `dx` points (positive: toward the future), handed over once per frame;
+  /// `ended` once the fingers lift. Returns whether to draw.
+  @discardableResult
+  public func swipeHeatmap(by dx: CGFloat, onTimeline: Bool = false, began: Bool, ended: Bool,
+                           cancelled: Bool) -> Bool {
+    placeHeatmap()
+    return heatmap.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
+  }
+
+  /// A press at `point`. On the moving heat map it brakes the map; on the timeline it grabs the
+  /// brush or jumps there, and the press is held until `releaseHeatmap`. Returns whether it was
+  /// used up.
+  public func pressHeatmap(at point: CGPoint) -> Bool {
+    placeHeatmap()
+    return heatmap.pressTimeline(at: point) || heatmap.press(at: point)
+  }
+
+  /// A press on the timeline being held: drags pass to `dragHeatmap`, the release to
+  /// `releaseHeatmap`.
+  public var isHoldingHeatmapTimeline: Bool { heatmap.isHoldingTimeline }
+
+  /// The held press moved. Returns whether to draw.
+  public func dragHeatmap(to point: CGPoint) -> Bool {
+    placeHeatmap()
+    return heatmap.dragTimeline(to: point)
+  }
+
+  /// The held press let go. Returns whether to draw.
+  public func releaseHeatmap() -> Bool {
+    heatmap.releaseTimeline()
+  }
+
+  /// The pointer the heat map's timeline asks for at `point`: an open hand over the brush
+  /// (`.grab`), a closed one while it's held (`.grabbing`), else nil.
+  public func heatmapCursor(at point: CGPoint?) -> HeatmapCursor? {
+    switch heatmap.cursor(at: point) {
+    case .grab: .grab
+    case .grabbing: .grabbing
+    case nil: nil
+    }
+  }
+
+  public enum HeatmapCursor { case grab, grabbing }
+
+  private func placeHeatmap() {
+    heatmap.place(body: layout.heatmapBody, timeline: layout.heatmapTimeline, panel: layout.panel,
+                  toolbar: layout.toolbar, scale: backingScale)
+  }
+
   /// Re-measures text after the fonts change (for example when the system text size changes).
   public func remeasure() {
+    heatmap.remeasure()
     motion.snapWidths(to: PeriodBarWidths.resting(for: state.labels, kind: state.period, measurer: measurer))
     contentWidths = [:]
   }
@@ -480,6 +569,7 @@ public final class Page {
     if moving { applyScroll() }
     moving = motion.advance(dtMs: dtMs) || moving
     moving = hover.advance(dtMs: dtMs) || moving
+    moving = heatmap.advance(dtMs: dtMs) || moving
     for id in Array(rowHovers.keys) {
       moving = rowHovers[id]!.advance(dtMs: dtMs) || moving
     }
@@ -568,6 +658,13 @@ public final class Page {
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
+    if isGlassLabActive {
+      searchTextLayout = nil
+      ctx.withClip(layout.panel) {
+        glassLab.draw(in: ctx, panel: layout.panel)
+      }
+      return
+    }
     // The panel's content scrolls inside its box (`.panel`: `overflow: hidden auto`).
     ctx.withClip(layout.panel) {
       PeriodBarScene(
@@ -580,6 +677,8 @@ public final class Page {
         rangeAlpha: motion.rangeAlpha,
         appearance: appearance
       ).draw(in: ctx)
+      placeHeatmap()
+      heatmap.draw(in: ctx)
       if state.layout == .list {
         for (group, frame) in groupFrames() {
           guard let fold = folds[group.slot] else {
@@ -685,9 +784,11 @@ public final class Page {
     let shown = CGFloat(scroller.presented(scale: Double(backingScale)))
     guard shown != layout.scrollY else { return false }
     layout = PageLayout(viewport: layout.viewport, scrollY: shown)
-    // Rows and headers move under a resting pointer.
+    // Rows, headers and the heat map move under a resting pointer.
     if refreshRowHover() { refreshRows() }
     refreshHeaders()
+    placeHeatmap()
+    heatmap.refreshHover()
     return true
   }
 
