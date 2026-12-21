@@ -40,10 +40,10 @@ final class PageController: ZeroKitPageController {
     if page.pointerMoved(to: pointerPt, over: id) { requestRender() }
   }
 
-  /// The panel scrolls with the wheel and the trackpad, momentum included, without rubber-banding
-  /// (the web sets `overscroll-behavior: none`).
+  /// The panel scrolls with the trackpad (finger and momentum, 1:1) and the wheel (eased), without
+  /// rubber-banding (the web sets `overscroll-behavior: none`).
   func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    if page.scroll(by: CGFloat(deltaY)) { requestRender() }
+    if page.scroll(by: CGFloat(deltaY), wheel: !isPrecise) { requestRender() }
   }
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.

@@ -41,6 +41,12 @@ public struct MotionValue {
     target = value
   }
 
+  /// A value already moving at `velocity` (units per second), which the next `animate` carries on.
+  public init(_ value: Double, velocity: Double) {
+    self.init(value)
+    self.velocity = velocity
+  }
+
   /// Jumps to `value` with no motion.
   public mutating func snap(to value: Double) {
     self.value = value

@@ -62,10 +62,7 @@ blur on small groups.
 20. **No font smoothing.** Glyphs rasterize without Apple's font smoothing (`GlyphAtlas.smoothsFonts`,
     false), and the glyph shader no longer thickens light ink with an optical gamma: plain
     greyscale antialiasing, as CSS `-webkit-font-smoothing: antialiased`.
-21. **Frame-paced scrolling.** `ScrollResampler` (ZeroKitCore/Input) keeps trackpad deltas on a
-    timeline by hardware timestamp and hands out one even, device-pixel-whole movement per display
-    frame, looking back one event interval plus the measured delivery delay; wheel notches ease out
-    over ~150 ms and stack. `ZeroKitCanvasView` routes every vertical scroll through it and calls
-    `handleVerticalScroll` from the frame loop only (began on the first movement, ended once the
-    movement has drained). With no horizontal zone under the pointer, a gesture locks vertical on
-    its first event instead of holding back 4 pt. Horizontal zones are not resampled yet.
+21. **Scroll input as macOS sends it.** Vertical trackpad deltas, finger and momentum alike, reach
+    `handleVerticalScroll` 1:1 as they arrive (`isPrecise: true`); wheel notches arrive with
+    `isPrecise: false` for the controller to ease. With no horizontal zone under the pointer, a
+    gesture locks vertical on its first event instead of holding back 4 pt.

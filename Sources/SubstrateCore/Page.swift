@@ -473,7 +473,10 @@ public final class Page {
   /// Advances motion by `dtMs`. Returns `true` while another frame is needed. A focused field
   /// does not keep frames coming: the canvas drives the caret's blink on its own timer.
   public func advance(dtMs: Double) -> Bool {
-    var moving = motion.advance(dtMs: dtMs)
+    // The scroll first, so everything after lays out at this frame's offset.
+    var moving = scroller.step(dtMs: dtMs)
+    if moving { applyScroll() }
+    moving = motion.advance(dtMs: dtMs) || moving
     moving = hover.advance(dtMs: dtMs) || moving
     for id in Array(rowHovers.keys) {
       moving = rowHovers[id]!.advance(dtMs: dtMs) || moving
@@ -551,7 +554,7 @@ public final class Page {
     backingScale = CGFloat(ctx.scale)
     if layout.viewport != viewport {
       layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
-      setScroll(layout.scrollY)
+      applyScroll()
       refreshTables(resized: true)
       refreshHeaders()
     }
@@ -617,32 +620,51 @@ public final class Page {
   /// jumping up; scrolling back up gives the room up, and it never comes back.
   private var heldMaxScroll: CGFloat = 0
 
-  /// Scrolls the panel by `dy` points (positive reads further down). Returns whether it moved.
+  /// The panel's scroll offset: trackpad 1:1, wheel eased, programmatic on a spring; drawn at
+  /// whole device pixels (`ScrollPosition`).
+  private var scroller = ScrollPosition()
+
+  /// Scrolls the panel by `dy` points (positive reads further down): a trackpad delta (finger or
+  /// momentum) moves it at once, a wheel notch eases in over the next frames. Returns whether a
+  /// frame is needed.
   @discardableResult
-  public func scroll(by dy: CGFloat) -> Bool {
-    let before = layout.scrollY
-    setScroll(before + dy)
-    guard layout.scrollY != before else { return false }
+  public func scroll(by dy: CGFloat, wheel: Bool = false) -> Bool {
+    if wheel {
+      scroller.wheel(Double(dy))
+      return true
+    }
+    scroller.gesture(Double(dy))
+    return applyScroll()
+  }
+
+  /// Scrolls the panel to `y`, on a spring when `animated` (a gesture interrupts it).
+  public func scroll(to y: CGFloat, animated: Bool) {
+    scroller.scroll(to: Double(y), animated: animated && !reduceMotion)
+    _ = applyScroll()
+  }
+
+  /// Keeps the offset inside what the content allows and lays the panel out at it, rounded to
+  /// device pixels so text (which snaps to pixels) and boxes move together. Returns whether the
+  /// drawn offset changed.
+  @discardableResult
+  private func applyScroll() -> Bool {
+    let contentMax = contentMaxScroll
+    scroller.clamp(to: 0...Double(max(contentMax, heldMaxScroll)))
+    let value = CGFloat(scroller.value)
+    heldMaxScroll = value > contentMax ? value : 0
+    let shown = CGFloat(scroller.presented(scale: Double(backingScale)))
+    guard shown != layout.scrollY else { return false }
+    layout = PageLayout(viewport: layout.viewport, scrollY: shown)
     // Rows and headers move under a resting pointer.
     if refreshRowHover() { refreshRows() }
     refreshHeaders()
     return true
   }
 
-  private func setScroll(_ y: CGFloat) {
-    let contentMax = contentMaxScroll
-    let limit = max(contentMax, min(heldMaxScroll, layout.scrollY))
-    // On whole device pixels, so text (which snaps to pixels) and boxes move together. The canvas
-    // hands out pixel-whole deltas; this keeps the ends of the range on the grid too.
-    let clamped = (min(max(0, y), limit) * backingScale).rounded(.down) / backingScale
-    heldMaxScroll = clamped > contentMax ? clamped : 0
-    if clamped != layout.scrollY { layout = PageLayout(viewport: layout.viewport, scrollY: clamped) }
-  }
-
   /// Holds the scroll position against content that just got shorter (call after any change).
   private func holdScroll() {
-    heldMaxScroll = max(heldMaxScroll, layout.scrollY)
-    setScroll(layout.scrollY)
+    heldMaxScroll = max(heldMaxScroll, CGFloat(scroller.value))
+    applyScroll()
   }
 
   // MARK: List

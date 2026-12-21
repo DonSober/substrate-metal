@@ -31,14 +31,20 @@ Port Motion's spring, tween and inertia exactly, and test them against samples t
 
 ## Scrolling (built in; nothing to do per feature)
 
-- Every scroll is paced by `ScrollResampler` in ZeroKit's canvas view, not by the page: trackpad
-  deltas are placed on a timeline by hardware timestamp and each display frame takes an even,
-  device-pixel-whole share; the system's momentum goes through the same path; wheel notches ease
-  out over ~150 ms. Controllers receive `handleVerticalScroll` once per frame and should apply the
-  delta as given. The page also floors its clamped offset to device pixels.
-- Anything scrollable added later (a horizontal zone, an inner list) must take its deltas through a
-  `ScrollResampler` the same way. Horizontal zones (`handleHorizontalScroll`) are not resampled
-  yet: do that when the first one ships.
+Scrolling behaves like a standard `NSScrollView`, through one model, `ScrollPosition`:
+
+- Trackpad deltas, finger and the system's momentum alike, apply 1:1 as they arrive. macOS
+  supplies the inertia; nothing simulates its own.
+- Wheel notches add to a target the offset eases toward with frame-rate-independent damping,
+  `value = lerp(value, target, 1 − e^(−λ·dt))`, λ = 25/s, so fast spins accumulate smoothly.
+- Programmatic scrolls (`Page.scroll(to:animated:)`) ride a spring (0.4 s, no bounce); a new one
+  keeps the current velocity, and any gesture interrupts it where it is.
+- The offset stays exact; what's drawn is rounded to 1/backingScale. Frames come from the display
+  link at the panel's refresh (120 Hz on ProMotion), and the page steps the scroll first in
+  `advance`, so each frame encodes the newest offset.
+- Anything scrollable added later (an inner list, a horizontal zone) keeps its own
+  `ScrollPosition` and feeds it the same way. Horizontal zones arrive through
+  `handleHorizontalScroll` and must do the same when the first one ships.
 - No rubber-banding, matching the web's `overscroll-behavior: none`.
 
 ## Motion numbers (Motion's terms; port Motion's solvers exactly)
