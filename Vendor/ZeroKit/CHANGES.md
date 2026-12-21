@@ -55,3 +55,10 @@ blur on small groups.
     arcs, sprites and glyphs drawn inside it about a point, as CSS `scale` does a box; clips stay.
 18. **Text editor focus border.** `textEditor(focusBorderOverride:)` replaces the accent focus ring
     with a given colour and width, for fields whose focus is a quiet stroke.
+19. **Glyph slices.** `PositionedGlyph.stringIndex` records each glyph's UTF-16 offset, and
+    `drawText(only:)` draws just the glyphs of a range of the shaped text, exactly where (and with
+    the subpixel phase) they sit in the whole run, so a part of a string can move on its own and
+    land on the run's own pixels.
+20. **No font smoothing.** Glyphs rasterize without Apple's font smoothing (`GlyphAtlas.smoothsFonts`,
+    false), and the glyph shader no longer thickens light ink with an optical gamma: plain
+    greyscale antialiasing, as CSS `-webkit-font-smoothing: antialiased`.

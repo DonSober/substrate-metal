@@ -2178,7 +2178,8 @@ public final class RenderContext {
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
         vibrancy: GlyphVibrancy = .none,
-        features: TextFeatures = .none
+        features: TextFeatures = .none,
+        only utf16Range: Range<Int>? = nil
     ) -> Float {
         guard !text.isEmpty, opacity > 0.002 else { return 0 }
         let useDirectTruncate = !isRTL && maxWidthPt != nil && !Self.containsRTLScalar(text)
@@ -2255,7 +2256,7 @@ public final class RenderContext {
             }
             return min(maxW, ellOrigin + ell.widthPt)
         } else {
-            for g in shaped.glyphs {
+            for g in shaped.glyphs where utf16Range?.contains(g.stringIndex) ?? true {
                 emitGlyph(g, xOffsetPt: 0)
             }
             return shaped.widthPt

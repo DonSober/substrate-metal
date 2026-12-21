@@ -108,6 +108,8 @@ public struct PositionedGlyph: Sendable {
     public let entry: GlyphEntry
     public let xPt: Float
     public let yPt: Float
+    /// Where the glyph's characters start in the shaped text, in UTF-16 code units.
+    public var stringIndex: Int = 0
 }
 
 public struct ShapedLine: Sendable {
@@ -160,6 +162,10 @@ internal struct UTF16ExactStringKey: Hashable {
 /// - Full multilingual shaping via CoreText (Latin, CJK, Arabic RTL, Devanagari, Thai, Color Emoji).
 /// - O(1) width / wrap / truncate caches with 4pt width bucketing for silky-smooth live resize.
 public final class GlyphAtlas {
+    /// Rasterize with Apple's font smoothing (stem darkening). Off: plain greyscale antialiasing,
+    /// as CSS `-webkit-font-smoothing: antialiased`. Set before any glyph is drawn.
+    public static let smoothsFonts = false
+
     public let device: MTLDevice
     public let pageSize: Int
     public private(set) var pages: [MTLTexture] = []
@@ -782,6 +788,8 @@ public final class GlyphAtlas {
                 CTRunGetPositions(run, CFRange(location: 0, length: count), &scratchPositions)
             }
 
+            var stringIndices = [CFIndex](repeating: 0, count: count)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: count), &stringIndices)
             for i in 0..<count {
                 let g = glyphsPtr != nil ? glyphsPtr![i] : scratchGlyphs[i]
                 let pos = posPtr != nil ? posPtr![i] : scratchPositions[i]
@@ -794,7 +802,8 @@ public final class GlyphAtlas {
                     positioned.append(PositionedGlyph(
                         entry: entry,
                         xPt: basePx / safeScale,
-                        yPt: Float(pos.y)
+                        yPt: Float(pos.y),
+                        stringIndex: stringIndices[i]
                     ))
                 }
             }
@@ -931,8 +940,8 @@ public final class GlyphAtlas {
                 ) else { return false }
                 cgCtx.setAllowsAntialiasing(true)
                 cgCtx.setShouldAntialias(true)
-                cgCtx.setAllowsFontSmoothing(true)
-                cgCtx.setShouldSmoothFonts(true)
+                cgCtx.setAllowsFontSmoothing(Self.smoothsFonts)
+                cgCtx.setShouldSmoothFonts(Self.smoothsFonts)
                 cgCtx.setAllowsFontSubpixelPositioning(true)
                 cgCtx.setShouldSubpixelPositionFonts(true)
                 cgCtx.setAllowsFontSubpixelQuantization(false)

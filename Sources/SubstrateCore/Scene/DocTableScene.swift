@@ -99,7 +99,7 @@ struct DocTableScene {
         // The title's box is the new title's width, as `.doc-name`'s is: the old one is cut at the
         // divider as it leaves.
         let box = part == .title ? clip.intersection(CGRect(x: x, y: -1e6, width: end - x, height: 2e6)) : clip
-        drawLetters(ctx, m, style: part.style, anchor: part == .end ? end : x, capsOn: capsY, boxTop: boxTop,
+        drawLetters(ctx, m, style: part.style, anchor: x, capsOn: capsY, boxTop: boxTop,
                     boxHeight: LabelMorph.boxHeight, color: color, clip: box)
       } else if !label.text(part).isEmpty {
         text(ctx, label.text(part), part.style, x: x, capsOn: capsY, color: color)
@@ -415,16 +415,16 @@ struct DocTableScene {
                            clip: CGRect) {
     let top = style.top(centringCapsOn: y, scale: CGFloat(ctx.scale))
     let ink = LetterMorph.ink * style.size
-    func draw(_ text: String, _ x: CGFloat, _ dy: CGFloat) {
-      guard !text.isEmpty else { return }
+    func draw(_ text: String, from x: CGFloat, _ range: Range<Int>, _ dy: CGFloat) {
+      guard !range.isEmpty else { return }
       _ = ctx.drawText(text, xPt: Float(anchor + x), yPt: Float(top + dy), role: style.role, sizePt: style.size,
-                   color: color, clipPt: clip, features: style.features)
+                       color: color, clipPt: clip, features: style.features, only: range)
     }
     ctx.withGlyphBand(topPt: boxTop - ink, bottomPt: boxTop + boxHeight + ink,
                       featherPt: LetterMorph.fade * style.size) {
-      draw(m.kept, m.startX, 0)
-      draw(m.old, m.oldX, m.oldOffset)
-      for (i, letter) in m.letters.enumerated() { draw(letter.text, letter.x, m.letterOffset(i)) }
+      draw(m.to, from: m.startX, m.keptRange, 0)
+      draw(m.from, from: m.oldStartX, m.oldRange, m.oldOffset)
+      for (i, letter) in m.letters.enumerated() { draw(m.to, from: m.startX, letter.range, m.letterOffset(i)) }
     }
   }
 

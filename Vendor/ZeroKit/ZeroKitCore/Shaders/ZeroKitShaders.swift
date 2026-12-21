@@ -3401,12 +3401,8 @@ static float4 glyphShade(GlyphVertexOut in, texture2d<float> atlasTex) {
             float3 litRGB = (ambient + coolLit + warmLit) * depthRamp + in.color.rgb * (frontChamfer + backEdge);
             return float4(saturate(litRGB), covWall * in.color.a);
         }
-        // Adaptive dark-mode optical gamma: restores CoreGraphics stem weight for light-on-dark text
-        // without bloating dark-on-light ink (including Light Mode vibrant plusDarker ink!).
-        float lum = dot(in.color.rgb, float3(0.2126, 0.7152, 0.0722));
-        float isDarkerVibrant = step(1.5, in.vibrancyMode);
-        float gamma = mix(mix(1.0, 0.80, smoothstep(0.20, 0.82, lum)), 1.0, isDarkerVibrant);
-        float cov = pow(saturate(rawAlpha), gamma);
+        // Coverage as rasterized: no optical gamma thickening light ink (font smoothing is off).
+        float cov = saturate(rawAlpha);
         if (in.retroSharp > 0.001) {
             // Crisp 1984 Macintosh 128K 1-bit bitmap glyph stem edge sharpening
             cov = mix(cov, smoothstep(0.28, 0.56, cov), saturate(in.retroSharp));

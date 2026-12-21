@@ -30,9 +30,15 @@ struct LetterMorph {
   let kept: String
   let old: String
   let oldX: CGFloat
-  let letters: [(text: String, x: CGFloat)]
-  /// Where the new text starts, from the anchor.
+  let letters: [(text: String, x: CGFloat, range: Range<Int>)]
+  /// Where the new and old texts start, from the anchor.
   let startX: CGFloat
+  let oldStartX: CGFloat
+  /// The kept start and the old rest as UTF-16 ranges of `to` and `from`: each piece is drawn as a
+  /// slice of its whole shaped string, so its glyphs sit (kerning, pixel snapping and all) exactly
+  /// where the resting text puts them and nothing shifts when the morph ends.
+  let keptRange: Range<Int>
+  let oldRange: Range<Int>
   /// How far a letter travels to be wholly outside the clipped line.
   let travel: CGFloat
   private var elapsed = 0.0
@@ -53,11 +59,18 @@ struct LetterMorph {
     // The shared start stays still only where it was.
     let keep = abs(oldStart - newStart) < 0.5 ? shared : 0
     let lefts = (0..<now.count).map { newStart + width(now[0..<$0].joined()) }
+    func utf16(_ chars: ArraySlice<String>) -> Int { chars.reduce(0) { $0 + $1.utf16.count } }
     kept = now[0..<keep].joined()
     old = was[keep...].joined()
     oldX = keep > 0 ? oldStart + width(was[0..<keep].joined()) : oldStart
-    letters = (keep..<now.count).map { (now[$0], lefts[$0]) }
+    letters = (keep..<now.count).map { i in
+      let start = utf16(now[0..<i])
+      return (now[i], lefts[i], start..<(start + now[i].utf16.count))
+    }
     startX = newStart
+    oldStartX = oldStart
+    keptRange = 0..<utf16(now[0..<keep])
+    oldRange = utf16(was[0..<keep])..<from.utf16.count
     travel = boxHeight + 2 * Self.ink * style.size
   }
 

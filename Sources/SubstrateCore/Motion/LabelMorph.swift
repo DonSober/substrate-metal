@@ -46,7 +46,8 @@ struct SectionLabel: Equatable {
 }
 
 /// A section header whose slot now holds another group (tables are slots): each of its texts
-/// morphs letter by letter as a row's cells do, in the header's 11 pt line. The web has no such
+/// morphs letter by letter as a row's cells do, in the header's 11 pt line. Every part is laid out
+/// from its start, where the header puts it. The web has no such
 /// change (its sections belong to groups); this follows the slot rule that all text morphs.
 struct LabelMorph {
   /// The header's line box.
@@ -68,7 +69,7 @@ struct LabelMorph {
         parts[part] = nil
       } else {
         parts[part] = LetterMorph(from: from, to: to, style: part.style, boxHeight: Self.boxHeight,
-                                  rightAligned: part == .end, measurer: measurer)
+                                  rightAligned: false, measurer: measurer)
       }
     }
   }
