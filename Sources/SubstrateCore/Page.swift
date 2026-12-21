@@ -632,7 +632,9 @@ public final class Page {
   private func setScroll(_ y: CGFloat) {
     let contentMax = contentMaxScroll
     let limit = max(contentMax, min(heldMaxScroll, layout.scrollY))
-    let clamped = min(max(0, y), limit)
+    // On whole device pixels, so text (which snaps to pixels) and boxes move together. The canvas
+    // hands out pixel-whole deltas; this keeps the ends of the range on the grid too.
+    let clamped = (min(max(0, y), limit) * backingScale).rounded(.down) / backingScale
     heldMaxScroll = clamped > contentMax ? clamped : 0
     if clamped != layout.scrollY { layout = PageLayout(viewport: layout.viewport, scrollY: clamped) }
   }

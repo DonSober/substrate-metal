@@ -164,6 +164,13 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var scrollSignedDY: Float = 0
     private var scrollGestureDispatchedBegan: Bool = false
     private var isStatelessScrollActive: Bool = false
+    /// Every vertical scroll goes through this: one even, pixel-whole movement per frame (see
+    /// `ScrollResampler`). The controller hears it from the frame loop, never from the event.
+    private var verticalScroll = ScrollResampler()
+    /// The controller has been told a vertical scroll began and not yet that it ended.
+    private var verticalScrollOpen = false
+    /// The gesture (or its momentum) has ended: tell the controller once the movement has drained.
+    private var verticalScrollEndPending = false
     private var scrollStatelessEndWorkItem: DispatchWorkItem?
     private var trackingAreaRef: NSTrackingArea?
     private var startTime: CFTimeInterval = CACurrentMediaTime()
@@ -831,11 +838,12 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
 
         let physDt = lastPhysicsStepTime > 0 ? Float(max(1.0 / 240.0, min(1.0 / 20.0, now - lastPhysicsStepTime))) : dt
         lastPhysicsStepTime = now
+        let scrolling = drainVerticalScroll(now: now, dt: Double(physDt), scale: Double(geom.scale))
         let tStep0 = CACurrentMediaTime()
         let ctrlAnimating = controller?.step(dt: physDt, viewportPt: bounds.size, now: now) ?? false
         lastStepMs = (CACurrentMediaTime() - tStep0) * 1000.0
         let hasVideo = controller?.hasActiveVideo ?? false
-        let needsFrame = isDirty || ctrlAnimating || (lastScene?.isAnimating ?? false)
+        let needsFrame = isDirty || ctrlAnimating || scrolling || (lastScene?.isAnimating ?? false)
 
         if !needsFrame {
             if hasVideo {
@@ -855,6 +863,29 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         isDirty = false
         renderSingleFrame(dt: dt, scale: geom.scale, presentsWithTransaction: false)
+    }
+
+    /// Hands the controller this frame's share of the vertical scroll, then the scroll's end once
+    /// it has all been shown. Returns whether scrolling still needs frames.
+    private func drainVerticalScroll(now: CFTimeInterval, dt: Double, scale: Double) -> Bool {
+        verticalScroll.scale = scale
+        let delta = verticalScroll.step(now: now, dt: dt)
+        if delta != 0 {
+            let began = !verticalScrollOpen
+            verticalScrollOpen = true
+            controller?.handleVerticalScroll(deltaY: Float(delta), isPrecise: true, began: began, ended: false, viewportPt: bounds.size)
+            isDirty = true
+            lastActivityTime = now
+        }
+        let settled = verticalScroll.isSettled
+        if settled && verticalScrollEndPending {
+            verticalScrollEndPending = false
+            if verticalScrollOpen {
+                verticalScrollOpen = false
+                controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: bounds.size)
+            }
+        }
+        return !settled
     }
 
     @discardableResult
@@ -1161,7 +1192,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             locationPt: pt,
             isPrecise: isPrecise,
             phase: event.phase,
-            momentumPhase: event.momentumPhase
+            momentumPhase: event.momentumPhase,
+            timestamp: event.timestamp
         )
     }
 
@@ -1172,9 +1204,12 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         locationPt pt: CGPoint,
         isPrecise: Bool,
         phase: NSEvent.Phase,
-        momentumPhase: NSEvent.Phase
+        momentumPhase: NSEvent.Phase,
+        timestamp: TimeInterval? = nil
     ) {
         lastScrollTime = CACurrentMediaTime()
+        // The event's hardware time (same clock as the display link), never later than now.
+        let eventTime = min(timestamp ?? lastScrollTime, lastScrollTime)
         pointerPt = pt
         let mayBegin = phase == .mayBegin
         let began = phase == .began
@@ -1221,7 +1256,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                 scrollAccumDY += abs(dy)
                 scrollSignedDX += dx
                 scrollSignedDY += dy
-                if scrollAccumDX + scrollAccumDY >= 4.0 {
+                // Nothing scrolls sideways here: vertical from the first event, with nothing held back.
+                let sideways = lastScene?.horizontalScrollZone(at: pt)
+                if scrollAccumDX + scrollAccumDY >= 4.0 || sideways == nil {
                     if let hZone = lastScene?.horizontalScrollZone(at: pt),
                        scrollAccumDX > scrollAccumDY * 1.15 {
                         scrollAxisLock = .horizontal(zoneID: hZone.id)
@@ -1271,15 +1308,12 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                     }
                 }
             case .vertical, .undecided:
-                let effectiveEnded = gestureEnded || momentumEnded || isMomentum
-                if (!isMomentum && !cancelled && abs(effDY) > 0.05) || (isMomentum && !cancelled && abs(effDY) > 0.05) {
-                    let sendBegan = !isMomentum && !scrollGestureDispatchedBegan
-                    if sendBegan { scrollGestureDispatchedBegan = true }
-                    controller?.handleVerticalScroll(deltaY: effDY, isPrecise: true, began: sendBegan, ended: false, viewportPt: bounds.size)
+                if !cancelled && abs(effDY) > 0.05 {
+                    verticalScroll.addPrecise(Double(effDY), at: eventTime, arrival: lastScrollTime)
+                    verticalScrollEndPending = false
                 }
-                if effectiveEnded {
-                    controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: bounds.size)
-                    if gestureEnded { scrollGestureDispatchedBegan = false }
+                if gestureEnded || momentumEnded || cancelled {
+                    verticalScrollEndPending = true
                 }
                 if momentumEnded || cancelled {
                     scrollAxisLock = .undecided
@@ -1287,7 +1321,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                 }
             }
         } else {
-            controller?.handleVerticalScroll(deltaY: dy, isPrecise: false, began: false, ended: false, viewportPt: bounds.size)
+            verticalScroll.addWheel(Double(dy))
+            verticalScrollEndPending = true
         }
         inputContext?.invalidateCharacterCoordinates()
         requestRender(immediateWake: true)
@@ -1315,9 +1350,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                 controller?.handleHorizontalScroll(zoneID: zoneID, deltaX: 0, isPrecise: true, began: false, ended: true, isMomentum: false, cancelled: false, viewportPt: bounds.size)
             }
         case .vertical, .undecided:
-            if scrollGestureDispatchedBegan {
-                controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: bounds.size)
-            }
+            verticalScrollEndPending = true
         }
         scrollAxisLock = .undecided
         scrollGestureDispatchedBegan = false

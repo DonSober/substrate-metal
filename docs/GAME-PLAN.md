@@ -29,6 +29,18 @@ Port Motion's spring, tween and inertia exactly, and test them against samples t
   moves the tab's column the web leaves the tab where it was (off the column, even at rest) until
   the next pointer move. Sort frames are compared with the tab excluded.
 
+## Scrolling (built in; nothing to do per feature)
+
+- Every scroll is paced by `ScrollResampler` in ZeroKit's canvas view, not by the page: trackpad
+  deltas are placed on a timeline by hardware timestamp and each display frame takes an even,
+  device-pixel-whole share; the system's momentum goes through the same path; wheel notches ease
+  out over ~150 ms. Controllers receive `handleVerticalScroll` once per frame and should apply the
+  delta as given. The page also floors its clamped offset to device pixels.
+- Anything scrollable added later (a horizontal zone, an inner list) must take its deltas through a
+  `ScrollResampler` the same way. Horizontal zones (`handleHorizontalScroll`) are not resampled
+  yet: do that when the first one ships.
+- No rubber-banding, matching the web's `overscroll-behavior: none`.
+
 ## Motion numbers (Motion's terms; port Motion's solvers exactly)
 
 - Show more / less: spring 351 / 40 / 2.5; stagger 0.2 s linear per batch of 5; rows at 0.96 scale
