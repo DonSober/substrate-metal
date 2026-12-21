@@ -57,9 +57,10 @@ public struct MotionValue {
     driver = .none
   }
 
-  /// Starts animating to `target`. A value already at `target` and at rest stays put.
+  /// Starts animating to `target`. A value already at `target` and at rest stays put; one given a
+  /// velocity (`init(_:velocity:)`) carries on past it and comes back, as Motion's spring does.
   public mutating func animate(to target: Double, with transition: MotionTransition, holdsFirstFrame: Bool = true) {
-    if !isAnimating && value == target { return }
+    if !isAnimating && value == target && velocity == 0 { return }
     self.target = target
     elapsed = 0
     isAnimating = true

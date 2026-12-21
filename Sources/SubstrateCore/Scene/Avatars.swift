@@ -10,7 +10,7 @@ import MetalKit
 /// painted once per size and scale and kept as a texture.
 @MainActor
 final class Avatars {
-  private struct Entry: Decodable {
+  private struct Entry: Decodable, Sendable {
     let colors: [[Double]]
     let seeds: [Double]
   }
@@ -18,6 +18,8 @@ final class Avatars {
   private let entries: [String: Entry]
   private var textures: [String: MTLTexture] = [:]
   private var missing: Set<String> = []
+  /// A `prewarm` is painting in the background.
+  private var warming = false
   private let ci = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB) as Any])
 
   init() {
@@ -32,12 +34,16 @@ final class Avatars {
     self.entries = entries
   }
 
+  private static func key(_ clientId: String, _ size: CGFloat, _ scale: CGFloat) -> String {
+    "\(clientId):\(size):\(scale)"
+  }
+
   /// `clientId`'s avatar at `size` points and `scale` pixels per point.
   func texture(_ clientId: String, size: CGFloat, scale: CGFloat, device: MTLDevice) -> MTLTexture? {
-    let key = "\(clientId):\(size):\(scale)"
+    let key = Self.key(clientId, size, scale)
     if let texture = textures[key] { return texture }
     guard !missing.contains(key) else { return nil }
-    guard let image = paint(clientId, size: size, scale: scale),
+    guard let entry = entries[clientId], let image = Self.paint(entry, size: size, scale: scale, ci: ci),
           let texture = try? MTKTextureLoader(device: device).newTexture(
             cgImage: image, options: [.SRGB: false, .textureUsage: MTLTextureUsage.shaderRead.rawValue])
     else {
@@ -48,7 +54,38 @@ final class Avatars {
     return texture
   }
 
-  private static let shapes: [[(Double, Double)]] = [
+  /// Paints the avatars of `clientIds` at `size` and `scale` on a background task, so a row
+  /// scrolling into view never waits on Core Image (six blurs and an upload each, a few ms).
+  func prewarm(_ clientIds: Set<String>, size: CGFloat, scale: CGFloat, device: MTLDevice) {
+    guard !warming else { return }
+    let todo = clientIds.compactMap { id -> (key: String, entry: Entry)? in
+      let key = Self.key(id, size, scale)
+      guard textures[key] == nil, !missing.contains(key), let entry = entries[id] else { return nil }
+      return (key, entry)
+    }
+    guard !todo.isEmpty else { return }
+    warming = true
+    let ci = self.ci
+    Task.detached(priority: .utility) { [weak self] in
+      let loader = MTKTextureLoader(device: device)
+      var made: [(String, MTLTexture)] = []
+      for (key, entry) in todo {
+        guard let image = Self.paint(entry, size: size, scale: scale, ci: ci),
+              let texture = try? await loader.newTexture(
+                cgImage: image, options: [.SRGB: false, .textureUsage: MTLTextureUsage.shaderRead.rawValue])
+        else { continue }
+        made.append((key, texture))
+      }
+      let painted = made
+      await MainActor.run {
+        guard let self else { return }
+        for (key, texture) in painted where self.textures[key] == nil { self.textures[key] = texture }
+        self.warming = false
+      }
+    }
+  }
+
+  nonisolated private static let shapes: [[(Double, Double)]] = [
     [(0.85, 0.5), (0.75, 0.18), (0.38, 0.22), (0.18, 0.52), (0.38, 0.82), (0.72, 0.78)],
     [(0.22, 0.32), (0.78, 0.28), (0.82, 0.62), (0.5, 0.88), (0.18, 0.68), (0.28, 0.48)],
     [(0.5, 0.12), (0.88, 0.45), (0.72, 0.88), (0.28, 0.82), (0.12, 0.42), (0.35, 0.18)],
@@ -56,23 +93,23 @@ final class Avatars {
     [(0.15, 0.2), (0.55, 0.08), (0.92, 0.35), (0.78, 0.75), (0.4, 0.92), (0.2, 0.6)],
     [(0.45, 0.08), (0.82, 0.3), (0.7, 0.85), (0.3, 0.88), (0.08, 0.5), (0.25, 0.25)],
   ]
-  private static let blends: [(CGBlendMode, CGFloat)] = [
+  nonisolated private static let blends: [(CGBlendMode, CGFloat)] = [
     (.normal, 0.9), (.overlay, 0.48), (.softLight, 0.7), (.normal, 0.78), (.overlay, 0.4), (.softLight, 0.6),
   ]
 
-  private static func color(_ c: [Double]) -> CGColor {
+  nonisolated private static func color(_ c: [Double]) -> CGColor {
     // Rounded to 8 bits, as the web's hex strings are.
     CGColor(srgbRed: (c[0] * 255).rounded() / 255, green: (c[1] * 255).rounded() / 255,
             blue: (c[2] * 255).rounded() / 255, alpha: 1)
   }
 
-  private static func bitmap(_ width: Int, _ height: Int) -> CGContext? {
+  nonisolated private static func bitmap(_ width: Int, _ height: Int) -> CGContext? {
     CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
               space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
   }
 
-  private func paint(_ clientId: String, size: CGFloat, scale: CGFloat) -> CGImage? {
-    guard let entry = entries[clientId], entry.colors.count >= 4, entry.seeds.count >= 24 else { return nil }
+  nonisolated private static func paint(_ entry: Entry, size: CGFloat, scale: CGFloat, ci: CIContext) -> CGImage? {
+    guard entry.colors.count >= 4, entry.seeds.count >= 24 else { return nil }
     let pixels = Int((size * scale).rounded())
     let blur = max(2, (size * 0.21).rounded())
     let pad = (blur * 1.9).rounded(.up)

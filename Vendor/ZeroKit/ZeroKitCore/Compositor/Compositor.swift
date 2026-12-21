@@ -671,7 +671,9 @@ public final class Compositor {
         drawableWaitMs: Double = 0,
         expectedVsyncMs: Double = 8.333
     ) -> PerfMetrics {
-        let waitResult = inflightSemaphore.wait(timeout: .now() + .milliseconds(20))
+        // Wait for a free ring slot (the GPU three frames behind) at most one vsync: blocking the
+        // main thread longer drops more frames than skipping this one does.
+        let waitResult = inflightSemaphore.wait(timeout: .now() + .microseconds(Int(expectedVsyncMs * 1000)))
         if waitResult == .timedOut {
             var skipped = lastMetrics
             skipped.wasSubmitted = false

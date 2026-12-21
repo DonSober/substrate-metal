@@ -62,7 +62,22 @@ blur on small groups.
 20. **No font smoothing.** Glyphs rasterize without Apple's font smoothing (`GlyphAtlas.smoothsFonts`,
     false), and the glyph shader no longer thickens light ink with an optical gamma: plain
     greyscale antialiasing, as CSS `-webkit-font-smoothing: antialiased`.
-21. **Scroll input as macOS sends it.** Vertical trackpad deltas, finger and momentum alike, reach
-    `handleVerticalScroll` 1:1 as they arrive (`isPrecise: true`); wheel notches arrive with
+21. **Scroll input resampled to the display.** Vertical trackpad deltas, finger and momentum alike,
+    go on a timeline by hardware timestamp (`ZeroKitCore/Input/ScrollResampler.swift`) and reach
+    `handleVerticalScroll` from the frame loop, once per frame: the position at the frame's vsync
+    less a measured look-back, interpolated, predicted at most one event interval (8 ms), never
+    stepping back, exact once the stream ends. Wheel notches still arrive at once with
     `isPrecise: false` for the controller to ease. With no horizontal zone under the pointer, a
-    gesture locks vertical on its first event instead of holding back 4 pt.
+    gesture locks vertical on its first event instead of holding back 4 pt. `processScrollEvent`
+    takes the event's `timestamp`.
+22. **Frame pacing.** The display link steps controllers by the difference between successive
+    `targetTimestamp`s, not callback times. Scroll input no longer renders between vsyncs when
+    waking from idle (`requestRender(immediateWake:)` is still used for clicks and keys). The
+    drawable-drain skip (dropping a tick after a slow `nextDrawable()`) is gone, the layer keeps
+    three drawables at all times, and `Compositor.encode` waits at most one vsync for a ring slot
+    instead of 20 ms. `ZEROKIT_SCROLL_TRACE=1` prints a line per scrolling frame on stderr.
+23. **Momentum friction and phase.** `ZeroKitCore/Input/MomentumFriction.swift` damps the system's
+    vertical momentum by `e^(−k·t)` from when it began (`k` from the controller's new
+    `verticalMomentumFriction`, default 0) and drops the tail once it stops showing. The resampled
+    deltas reach the controller through a new `handleVerticalScroll(…isMomentum:…)`, whose default
+    forwards to the old method, so controllers can tell momentum from the finger (for elastic edges).

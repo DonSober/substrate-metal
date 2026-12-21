@@ -52,6 +52,10 @@ public protocol ZeroKitPageController: AnyObject {
 
     /// Vertical & horizontal scroll events (after unified H/V axis disambiguation).
     func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize)
+    /// The same, saying whether the movement is the system's momentum (the finger has lifted).
+    func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize)
+    /// Extra friction on vertical scroll momentum, per second (`MomentumFriction`); 0 keeps the system's.
+    var verticalMomentumFriction: Double { get }
     func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize)
     func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, cancelled: Bool, viewportPt: CGSize)
 
@@ -117,6 +121,10 @@ public extension ZeroKitPageController {
     func handlePointerUp(pointPt: CGPoint) {}
     func handleHover(id: String?, pointerPt: CGPoint?) {}
     func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {}
+    func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize) {
+        handleVerticalScroll(deltaY: deltaY, isPrecise: isPrecise, began: began, ended: ended, viewportPt: viewportPt)
+    }
+    var verticalMomentumFriction: Double { 0 }
     func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {}
     func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
         handleHorizontalScroll(zoneID: zoneID, deltaX: deltaX, isPrecise: isPrecise, began: began, ended: ended || cancelled, viewportPt: viewportPt)

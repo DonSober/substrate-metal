@@ -6,7 +6,10 @@ import SubstrateCore
 ///     swift run Substrate                       open the window
 ///     swift run Substrate --snapshot shots/x.png [--change month] [--at 300] [--size 1440x900]
 ///     add --buttons web to draw button faces as the web's pills instead of liquid glass
-///     add --scroll 600 to scroll the panel that many points down first
+///     add --scroll 600 to scroll the panel that many points down first (with --bounce, a negative
+///     value drags it past the top on the rubber band, as a finger would)
+///     add --bounce to give the panel elastic edges (off to match the web), and --friction 2 to set
+///     the extra friction on trackpad momentum, per second (default 1.5; 0 is macOS's own glide)
 ///     add --pointer 700,640 to rest the pointer there; --pointer 700,640:700,700 rests it at
 ///     the first point, lets the page settle, then moves it to the last, and --at counts from that
 ///     add --click 374,643:374,695 to then click each point in turn (settling between); --at
@@ -48,6 +51,8 @@ struct LaunchOptions {
   var viewport = PageLayout.referenceViewport
   var appearance = Appearance()
   var scrollY: CGFloat = 0
+  var bounces = false
+  var momentumFriction: Double?
   var pointer: [CGPoint] = []
   var clicks: [CGPoint] = []
   /// Snapshots: where the pointer goes after the clicks, in turn (settling between).
@@ -87,8 +92,14 @@ struct LaunchOptions {
         viewport = CGSize(width: parts[0], height: parts[1])
       case "--scroll":
         let text = try value(for: flag)
-        guard let y = Double(text), y >= 0 else { throw UsageError(description: "--scroll takes points, not \(text)") }
+        guard let y = Double(text) else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
+      case "--bounce":
+        bounces = true
+      case "--friction":
+        let text = try value(for: flag)
+        guard let k = Double(text), k >= 0 else { throw UsageError(description: "--friction takes a rate per second, not \(text)") }
+        momentumFriction = k
       case "--pointer", "--click", "--after":
         let text = try value(for: flag)
         let points = try text.split(separator: ":").map { pair in
@@ -114,5 +125,6 @@ struct LaunchOptions {
         throw UsageError(description: "unknown option \(flag)")
       }
     }
+    if scrollY < 0 && !bounces { throw UsageError(description: "a negative --scroll needs --bounce") }
   }
 }

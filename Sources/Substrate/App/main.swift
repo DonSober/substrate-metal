@@ -30,10 +30,20 @@ func makeCanvas(today: Date, viewport: CGSize, appearance: Appearance) throws ->
   return (canvas, controller)
 }
 
+extension LaunchOptions {
+  /// The page's scroll settings from the command line.
+  @MainActor
+  func configure(_ page: Page) {
+    page.bounces = bounces
+    if let momentumFriction { page.momentumFriction = momentumFriction }
+  }
+}
+
 @MainActor
 func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                             appearance: options.appearance)
+  options.configure(controller.page)
   controller.page.scroll(by: options.scrollY)
   let settle = { for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) } }
   for (i, point) in options.pointer.enumerated() {
@@ -104,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                                 appearance: options.appearance)
       self.controller = controller
+      options.configure(controller.page)
       controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
       // --click in the window: press each point once the first frames are up, as a pointer would.

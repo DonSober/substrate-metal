@@ -40,11 +40,25 @@ final class PageController: ZeroKitPageController {
     if page.pointerMoved(to: pointerPt, over: id) { requestRender() }
   }
 
-  /// The panel scrolls with the trackpad (finger and momentum, 1:1) and the wheel (eased), without
-  /// rubber-banding (the web sets `overscroll-behavior: none`).
-  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    if page.scroll(by: CGFloat(deltaY), wheel: !isPrecise) { requestRender() }
+  /// The panel scrolls with the trackpad (finger and momentum, 1:1, one resampled delta per frame
+  /// from the canvas, momentum damped by `momentumFriction`) and the wheel (eased); its edges are
+  /// elastic only with `page.bounces` (the web sets `overscroll-behavior: none`).
+  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
+                            viewportPt: CGSize) {
+    var needsFrame = false
+    if deltaY != 0 || !isPrecise {
+      needsFrame = page.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
+    }
+    if ended { needsFrame = page.endScroll() || needsFrame }
+    if needsFrame { requestRender() }
   }
+
+  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
+    handleVerticalScroll(deltaY: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: false,
+                         viewportPt: viewportPt)
+  }
+
+  var verticalMomentumFriction: Double { page.momentumFriction }
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {

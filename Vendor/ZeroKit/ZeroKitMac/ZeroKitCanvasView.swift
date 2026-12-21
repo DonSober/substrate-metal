@@ -119,7 +119,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             } else {
                 if !inLiveResize {
                     metalLayer.presentsWithTransaction = false
-                    metalLayer.maximumDrawableCount = 2
+                    metalLayer.maximumDrawableCount = Self.drawableCount
                     let scale = currentBackingScale()
                     let pxW = max(4, Int((bounds.width * CGFloat(scale)).rounded()))
                     let pxH = max(4, Int((bounds.height * CGFloat(scale)).rounded()))
@@ -140,15 +140,16 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     /// Metal sees 0 render passes/s and Apple's GPU driver releases its ~193 MB idle driver heap.
     public var caretBlinkSettleSeconds: CFTimeInterval = 10.6
     private var idleReclaimWorkItem: DispatchWorkItem?
-    /// Skip one display-link tick when `nextDrawable()` blocks > 0.5*vsync while CPU/GPU work was fast,
-    /// draining a full 2-drawable queue immediately instead of riding a 1-frame latency penalty.
-    private var pendingDrawableDrainSkip: Bool = false
+    /// Drawables in the swap chain (see `init`).
+    static let drawableCount = 3
     private var appNapActivityToken: NSObjectProtocol?
     public private(set) var isCaretBlinkVisible: Bool = true
     private var isDirty: Bool = true
     private var isRenderingFrame: Bool = false
     private var syncPresentRestoreGen: UInt64 = 0
-    private var lastTickTime: CFTimeInterval = 0
+    /// The display link's `targetTimestamp` at the last frame it stepped, or 0 after a wake or an
+    /// out-of-band step: motion advances from one frame's display time to the next.
+    private var lastTargetTimestamp: CFTimeInterval = 0
     private var lastPhysicsStepTime: CFTimeInterval = 0
     private var lastActivityTime: CFTimeInterval = CACurrentMediaTime()
     private var lastSyncResizeSizePx: (Int, Int) = (0, 0)
@@ -164,6 +165,19 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var scrollSignedDY: Float = 0
     private var scrollGestureDispatchedBegan: Bool = false
     private var isStatelessScrollActive: Bool = false
+    /// Vertical trackpad scrolling, resampled to the display (`ScrollResampler`): the controller
+    /// hears it once per frame from the frame loop, never from the event.
+    private var verticalScroll = ScrollResampler()
+    /// The controller has been told a vertical scroll began and not yet that it ended.
+    private var verticalScrollOpen = false
+    /// Extra friction on the current vertical momentum (`MomentumFriction`), from the controller.
+    private var verticalMomentum = MomentumFriction()
+    /// The newest vertical trackpad movement is the system's momentum, not the finger.
+    private var verticalStreamIsMomentum = false
+    /// Trackpad events received since the last frame (for the scroll trace).
+    private var scrollEventsSinceFrame = 0
+    /// `ZEROKIT_SCROLL_TRACE=1`: one line per frame on stderr while scrolling (see `traceFrame`).
+    private let tracesScroll = ProcessInfo.processInfo.environment["ZEROKIT_SCROLL_TRACE"] == "1"
     private var scrollStatelessEndWorkItem: DispatchWorkItem?
     private var trackingAreaRef: NSTrackingArea?
     private var startTime: CFTimeInterval = CACurrentMediaTime()
@@ -193,9 +207,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         layer.pixelFormat = .bgra8Unorm
         layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
         layer.framebufferOnly = true
-        // Double-buffered (2 drawables) at rest/normal scrolling saves 15–45 MB of Retina IOSurface memory;
-        // dynamically bumped to 3 drawables during live resize so `presentsWithTransaction = true` never starves `nextDrawable()`!
-        layer.maximumDrawableCount = 2
+        // Triple-buffered always: with two drawables any frame that runs long blocks `nextDrawable()`
+        // on the main thread for a whole vsync, which shows as a dropped frame mid-scroll.
+        layer.maximumDrawableCount = Self.drawableCount
         layer.isOpaque = true
         layer.zPosition = 10
         layer.actions = Self.disabledLayerActions
@@ -449,7 +463,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     public override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
         metalLayer.presentsWithTransaction = false
-        metalLayer.maximumDrawableCount = 2
+        metalLayer.maximumDrawableCount = Self.drawableCount
         let scale = currentBackingScale()
         let pxW = max(4, Int((bounds.width * CGFloat(scale)).rounded()))
         let pxH = max(4, Int((bounds.height * CGFloat(scale)).rounded()))
@@ -569,6 +583,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             let rawDt = lastPhysicsStepTime > 0 ? (now - lastPhysicsStepTime) : (1.0 / 120.0)
             stepDt = Float(max(1.0 / 240.0, min(1.0 / 20.0, rawDt)))
             lastPhysicsStepTime = now
+            lastTargetTimestamp = 0
             _ = controller?.step(dt: stepDt, viewportPt: bounds.size, now: now)
         } else {
             stepDt = 1.0 / 120.0
@@ -597,7 +612,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.syncPresentRestoreGen == gen, !self.effectiveLiveResize else { return }
                 self.metalLayer.presentsWithTransaction = false
-                self.metalLayer.maximumDrawableCount = 2
+                self.metalLayer.maximumDrawableCount = Self.drawableCount
             }
         }
         return submitted
@@ -616,7 +631,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         setupDisplayLinkIfNeeded()
         if let dl = displayLink, dl.isPaused {
             let wakeNow = CACurrentMediaTime()
-            lastTickTime = wakeNow
+            lastTargetTimestamp = 0
             lastPhysicsStepTime = wakeNow
             compositor.timingRing.resetPresentedBaseline()
             dl.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
@@ -638,7 +653,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         dl.add(to: .main, forMode: .common)
         self.displayLinkProxy = proxy
         self.displayLink = dl
-        self.lastTickTime = CACurrentMediaTime()
+        self.lastTargetTimestamp = 0
     }
 
     private func stopDisplayLink() {
@@ -806,13 +821,12 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
 
     @objc fileprivate func handleDisplayLinkTick(_ link: CADisplayLink) {
         let now = CACurrentMediaTime()
-        let dt = lastTickTime > 0 ? Float(max(1.0 / 240.0, min(1.0 / 20.0, now - lastTickTime))) : (1.0 / 120.0)
-        lastTickTime = now
-
-        if pendingDrawableDrainSkip {
-            pendingDrawableDrainSkip = false
-            return
-        }
+        // Motion is stepped from one frame's display time to the next, not by when this callback
+        // happened to run: callback jitter would otherwise move springs and eases unevenly.
+        let target = link.targetTimestamp
+        let rawDt = lastTargetTimestamp > 0 ? target - lastTargetTimestamp : target - link.timestamp
+        let dt = Float(max(1.0 / 240.0, min(1.0 / 20.0, rawDt)))
+        lastTargetTimestamp = target
 
         // Allow vblank-synced programmatic window resize sweeps to present cleanly once per vblank
         // (zero unaligned Timer drift, zero re-entrancy, zero double-render).
@@ -829,13 +843,16 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             return
         }
 
-        let physDt = lastPhysicsStepTime > 0 ? Float(max(1.0 / 240.0, min(1.0 / 20.0, now - lastPhysicsStepTime))) : dt
         lastPhysicsStepTime = now
+        let scrollEvents = scrollEventsSinceFrame
+        scrollEventsSinceFrame = 0
+        let scrollDelta = drainVerticalScroll(frameTime: link.timestamp)
+        let scrolling = !verticalScroll.isSettled
         let tStep0 = CACurrentMediaTime()
-        let ctrlAnimating = controller?.step(dt: physDt, viewportPt: bounds.size, now: now) ?? false
+        let ctrlAnimating = controller?.step(dt: dt, viewportPt: bounds.size, now: now) ?? false
         lastStepMs = (CACurrentMediaTime() - tStep0) * 1000.0
         let hasVideo = controller?.hasActiveVideo ?? false
-        let needsFrame = isDirty || ctrlAnimating || (lastScene?.isAnimating ?? false)
+        let needsFrame = isDirty || ctrlAnimating || scrolling || (lastScene?.isAnimating ?? false)
 
         if !needsFrame {
             if hasVideo {
@@ -854,7 +871,47 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
 
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         isDirty = false
+        let tFrame0 = CACurrentMediaTime()
         renderSingleFrame(dt: dt, scale: geom.scale, presentsWithTransaction: false)
+        if tracesScroll && (scrolling || scrollDelta != 0 || scrollEvents > 0) {
+            traceFrame(link: link, dt: Double(dt), events: scrollEvents, delta: scrollDelta, scale: Double(geom.scale),
+                       frameMs: (CACurrentMediaTime() - tFrame0) * 1000)
+        }
+    }
+
+    /// Hands the controller this frame's share of the vertical trackpad scroll, then the scroll's
+    /// end once all of it has been shown. Returns the movement handed over.
+    private func drainVerticalScroll(frameTime: CFTimeInterval) -> Double {
+        let wasSettled = verticalScroll.isSettled
+        let delta = verticalScroll.step(frameTime: frameTime)
+        if delta != 0 {
+            let began = !verticalScrollOpen
+            verticalScrollOpen = true
+            controller?.handleVerticalScroll(deltaY: Float(delta), isPrecise: true, began: began, ended: false,
+                                             isMomentum: verticalStreamIsMomentum, viewportPt: bounds.size)
+            isDirty = true
+            lastActivityTime = CACurrentMediaTime()
+        }
+        if verticalScroll.isSettled && verticalScrollOpen && (!wasSettled || delta == 0) {
+            verticalScrollOpen = false
+            controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true,
+                                             isMomentum: verticalStreamIsMomentum, viewportPt: bounds.size)
+        }
+        return delta
+    }
+
+    /// One scroll trace line: when the frame was due and shown, the time stepped, the trackpad
+    /// events that came in since the last frame, the movement handed over (and on device pixels,
+    /// what the eye sees), and how long the frame took on the main thread.
+    private var traceDrawn = 0.0
+    private func traceFrame(link: CADisplayLink, dt: Double, events: Int, delta: Double, scale: Double, frameMs: Double) {
+        let drawnNow = (verticalScroll.sampled * scale).rounded() / scale
+        let drawnStep = drawnNow - traceDrawn
+        traceDrawn = drawnNow
+        let line = String(format: "scroll vsync=%.4f target=%.4f dt=%.2fms events=%d delta=%+.2f drawn=%+.1f interval=%.2fms lag=%.2fms build=%.2fms frame=%.2fms\n",
+                          link.timestamp, link.targetTimestamp, dt * 1000, events, delta, drawnStep,
+                          verticalScroll.interval * 1000, verticalScroll.latency * 1000, lastSceneBuildMs, frameMs)
+        FileHandle.standardError.write(line.data(using: .utf8)!)
     }
 
     @discardableResult
@@ -912,12 +969,6 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         guard m.wasSubmitted else { return false }
         let totalAppWorkMs = lastStepMs + lastSceneBuildMs + m.cpuEncodeMs
         ctrl.didCommitFrame(totalAppWorkMs: totalAppWorkMs, cpuEncodeMs: m.cpuEncodeMs, gpuExecMs: m.gpuTimingValid ? m.gpuExecMs : nil)
-        // Drawable-queue drain recovery: if nextDrawable() stalled > 0.5*vsync while frame work
-        // was fast (< 0.7*vsync), skip 1 display-link tick to drain the 2-drawable queue immediately.
-        let frameWorkMs = m.cpuEncodeMs + (m.gpuTimingValid ? m.gpuExecMs : 0.0)
-        if !presentsWithTransaction && !isFinalIdleFrame && drawableWaitMs > (0.5 * vsyncMs) && frameWorkMs < (0.7 * vsyncMs) {
-            pendingDrawableDrainSkip = true
-        }
         renderedFrameCount += 1
 
         if isFinalIdleFrame {
@@ -1161,7 +1212,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             locationPt: pt,
             isPrecise: isPrecise,
             phase: event.phase,
-            momentumPhase: event.momentumPhase
+            momentumPhase: event.momentumPhase,
+            timestamp: event.timestamp
         )
     }
 
@@ -1172,9 +1224,12 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         locationPt pt: CGPoint,
         isPrecise: Bool,
         phase: NSEvent.Phase,
-        momentumPhase: NSEvent.Phase
+        momentumPhase: NSEvent.Phase,
+        timestamp: TimeInterval? = nil
     ) {
         lastScrollTime = CACurrentMediaTime()
+        // The event's hardware time (the display link's clock), never later than now.
+        let eventTime = min(timestamp ?? lastScrollTime, lastScrollTime)
         pointerPt = pt
         let mayBegin = phase == .mayBegin
         let began = phase == .began
@@ -1273,17 +1328,33 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                     }
                 }
             case .vertical, .undecided:
-                // Finger and momentum deltas alike go to the controller 1:1, as they arrive: macOS
-                // already supplies the inertia, so none is simulated here.
-                if !cancelled && abs(effDY) > 0.05 {
-                    let sendBegan = !isMomentum && !scrollGestureDispatchedBegan
-                    if sendBegan { scrollGestureDispatchedBegan = true }
-                    controller?.handleVerticalScroll(deltaY: effDY, isPrecise: true, began: sendBegan, ended: false, viewportPt: bounds.size)
+                // Finger and momentum deltas alike, 1:1 (macOS supplies the inertia), on a timeline
+                // the frame loop samples once per frame (`drainVerticalScroll`). Momentum is damped
+                // first by the controller's extra friction, and dropped once that has run it out.
+                var dy = Double(effDY)
+                if isMomentum {
+                    if momentumPhase == .began { verticalMomentum.begin(at: eventTime) }
+                    if let damped = verticalMomentum.damp(dy, at: eventTime) {
+                        dy = damped
+                    } else {
+                        dy = 0
+                        verticalScroll.end()
+                    }
+                } else {
+                    verticalMomentum = MomentumFriction(friction: controller?.verticalMomentumFriction ?? 0)
                 }
+                if !cancelled && abs(effDY) > 0.05 && dy != 0 {
+                    verticalScroll.add(dy, at: eventTime, arrival: lastScrollTime)
+                    verticalStreamIsMomentum = isMomentum
+                    scrollEventsSinceFrame += 1
+                    scrollGestureDispatchedBegan = true
+                }
+                // Lifted, momentum done, or cancelled: no more prediction, settle on what came in.
+                // Momentum that follows a lift reopens the stream.
                 if gestureEnded || momentumEnded || cancelled {
-                    controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: bounds.size)
-                    if gestureEnded { scrollGestureDispatchedBegan = false }
+                    verticalScroll.end()
                 }
+                if gestureEnded { scrollGestureDispatchedBegan = false }
                 if momentumEnded || cancelled {
                     scrollAxisLock = .undecided
                     scrollGestureDispatchedBegan = false
@@ -1294,7 +1365,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             controller?.handleVerticalScroll(deltaY: dy, isPrecise: false, began: false, ended: false, viewportPt: bounds.size)
         }
         inputContext?.invalidateCharacterCoordinates()
-        requestRender(immediateWake: true)
+        // The next vsync draws it. Drawing now, between vsyncs, would put the first frame of every
+        // scroll off the display's cadence.
+        requestRender()
     }
 
     private func scheduleStatelessScrollEnd() {
@@ -1319,9 +1392,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                 controller?.handleHorizontalScroll(zoneID: zoneID, deltaX: 0, isPrecise: true, began: false, ended: true, isMomentum: false, cancelled: false, viewportPt: bounds.size)
             }
         case .vertical, .undecided:
-            if scrollGestureDispatchedBegan {
-                controller?.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: bounds.size)
-            }
+            verticalScroll.end()
         }
         scrollAxisLock = .undecided
         scrollGestureDispatchedBegan = false

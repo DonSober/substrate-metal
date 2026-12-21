@@ -33,8 +33,14 @@ Port Motion's spring, tween and inertia exactly, and test them against samples t
 
 Scrolling behaves like a standard `NSScrollView`, through one model, `ScrollPosition`:
 
-- Trackpad deltas, finger and the system's momentum alike, apply 1:1 as they arrive. macOS
-  supplies the inertia; nothing simulates its own.
+- Trackpad deltas, finger and the system's momentum alike, apply 1:1. macOS supplies the
+  inertia; nothing simulates its own. They are not applied as they arrive: the trackpad's clock
+  isn't the display's, so that would give one frame two events and the next none (0/8/16 pt
+  judder). The canvas keeps them on a timeline by hardware timestamp (`ScrollResampler`) and hands
+  the controller one delta per frame: the position at the frame's vsync less a measured look-back
+  (delivery delay + half an event interval, about 6 ms), interpolated between events, predicted
+  at most one interval (8 ms) past the newest, never stepping back, and landing exactly on the
+  sum once the stream ends.
 - Wheel notches add to a target the offset eases toward with frame-rate-independent damping,
   `value = lerp(value, target, 1 − e^(−λ·dt))`, λ = 25/s, so fast spins accumulate smoothly.
 - Programmatic scrolls (`Page.scroll(to:animated:)`) ride a spring (0.4 s, no bounce); a new one
@@ -42,10 +48,30 @@ Scrolling behaves like a standard `NSScrollView`, through one model, `ScrollPosi
 - The offset stays exact; what's drawn is rounded to 1/backingScale. Frames come from the display
   link at the panel's refresh (120 Hz on ProMotion), and the page steps the scroll first in
   `advance`, so each frame encodes the newest offset.
+- Frame pacing: motion steps from one frame's `targetTimestamp` to the next (not callback time);
+  a scroll from idle unpauses the link and draws on the next vsync rather than between vsyncs; no
+  tick is ever skipped on purpose; three drawables; the GPU-backlog wait is at most one vsync.
+- Nothing a row needs is first painted mid-scroll: every client's avatar (six Core Image blurs
+  each) is painted on a background task as soon as the backing scale is known.
+- `ZEROKIT_SCROLL_TRACE=1 swift run Substrate 2> scroll.log` prints one line per scrolling frame:
+  vsync and target times, dt, trackpad events since the last frame, the delta handed over and its
+  drawn step on device pixels, the event interval, the look-back, and build and frame times. Even
+  `drawn` values during a steady drag mean the pacing holds.
 - Anything scrollable added later (an inner list, a horizontal zone) keeps its own
   `ScrollPosition` and feeds it the same way. Horizontal zones arrive through
   `handleHorizontalScroll` and must do the same when the first one ships.
-- No rubber-banding, matching the web's `overscroll-behavior: none`.
+- Momentum coasts less far than macOS alone: the canvas damps the system's momentum deltas by
+  `e^(−k·t)` from when it began (`MomentumFriction`), `k` from the controller's
+  `verticalMomentumFriction` (`Page.momentumFriction`, 1.5/s; `--friction` to try others, 0 for
+  macOS's own glide). Full speed at lift-off, about a third less glide, and the tail dropped once
+  it stops showing. The finger itself stays 1:1.
+- No rubber-banding by default, matching the web's `overscroll-behavior: none`. Any
+  `ScrollPosition` can have elastic edges (`bounces`; the panel's is `Page.bounces`, `--bounce` to
+  try): a finger past an edge meets UIScrollView's rubber band (`d·(1 − 1/(x·0.55/d + 1))`, `d` the
+  viewport height), momentum reaching an edge carries past it at its speed (capped: about 70 pt
+  at most) and springs back (0.45 s, no bounce), and a lift past an edge springs back and lets the
+  momentum go. The wheel never stretches an edge. The controller hears momentum apart from the
+  finger through `handleVerticalScroll(…isMomentum:…)`.
 
 ## Motion numbers (Motion's terms; port Motion's solvers exactly)
 

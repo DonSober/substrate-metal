@@ -59,6 +59,8 @@ public final class Page {
   /// The list's groups for the current period and search.
   public private(set) var groups: [DocGroup] = []
   private let avatars = Avatars()
+  /// The backing scale every client's avatar has been painted at, ahead of being needed.
+  private var avatarsWarmedScale: CGFloat = 0
   /// Each table's widest cells, kept against the rows it showed when measured.
   private var contentWidths: [String: [DocColumn: CGFloat]] = [:]
   /// The search field's text layout from the last frame, for caret and IME geometry.
@@ -552,6 +554,12 @@ public final class Page {
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
     backingScale = CGFloat(ctx.scale)
+    if avatarsWarmedScale != backingScale {
+      // Off the main thread, so no row's first frame on screen pays for its avatar.
+      avatarsWarmedScale = backingScale
+      avatars.prewarm(Set(docs.map(\.clientId)), size: DocTableMetrics.avatar, scale: backingScale,
+                      device: ctx.atlas.device)
+    }
     if layout.viewport != viewport {
       layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
       applyScroll()
@@ -624,17 +632,38 @@ public final class Page {
   /// whole device pixels (`ScrollPosition`).
   private var scroller = ScrollPosition()
 
+  /// Elastic edges on the panel (`ScrollPosition.bounces`). Off: the web sets
+  /// `overscroll-behavior: none`. `--bounce` turns it on to try.
+  public var bounces: Bool {
+    get { scroller.bounces }
+    set { scroller.bounces = newValue }
+  }
+
+  /// Extra friction on the system's momentum, per second (`MomentumFriction`): a flick coasts
+  /// about a third less far than macOS alone would carry it.
+  public var momentumFriction = 1.5
+
   /// Scrolls the panel by `dy` points (positive reads further down): a trackpad delta (finger or
   /// momentum) moves it at once, a wheel notch eases in over the next frames. Returns whether a
   /// frame is needed.
   @discardableResult
-  public func scroll(by dy: CGFloat, wheel: Bool = false) -> Bool {
+  public func scroll(by dy: CGFloat, wheel: Bool = false, momentum: Bool = false) -> Bool {
     if wheel {
       scroller.wheel(Double(dy))
       return true
     }
-    scroller.gesture(Double(dy))
-    return applyScroll()
+    // The edges first: a gesture before any frame has laid out would otherwise meet none.
+    syncScrollBounds()
+    scroller.gesture(Double(dy), phase: momentum ? .momentum : .finger)
+    return applyScroll() || scroller.isMoving
+  }
+
+  /// The trackpad gesture ended (finger lifted, or its momentum ran out): past an edge, the panel
+  /// springs back. Returns whether a frame is needed.
+  @discardableResult
+  public func endScroll() -> Bool {
+    scroller.release()
+    return applyScroll() || scroller.isMoving
   }
 
   /// Scrolls the panel to `y`, on a spring when `animated` (a gesture interrupts it).
@@ -648,9 +677,10 @@ public final class Page {
   /// drawn offset changed.
   @discardableResult
   private func applyScroll() -> Bool {
-    let contentMax = contentMaxScroll
-    scroller.clamp(to: 0...Double(max(contentMax, heldMaxScroll)))
-    let value = CGFloat(scroller.value)
+    let contentMax = syncScrollBounds()
+    // Where it rests, not where an overscroll has it: stretching past the bottom isn't the
+    // content getting shorter.
+    let value = CGFloat(scroller.resting)
     heldMaxScroll = value > contentMax ? value : 0
     let shown = CGFloat(scroller.presented(scale: Double(backingScale)))
     guard shown != layout.scrollY else { return false }
@@ -661,9 +691,19 @@ public final class Page {
     return true
   }
 
+  /// Gives the scroller its range and the length its rubber band stretches against. Returns how
+  /// far the content alone lets the panel scroll.
+  @discardableResult
+  private func syncScrollBounds() -> CGFloat {
+    let contentMax = contentMaxScroll
+    scroller.dimension = Double(layout.panel.height)
+    scroller.clamp(to: 0...Double(max(contentMax, heldMaxScroll)))
+    return contentMax
+  }
+
   /// Holds the scroll position against content that just got shorter (call after any change).
   private func holdScroll() {
-    heldMaxScroll = max(heldMaxScroll, CGFloat(scroller.value))
+    heldMaxScroll = max(heldMaxScroll, CGFloat(scroller.resting))
     applyScroll()
   }
 
