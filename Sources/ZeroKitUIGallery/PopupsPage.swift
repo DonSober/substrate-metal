@@ -104,12 +104,12 @@ import ZeroKitUIAdapter
   func renderPopups(_ draw: Draw, _ size: CGSize) {
     var draw = draw
     draw.layer = .glassChrome
-    renderDialog(draw, dialog, size, title: "A modal dialog", description: "The page waits until it's closed.") { frame in
+    draw.dialog(dialog, size, title: "A modal dialog", description: "The page waits until it's closed.") { frame in
       ui.part(rename.part(\.trigger, "", .init()), frame: CGRect(frame.minX + 20, frame.minY + 72, 100, 28)) { draw.button($0, "Rename") }
       renderButton(draw, "Notify", "notify-dialog", frame: CGRect(frame.minX + 132, frame.minY + 72, 84, 28)) { [unowned self] in notify(isError: false) }
       ui.part(dialog.part(\.close, "", .init()), frame: CGRect(frame.maxX - 104, frame.maxY - 44, 84, 28)) { draw.button($0, "Done") }
     }
-    renderDialog(draw, alert, size, title: "Delete the file?", description: "You can't undo this.") { frame in
+    draw.dialog(alert, size, title: "Delete the file?", description: "You can't undo this.") { frame in
       ui.part(alert.part(\.close, "cancel", .init()), frame: CGRect(frame.maxX - 200, frame.maxY - 44, 84, 28)) { draw.button($0, "Cancel") }
       let delete = DialogCloseProps(value: DialogApi.confirmed) { [weak self] in
         await Task.yield()
@@ -126,17 +126,6 @@ import ZeroKitUIAdapter
     draw.layer = .overlay
     renderTooltip(draw, bold)
     renderTooltip(draw, italic)
-  }
-
-  private func renderDialog(_ draw: Draw, _ instance: DialogInstance, _ size: CGSize, title: String, description: String,
-                            content: (CGRect) -> Void) {
-    ui.part(instance.part(\.backdrop), frame: CGRect(origin: .zero, size: size), z: 100) { draw.fill($0.frame, SIMD4(0, 0, 0, 0.3)) }
-    ui.part(instance.part(\.content), frame: CGRect((size.width - 300) / 2, 140, 300, 190), z: 101) { look in
-      draw.panel(look.frame)
-      draw.text(instance.part(\.title), title, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 28), width: 260)
-      draw.text(instance.part(\.description), description, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 50), width: 260, muted: true)
-      content(look.frame)
-    }
   }
 
   private func renderPopover(_ draw: Draw, _ instance: PopoverInstance, _ title: String, _ description: String) {

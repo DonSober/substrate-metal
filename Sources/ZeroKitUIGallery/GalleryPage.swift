@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitPageController {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas", "popups"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
   let controls: ControlsPage
@@ -17,6 +17,7 @@ final class GalleryPage: ZeroKitPageController {
   let lists: ListsPage
   let canvas: CanvasPage
   let popups: PopupsPage
+  let menus: MenusPage
   private let area: Area
 
   init() {
@@ -30,6 +31,7 @@ final class GalleryPage: ZeroKitPageController {
     lists = ListsPage(ui: ui)
     canvas = CanvasPage(ui: ui)
     popups = PopupsPage(ui: ui)
+    menus = MenusPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -39,7 +41,7 @@ final class GalleryPage: ZeroKitPageController {
     canvas.update()
     let draw = Draw(ctx: ctx, ui: ui, area: area)
     ui.begin(ctx, pointer: pointerPt)
-    ui.part(pages.part(\.list), frame: CGRect(24, 16, 538, 28)) { _ in
+    ui.part(pages.part(\.list), frame: CGRect(24, 16, 644, 28)) { _ in
       for (index, name) in Self.names.enumerated() {
         ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * 108, 16, 104, 28)) {
           draw.box($0, name.capitalized, on: pages.state.value == name)
@@ -55,6 +57,7 @@ final class GalleryPage: ZeroKitPageController {
         case "navigation": navigation.render(draw)
         case "lists": lists.render(draw)
         case "canvas": canvas.render(draw)
+        case "menus": menus.render(draw)
         default:
           controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
           popups.render(draw)
@@ -62,6 +65,7 @@ final class GalleryPage: ZeroKitPageController {
       }
     }
     if pages.state.value == "popups" { popups.renderPopups(draw, viewportPt) }
+    if pages.state.value == "menus" { menus.renderPopups(draw, viewportPt) }
     popups.renderToasts(draw, viewportPt)
     ui.end()
   }
@@ -100,6 +104,7 @@ final class GalleryPage: ZeroKitPageController {
   func scrollRegionToVisible(regionID: String) -> Bool { lists.reveal(regionID) }
   func handleKeyDown(_ event: KeyEvent) -> Bool {
     if ui.key(event, editing: readActiveTextEditor()) { return true }
+    if pages.state.value == "menus", let press = KeyPress(event), menus.shortcuts.key(press) { return true }
     // F6 goes to the toasts, and back.
     return event.keyCode == 97 && popups.toasts.api.focus()
   }
