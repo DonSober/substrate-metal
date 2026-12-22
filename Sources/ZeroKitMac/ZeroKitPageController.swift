@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import ZeroKitCore
+import ZeroKitUI
 
 /// Optional active text editor descriptor returned by a page controller so `ZeroKitCanvasView`'s
 /// native `NSTextInputClient` can drive CJK IME, dead keys, dictation, undo/redo, and Edit menus
@@ -113,6 +114,10 @@ public protocol ZeroKitPageController: AnyObject {
     /// Called immediately after a frame has finished `step + buildScene + finishScene + Metal encode`
     /// so stress benchmarks record frame-matched total main-thread app work (independent of HUD visibility).
     func didCommitFrame(totalAppWorkMs: Double, cpuEncodeMs: Double, gpuExecMs: Double?)
+
+    /// The runtime of the ZeroKitUI parts this page renders, if any. The canvas wakes for its timers,
+    /// keeps its own focus the same, and projects its component tree to VoiceOver.
+    var componentRuntime: UIRuntime? { get }
 }
 
 public extension ZeroKitPageController {
@@ -152,6 +157,7 @@ public extension ZeroKitPageController {
     func prepareVBlankWindowFrame(now: CFTimeInterval) -> Bool { false }
     func scrollRegionToVisible(regionID: String) -> Bool { false }
     func didCommitFrame(totalAppWorkMs: Double, cpuEncodeMs: Double, gpuExecMs: Double?) {}
+    var componentRuntime: UIRuntime? { nil }
 }
 
 /// macOS SF Symbols rasterizer plugged into `ZeroKitCore.GlyphAtlas` without importing AppKit in Core.

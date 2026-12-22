@@ -28,6 +28,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var caBackdropLayer: CALayer?
     private var systemBackdropView: PassThroughDesktopGlassView?
     public private(set) lazy var axBridge = ZeroKitAccessibilityBridge(hostView: self)
+    /// Ties the page's ZeroKitUI parts, if it has any, to this view.
+    public private(set) lazy var components = ZeroKitComponentHost(canvas: self)
 
     /// Controls live behind-window desktop blending (`opaque`, public `NSGlassEffectView`/`NSVisualEffectView`,
     /// or private QuartzCore `CABackdropLayer` + `CAFilter` keeping strictly `1 NSView`).
@@ -48,6 +50,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             if controller !== oldValue {
                 hoveredElementID = nil
                 focusedElementID = nil
+                components.attach()
                 requestRender()
             }
         }
@@ -69,7 +72,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     public private(set) var hoveredElementID: String?
     public var focusedElementID: String? {
         didSet {
-            if focusedElementID != oldValue {
+            focusedElementID = components.settleFocus(focusedElementID)
+            if focusedElementID != oldValue && !components.defersFocusNotice() {
                 axBridge.notifyFocusChanged()
             }
         }
@@ -981,6 +985,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         lastSceneBuildMs = (CACurrentMediaTime() - tBuild0) * 1000.0
         lastScene = scene
         sceneGeneration &+= 1
+        components.frameBuilt()
         syncCaretBlinkTimer()
 
         let tDrawable0 = CACurrentMediaTime()
@@ -1054,6 +1059,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         let scene = renderContext.finishScene()
         lastScene = scene
         sceneGeneration &+= 1
+        components.frameBuilt()
         syncCaretBlinkTimer()
         let (img, metrics) = try compositor.encodeOffscreen(scene: scene)
         return (img, scene, metrics)
@@ -1457,6 +1463,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         guard let scene = lastScene else { return false }
         let modalTrapped = controller?.isModalOverlayOpen ?? false
         let focusable = scene.hitRegions.filter { r in
+            if let takesTab = components.takesTab(r.id) { return takesTab }
             guard r.isEnabled else { return false }
             if modalTrapped && r.zOrder < 190 { return false }
             switch r.role {
@@ -1872,6 +1879,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     public override var accessibilityFocusedUIElement: Any? { axBridge.focusedElement() ?? self }
 
     public func performAccessibilityPress(regionID: String, centerPt: CGPoint) {
+        // Parts answer Return, Space and VoiceOver themselves: one named here has already declined.
+        if components.owns(regionID) { return }
         focusedElementID = regionID
         controller?.handleAction(id: regionID, pointPt: centerPt, modifiers: [], clickCount: 1)
         requestRender()
