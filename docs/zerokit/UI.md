@@ -84,9 +84,36 @@ Forward the canvas's calls, a line each, and return their results. The full list
 var componentRuntime: UIRuntime? { ui.runtime }
 ```
 
-Text fields use the canvas's own text input. Return an `ActiveTextInputContext` whose `id` is the
-part's `ref.description` while `runtime.focused` is that part, and pass `readActiveTextEditor()` to
-`ui.key(_:editing:)`, so typing, Space and Return reach the editor.
+A field's label, title or option takes its name from the text inside it, so render that text as a
+part with a label, not only as pixels.
+
+The canvas doesn't pass modifiers with scrolling. Give `ui.scroll` the ones in `NSEvent.modifierFlags`
+if a part needs them, such as to zoom. Sideways scrolling reaches the page only over a horizontal
+scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, such as `Viewport`.
+
+### Text fields
+
+Render the part with `ui.textEditor`. The canvas edits the text, the primitive keeps it, and an edit
+the primitive refuses is undone:
+
+```swift
+ui.textEditor(name.part(\.control), frame: frame, text: name.api.value) { name.api.setText($0) }
+```
+
+Hand the active one to the canvas, and pass it to `ui.key`, so typing, Space and Return reach it:
+
+```swift
+var activeTextInputContext: ActiveTextInputContext? {
+  ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline) }
+}
+func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
+func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }
+func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
+```
+
+A click focuses the field but doesn't place the caret; ZeroKit's text editors have no pointer selection.
+
+### Outside a frame
 
 Call `ui.sync()` before changing a component from outside input or a frame, such as when a request
 finishes. The runtime's clock stands still while the canvas sleeps; without this, a timer the change
@@ -118,6 +145,8 @@ screen.
   out a part and everything in it.
 - The name is `labelledBy`, then `label`, then, for roles such as buttons and options, the text inside.
   Those roles don't repeat that text as children, but do keep controls inside them.
+- `controls` links to the part's element or, if it isn't one, to the elements inside it.
+- A tree item can be opened and closed by VoiceOver. That focuses it and sends Right or Left.
 - What AppKit has no attribute for (invalid, busy, read-only, "3 of 40", a menu item's check mark,
   shortcuts) is custom content.
 - While a modal layer is open, only its content and the layers above it (`runtime.layers.scope`) are exposed.
@@ -144,10 +173,14 @@ VoiceOver presses, increments, sets values, moves focus and runs custom actions 
 ```sh
 swift run ZeroKitUIGallery                      # a window
 swift run ZeroKitUIGallery --check              # input and VoiceOver through a real canvas, as JSON
-swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x; --open opens the panel and dialog
+swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x; --open opens the collapsible and dialog
 ```
 
-`--check` exits 1 if anything fails.
+`--page controls|navigation|lists|canvas` picks the page a window or snapshot shows. `--check` goes
+through all four, and exits 1 if anything fails.
+
+Each page of the gallery is also an example of drawing its primitives. `--check` can't cover a finger
+on a trackpad, which the display link paces, or what VoiceOver says.
 
 ## License
 
