@@ -63,7 +63,9 @@ public enum PaginationStep: String, CaseIterable, Sendable {
 }
 
 public struct PaginationState: Equatable {
-  public var page: Int
+  /// The page asked for. It's kept past the last page, so it returns when the pages do.
+  fileprivate var wanted: Int
+  public var page: Int { min(max(wanted, 1), pageCount) }
   public fileprivate(set) var pageCount = 1
   public fileprivate(set) var siblings = 1
   public fileprivate(set) var boundaries = 1
@@ -91,7 +93,8 @@ public struct PaginationState: Equatable {
   public var page: Int { context.state.page }
   /// Goes to a page, clamped. Returns false when that was canceled or it's there already.
   @discardableResult public func setPage(_ page: Int, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    context.change(\.page, \.page, to: min(max(page, 1), context.state.pageCount), reason: reason, event: event)
+    let target = min(max(page, 1), context.state.pageCount)
+    return target != self.page && context.change(\.wanted, \.page, to: target, reason: reason, event: event)
   }
   /// Returns false at the end it goes to.
   @discardableResult public func go(_ step: PaginationStep, reason: ChangeReason = .imperative,
@@ -139,11 +142,10 @@ public struct PaginationState: Equatable {
 
 @MainActor public let pagination = definePrimitive(
   name: "pagination",
-  state: { PaginationState(page: $0.page.start) },
+  state: { PaginationState(wanted: $0.page.start) },
   sync: { (options: PaginationOptions, state: inout PaginationState) in
-    options.page.sync(&state.page)
+    options.page.sync(&state.wanted)
     state.pageCount = max(1, options.pageCount)
-    state.page = min(max(state.page, 1), state.pageCount)
     state.siblings = options.siblings
     state.boundaries = options.boundaries
     state.isDisabled = options.isDisabled

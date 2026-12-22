@@ -46,12 +46,9 @@ public struct CollapsibleState: Equatable {
 
   private func openChanged(_ isOpen: Bool) {
     isSettling = true
-    let animates = context.options.animates && !context.host.reducesMotion
-    if isOpen {
-      context.store.update { $0.isClosing = false }
-    } else if animates, context.element("panel") != nil {
-      context.store.update { $0.isClosing = true }
-    }
+    // Closing needs a panel on screen to animate. Opening brings one.
+    let animates = context.options.animates && !context.host.reducesMotion && (isOpen || context.element("panel") != nil)
+    context.store.update { $0.isClosing = animates && !isOpen }
     if !animates { panelSettled() }
   }
 
