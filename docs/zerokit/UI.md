@@ -50,6 +50,8 @@ struct DisclosureState: Equatable { var open: Bool }
 - A handler returns whether it took the event. One it didn't take goes to the part around it.
 - Taking a pointer's `.down` captures it until `.up` or `.cancel`. `press` covers clicks, Return,
   Space and VoiceOver at once.
+- A press focuses the closest part that takes focus. It stops looking at one with a `press`: a button
+  with no focus of its own, like a field's clear button, leaves focus where it is.
 - `bind` runs when a part appears, with its frame known. It returns what to undo when it leaves.
 
 ## Render it
@@ -84,6 +86,15 @@ Forward the canvas's calls, a line each, and return their results. The full list
 var componentRuntime: UIRuntime? { ui.runtime }
 ```
 
+A right click comes through `contextMenu`. When a part takes it, the canvas sends the drag and release
+after it as it does the left button's, so one press can open a menu and choose from it:
+
+```swift
+func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
+  ui.secondaryDown(at: pointPt) ? nil : defaultMenu
+}
+```
+
 A field's label, title or option takes its name from the text inside it, so render that text as a
 part with a label, not only as pixels.
 
@@ -106,9 +117,38 @@ if let place = filters.api.position(for: size, arrow: arrowSize) {
 - `place.arrowOffset` is where an arrow starts along the edge that faces the trigger, `place.side`.
 - A popup opened from inside a modal dialog is usable above it wherever it's rendered.
 - ZeroKit draws all of a `RenderLayer`'s text over all its shapes. Popups that can cover each other
-  each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers in
-  `.promotedCard`, and tooltips and toasts in `.overlay`.
+  each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers and menus in
+  `.promotedCard`, and tooltips and toasts in `.overlay`. A submenu beside its menu can share its layer.
 - Render a toast region on every frame, even without toasts, or their time stands still.
+
+### Menus and pickers
+
+What they hold is data, and the api says what to draw of it now. A menu and its submenus are one
+instance, whose parts are keyed by submenu, `""` being the menu itself:
+
+```swift
+for key in actions.api.mounted {
+  let entries = actions.api.entries(in: key)
+  guard let place = actions.api.position(of: key, for: size(of: entries), inset: topInset) else { continue }
+  ui.part(actions.part(\.content, key), frame: place.frame, z: 200) { look in … }  // an `item` part for each entry
+}
+```
+
+- `inset` is the space above the first item, so a submenu's lines up with the item it opens from.
+- An item is highlighted, checked, pending or failed: `isHighlighted`, `isChecked`, `isPending`,
+  `failure`. Don't use `look.isHovered`: the highlight also follows the keys.
+- A closing menu stays in `mounted` until its exit time is up. Call `animationFinished(in:)` if your
+  animation ends sooner.
+- Items' shortcuts run once the menu has a `ShortcutRegistry`. In `handleKeyDown`, offer it the
+  keys no part took: `if let press = KeyPress(event), shortcuts.key(press) { return true }`.
+
+A picker (`select`, `combobox`, `command`) has `api.entries` left after filtering. Draw a label from
+`api.segments(for:)` to mark what matched, and `PickerKey.selectAll` and `.create` as options too when
+`api.listbox.visibleKeys` has them. Render its `list` part only beside something else, like a search
+field; otherwise its `content` is the list. Its field is a text editor, as below: select's shows
+`api.query`, the others' `api.text`, and all send edits to `api.setText`.
+
+`ZeroKitUIGallery/MenuDrawing.swift` draws any of these.
 
 ### Text fields
 
@@ -165,9 +205,12 @@ screen.
 - The name is `labelledBy`, then `label`, then, for roles such as buttons and options, the text inside.
   Those roles don't repeat that text as children, but do keep controls inside them.
 - `controls` links to the part's element or, if it isn't one, to the elements inside it.
+- A part drawn with `ui.textEditor` is a text field to VoiceOver whether it has focus or not. With the
+  `combobox` role it's a combo box, and without an editor that role is a pop-up button.
+- Asked to show a menu, a part passes it on to those around it, up to a context menu's area.
 - A tree item can be opened and closed by VoiceOver. That focuses it and sends Right or Left.
-- What AppKit has no attribute for (invalid, busy, read-only, "3 of 40", a menu item's check mark,
-  shortcuts) is custom content.
+- What AppKit has no attribute for (invalid, busy, read-only, "3 of 40", a menu item's or an option's
+  check mark, shortcuts) is custom content.
 - While a modal layer is open, only its content and the layers above it (`runtime.layers.scope`) are exposed.
 - A list that keeps focus and moves `activeDescendant` reports that item as focused. A text field stays
   the focus itself, and its list posts a selection change.
@@ -195,9 +238,10 @@ swift run ZeroKitUIGallery --check              # input and VoiceOver through a 
 swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas|popups` picks the page a window or snapshot shows. In a
+`--page controls|navigation|lists|canvas|popups|menus` picks the page a window or snapshot shows. In a
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
-`--page popups --dialog` a dialog with a popover and a toast over it.
+`--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
+`--open menu|context|menubar|select|search|combobox|dialog`.
 
 `--check` goes through every page, and exits 1 if anything fails.
 

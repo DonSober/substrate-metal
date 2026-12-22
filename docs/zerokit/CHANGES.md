@@ -148,5 +148,5 @@ blur on small groups.
 33. **Structured components.** `ZeroKitUI` (behaviors and primitives ported from UI SDK, Apache 2.0) and
     `ZeroKitUIAdapter` are new targets; see `UI.md`. In `ZeroKitMac`, `ZeroKitPageController.componentRuntime`
     (nil by default, and then nothing changes) lets the canvas project a component tree to
-    `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, and wake
-    for its timers. `ZeroKitAXElement` is no longer `final`, so component elements can subclass it.
+    `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, wake for
+    its timers, and send it the drag and release of a right press it took. `ZeroKitAXElement` is no longer `final`, so component elements can subclass it.
