@@ -1,4 +1,4 @@
-// Ported to Swift from UI SDK (https://github.com/vercel-labs/ui at 8485a13), packages/core/src/components/toast/{swipe,toast-dom}.ts and packages/core/src/foundation/motion/velocity.ts.
+// Ported to Swift from UI SDK (https://github.com/vercel-labs/ui at 8485a13), packages/core/src/components/toast/{swipe,toast-dom}.ts.
 // Copyright 2026 Vercel, Inc. Licensed under the Apache License, Version 2.0; see docs/zerokit/LICENSE-UI-SDK.
 // Modified: rewritten in Swift for ZeroKit. Speeds are in points per second.
 
@@ -59,46 +59,5 @@ public enum ToastSwipe {
       let distance = $0.along(moved)
       return distance >= threshold || distance > slop && $0.along(velocity) >= flick
     }
-  }
-}
-
-/// How fast the pointer moved along one axis as it let go: the slope of a curve fitted to its last
-/// 70 ms, or 0 when it had stopped.
-struct ToastSwipeVelocity {
-  private var samples: [(time: Double, position: Double)] = []
-
-  mutating func add(_ position: CGFloat, at time: Double) {
-    if let last = samples.last, time <= last.time { return }
-    samples.append((time, position))
-    if samples.count > 20 { samples.removeFirst() }
-  }
-
-  func velocity(at now: Double) -> CGFloat {
-    guard let newest = samples.last, now - newest.time <= 0.04 else { return 0 }
-    let recent = samples.filter { newest.time - $0.time <= 0.07 }.map { (t: ($0.time - newest.time) * 1000, x: $0.position) }
-    guard recent.count >= 2 else { return 0 }
-    return min(8000, max(-8000, (Self.quadratic(recent) ?? Self.linear(recent)) * 1000))
-  }
-
-  /// The slope at 0 of x = a + bt + ct². Three points fit any curve exactly, so it takes four.
-  private static func quadratic(_ samples: [(t: Double, x: Double)]) -> Double? {
-    guard samples.count >= 4 else { return nil }
-    func sum(_ power: Int) -> Double { samples.reduce(0) { $0 + pow($1.t, Double(power)) } }
-    func product(_ power: Int) -> Double { samples.reduce(0) { $0 + $1.x * pow($1.t, Double(power)) } }
-    let (s0, s1, s2, s3, s4) = (sum(0), sum(1), sum(2), sum(3), sum(4))
-    let (x0, x1, x2) = (product(0), product(1), product(2))
-    let determinant = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2)
-    guard abs(determinant) >= 1e-9 else { return nil }
-    let slope = s0 * (x1 * s4 - s3 * x2) - x0 * (s1 * s4 - s3 * s2) + s2 * (s1 * x2 - x1 * s2)
-    return slope / determinant
-  }
-
-  private static func linear(_ samples: [(t: Double, x: Double)]) -> Double {
-    let count = Double(samples.count)
-    let time = samples.reduce(0) { $0 + $1.t } / count
-    let position = samples.reduce(0) { $0 + $1.x } / count
-    let variance = samples.reduce(0) { $0 + ($1.t - time) * ($1.t - time) }
-    let covariance = samples.reduce(0) { $0 + ($1.t - time) * ($1.x - position) }
-    return variance > 0 ? covariance / variance : 0
   }
 }
