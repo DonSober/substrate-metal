@@ -31,8 +31,10 @@ import ZeroKitUI
   /// The parts on screen by the ID of their hit region.
   var refs: [String: PartRef] = [:]
   /// The pointer, or nil while it's off the canvas.
-  var pointer: CGPoint?
+  public internal(set) var pointer: CGPoint?
   var pointerModifiers: Modifiers = []
+  /// The text editors on screen, by the ID of the part each is in.
+  var editors: [String: Editor] = [:]
   /// The parts moved since the pointer was last checked against them.
   var hoverIsStale = false
   /// The system time that stands for `runtime.now == 0`, once a frame has been stepped.
@@ -127,6 +129,7 @@ import ZeroKitUI
     let roots = open[0].nodes
     open = []
     runtime.commit(roots)
+    editors = editors.filter { refs[$0.key] != nil }
     hoverIsStale = true
   }
 

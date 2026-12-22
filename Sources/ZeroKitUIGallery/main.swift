@@ -8,14 +8,18 @@ import ZeroKitMac
 //
 //     ZeroKitUIGallery                     opens a window
 //     ZeroKitUIGallery --check             plays input through a real canvas; prints JSON; exit 1 on failure
-//     ZeroKitUIGallery --snapshot out.png  renders a frame at 2x (--open opens the panel and the dialog)
+//     ZeroKitUIGallery --snapshot out.png  renders a frame at 2x
+//
+// `--page controls|navigation|lists|canvas` picks the page the first and last show; --open opens the
+// collapsible and the dialog in a snapshot.
 
 /// The canvas in a window that isn't shown, or the caller shows.
 @MainActor
-func makeGallery() throws -> (NSWindow, ZeroKitCanvasView, GalleryPage) {
+func makeGallery(page name: String? = nil) throws -> (NSWindow, ZeroKitCanvasView, GalleryPage) {
   let frame = NSRect(origin: .zero, size: GalleryPage.size)
   let canvas = try ZeroKitCanvasView(frame: frame)
   let page = GalleryPage()
+  if let name { page.pages.api.select(name) }
   canvas.controller = page
   let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
   window.isReleasedWhenClosed = false
@@ -25,14 +29,13 @@ func makeGallery() throws -> (NSWindow, ZeroKitCanvasView, GalleryPage) {
 }
 
 @MainActor
-func snapshot(to path: String, open: Bool) throws {
-  let (window, canvas, page) = try makeGallery()
+func snapshot(to path: String, page name: String?, open: Bool) throws {
+  let (window, canvas, page) = try makeGallery(page: name)
   defer { withExtendedLifetime(window) {} }
   canvas.followSystemAppearance = false
   canvas.isLightMode = true
-  _ = page.details
   if open {
-    page.details.api.setOpen(true, reason: .imperative)
+    page.controls.details.api.setOpen(true)
     page.dialog.api.setOpen(true, reason: .imperative)
   }
   // The second frame shows what binding the first one's parts changed.
@@ -48,9 +51,11 @@ func snapshot(to path: String, open: Bool) throws {
 @MainActor
 final class GalleryDelegate: NSObject, NSApplicationDelegate {
   private var shown: (NSWindow, ZeroKitCanvasView, GalleryPage)?
+  private let page: String?
+  init(page: String?) { self.page = page }
   func applicationDidFinishLaunching(_ notification: Notification) {
     do {
-      let gallery = try makeGallery()
+      let gallery = try makeGallery(page: page)
       shown = gallery
       gallery.0.center()
       gallery.0.makeKeyAndOrderFront(nil)
@@ -67,18 +72,25 @@ final class GalleryDelegate: NSObject, NSApplicationDelegate {
 MainActor.assumeIsolated {
   let arguments = CommandLine.arguments
   let app = NSApplication.shared
+  func value(after option: String) -> String? {
+    guard let index = arguments.firstIndex(of: option) else { return nil }
+    guard index + 1 < arguments.count else { fail("\(option) needs a value") }
+    return arguments[index + 1]
+  }
+  func fail(_ message: String) -> Never {
+    fputs("ZeroKitUIGallery: \(message)\n", stderr)
+    exit(64)
+  }
+  let page = value(after: "--page")
+  if let page, !GalleryPage.names.contains(page) { fail("pages are \(GalleryPage.names.joined(separator: ", "))") }
   do {
     if arguments.contains("--check") {
       app.setActivationPolicy(.prohibited)
-      exit(try runCheck() ? 0 : 1)
+      exit(try CheckRun().run() ? 0 : 1)
     }
-    if let index = arguments.firstIndex(of: "--snapshot") {
-      guard index + 1 < arguments.count else {
-        fputs("ZeroKitUIGallery: --snapshot needs a path\n", stderr)
-        exit(64)
-      }
+    if let path = value(after: "--snapshot") {
       app.setActivationPolicy(.prohibited)
-      try snapshot(to: arguments[index + 1], open: arguments.contains("--open"))
+      try snapshot(to: path, page: page, open: arguments.contains("--open"))
       exit(0)
     }
   } catch {
@@ -86,7 +98,7 @@ MainActor.assumeIsolated {
     exit(1)
   }
   app.setActivationPolicy(.regular)
-  let delegate = GalleryDelegate()
+  let delegate = GalleryDelegate(page: page)
   app.delegate = delegate
   app.run()
 }

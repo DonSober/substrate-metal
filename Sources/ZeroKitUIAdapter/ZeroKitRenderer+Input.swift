@@ -124,13 +124,15 @@ extension ZeroKitRenderer {
   }
 
   /// Scrolling, vertical and sideways, as the canvas hands it over. Goes to the part under the pointer.
+  /// The canvas doesn't say which modifiers are down; pass `NSEvent.modifierFlags` where they matter,
+  /// like for zooming.
   public func scroll(dx: Float = 0, dy: Float = 0, isPrecise: Bool = true, began: Bool = false, ended: Bool = false,
-                     isMomentum: Bool = false) -> Bool {
+                     isMomentum: Bool = false, modifiers: KeyModifiers = []) -> Bool {
     guard let pointer, owner(at: pointer) != .scene else { return false }
     sync()
     let phase: ScrollInput.Phase = !isPrecise ? .discrete : ended ? .ended : isMomentum ? .momentum : began ? .began : .changed
     return runtime.scroll(ScrollInput(
-      delta: CGVector(dx: CGFloat(dx), dy: CGFloat(dy)), at: pointer, phase: phase, modifiers: pointerModifiers, time: time))
+      delta: CGVector(dx: CGFloat(dx), dy: CGFloat(dy)), at: pointer, phase: phase, modifiers: Modifiers(modifiers), time: time))
   }
 
   private enum Owner { case part, scene }

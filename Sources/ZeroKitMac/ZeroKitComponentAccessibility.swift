@@ -248,7 +248,7 @@ public final class ZeroKitComponentHost {
     /// Relations between elements, once all of them exist.
     private func link(_ element: ZeroKitComponentElement) {
         let semantics = element.semantics
-        element.setAccessibilityLinkedUIElements(semantics.controls.flatMap { elements[$0] }.map { [$0] } ?? [])
+        element.setAccessibilityLinkedUIElements(semantics.controls.flatMap { runtime?.tree[$0] }.map(outermost) ?? [])
         element.setAccessibilitySharedFocusElements(semantics.activeDescendant.flatMap { elements[$0] }.map { [$0] } ?? [])
         guard let role = element.role, role.isCollection else { return }
         let inside = element.descendants
@@ -273,6 +273,11 @@ public final class ZeroKitComponentHost {
         }
         element.setAccessibilityColumnCount(columns)
         element.setAccessibilityColumnHeaderUIElements(inside.filter { $0.role == .columnHeader })
+    }
+
+    /// A part's element or, for one that is nothing by itself, those of the parts inside it.
+    private func outermost(_ node: ComponentNode) -> [ZeroKitComponentElement] {
+        elements[node.ref].map { [$0] } ?? node.children.flatMap(outermost)
     }
 
     func element(_ id: String) -> ZeroKitComponentElement? { ref(id).flatMap { elements[$0] } }
@@ -317,6 +322,15 @@ public final class ZeroKitComponentHost {
         guard let runtime else { return false }
         for part in runtime.tree.path(from: ref) where perform(.dismiss, on: part) { return true }
         return runtime.layers.escape(.accessibility(.dismiss))
+    }
+
+    /// Opens or closes a branch as its arrow keys do. WAI-ARIA has rows and tree items answer Right and
+    /// Left, while a press may also select.
+    fileprivate func disclose(_ isOpen: Bool, _ ref: PartRef) {
+        guard let runtime, runtime.focus(ref) else { return }
+        syncClock()
+        runtime.key(KeyPress(isOpen == (runtime.layoutDirection == .leftToRight) ? .right : .left))
+        canvas?.requestRender()
     }
 
     fileprivate func isInLayer(_ ref: PartRef) -> Bool {
@@ -461,6 +475,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         default: false
         }
     }
+    private var canDisclose: Bool { role == .treeItem && semantics.isExpanded != nil && !semantics.isDisabled }
     private var children: [ZeroKitComponentElement] { accessibilityChildren() as? [ZeroKitComponentElement] ?? [] }
     /// Those inside it, down to and including the edges of collections nested in it.
     fileprivate var descendants: [ZeroKitComponentElement] {
@@ -508,7 +523,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         setAccessibilityOrientation(semantics.orientation.map { $0 == .vertical ? .vertical : .horizontal } ?? .unknown)
         setAccessibilityIndex(semantics.position.map { $0 - 1 } ?? NSNotFound)
         if role == .treeItem {
-            setAccessibilityDisclosed(semantics.isExpanded ?? false)
+            super.setAccessibilityDisclosed(semantics.isExpanded ?? false)
             setAccessibilityDisclosureLevel((semantics.level ?? 1) - 1)
         }
         setAccessibilityCustomActions(semantics.customActions.map { action in
@@ -579,6 +594,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         case #selector(setAccessibilityValue(_:)):
             return (isText || isAdjustable) && !semantics.isDisabled && !semantics.isReadOnly
         case #selector(isAccessibilityExpanded): return semantics.isExpanded != nil
+        case #selector(setAccessibilityDisclosed(_:)): return canDisclose
         case #selector(isAccessibilitySelected): return semantics.isSelected != nil
         case #selector(isAccessibilityRequired): return semantics.isRequired || isText
         case #selector(isAccessibilityModal): return semantics.isModal
@@ -605,6 +621,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         switch attribute {
         case .value: isAccessibilitySelectorAllowed(#selector(setAccessibilityValue(_:)))
         case .focused: isAccessibilitySelectorAllowed(#selector(setAccessibilityFocused(_:)))
+        case .disclosing: canDisclose
         default: super.accessibilityIsAttributeSettable(attribute)
         }
     }
@@ -623,6 +640,13 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         return host.perform(.showMenu, on: ref) || (semantics.hasPopup != nil && host.perform(.press, on: ref))
     }
     public override func accessibilityPerformCancel() -> Bool { node != nil && host?.dismiss(ref) == true }
+    /// VoiceOver's own key for opening a row sets this.
+    public override func setAccessibilityDisclosed(_ isDisclosed: Bool) {
+        guard node != nil, canDisclose, isDisclosed != semantics.isExpanded else {
+            return super.setAccessibilityDisclosed(isDisclosed)
+        }
+        host?.disclose(isDisclosed, ref)
+    }
     public override func setAccessibilityValue(_ value: Any?) {
         guard node != nil, let value, isAccessibilitySelectorAllowed(#selector(setAccessibilityValue(_:))) else { return }
         // The part first; then the canvas's text editor, if it's in this one.
