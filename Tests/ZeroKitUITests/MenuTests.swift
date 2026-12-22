@@ -647,6 +647,49 @@ import XCTest
     XCTAssertEqual(announced, ["Cherry removed", "Apple removed", "kiwi removed"])
   }
 
+  /// Everything around the field in a dialog takes focus from it when pressed, the dialog itself too.
+  func testComboboxPressesInADialogKeepFocusInTheField() {
+    let screen = Screen()
+    var announced: [String] = []
+    screen.host.onAnnounce = { message, _ in announced.append(message) }
+    var reasons: [ChangeReason] = []
+    let around = dialog.make(id: "d", host: screen.host, options: DialogOptions(popup: PopupOptions(open: Control(initial: true))))
+    let box = combobox.make(id: "c", host: screen.host, options: ComboboxOptions(fruit) {
+      $0.popup.open.onChange = { reasons.append($1.reason) }
+    })
+    screen.nodes = { [self] in
+      [node(around.part(\.content), CGRect(x: 100, y: 100, width: 400, height: 400), z: 1, [
+        node(box.part(\.input), CGRect(x: 120, y: 120, width: 200, height: 30), z: 1),
+        node(box.part(\.trigger), CGRect(x: 320, y: 120, width: 30, height: 30), z: 1),
+        node(box.part(\.clear), CGRect(x: 350, y: 120, width: 30, height: 30), z: 1),
+        list(box, \.content, \.item, z: 2),
+      ])].filter { $0.part.isPresent }
+    }
+    screen.render()
+    let trigger = PartRef("c", "trigger")
+    screen.click(trigger)
+    XCTAssertTrue(box.api.isOpen)
+    XCTAssertEqual(screen.host.focused, field)
+    screen.click(trigger)
+    XCTAssertFalse(box.api.isOpen)
+    box.api.setText("e")
+    screen.advance(0.4)
+    box.api.setText("er")
+    screen.advance(0.4)
+    XCTAssertEqual(announced, [])
+    screen.advance(0.2)
+    XCTAssertEqual(announced, ["2 results"])
+    screen.click(PartRef("c", "clear"))
+    XCTAssertTrue(box.api.isOpen)
+    screen.click(PartRef("c", "item", "cherry"))
+    XCTAssertEqual(box.api.text, "Cherry")
+    XCTAssertEqual(screen.host.focused, field)
+    // Escape is the dialog's once the list is closed.
+    screen.keys(.escape)
+    XCTAssertFalse(around.api.isOpen)
+    XCTAssertEqual(reasons, [.triggerPress, .triggerPress, .inputChange, .itemPress])
+  }
+
   func testComboboxMakesOptions() async {
     let screen = Screen()
     var made: [String] = []
