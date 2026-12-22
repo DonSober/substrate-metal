@@ -70,3 +70,10 @@ extension KeyPress {
     return by == 0 ? nil : Int(by)
   }
 }
+
+extension CGRect {
+  /// How far a point is from the nearest edge, or 0 inside.
+  func manipulationDistance(to point: CGPoint) -> CGFloat {
+    hypot(max(minX - point.x, 0, point.x - maxX), max(minY - point.y, 0, point.y - maxY))
+  }
+}
