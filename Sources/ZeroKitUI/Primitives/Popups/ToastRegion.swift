@@ -133,7 +133,7 @@ public struct ToastStack: Equatable, Sendable {
   /// Where focus was before it came in.
   private var returnTarget: PartRef?
   private var wasBroughtIn = false
-  private var press: (id: String, start: CGPoint, axis: Axis?, x: ToastSwipeVelocity, y: ToastSwipeVelocity)?
+  private var press: (id: String, start: CGPoint, axis: Axis?, x: VelocityTracker, y: VelocityTracker)?
 
   init(_ context: PrimitiveContext<ToastRegionOptions, ToastRegionState>) {
     self.context = context
@@ -403,7 +403,7 @@ public struct ToastStack: Equatable, Sendable {
     switch input.phase {
     case .down:
       guard input.button == 0, let item = context.state.item(id), !item.isLeaving, item.toast.isDismissible else { return false }
-      press = (id, input.location, nil, ToastSwipeVelocity(), ToastSwipeVelocity())
+      press = (id, input.location, nil, VelocityTracker(), VelocityTracker())
       track(input)
       return true
     case .move:

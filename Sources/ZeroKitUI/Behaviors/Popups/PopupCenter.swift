@@ -169,6 +169,7 @@ import Foundation
   /// above it used up.
   func pressOutside(_ popup: Popup, _ event: InputEvent) -> Bool {
     var pass = continued(event, at: popup.order)
+    if popup.rules.ignoresOutsidePress(event) { return pass.isConsumed }
     if popup.kind.shieldsBeneath, pass.isConsumed { pass.isStopped = true }
     let isHeard = !pass.isStopped
     if isHeard {

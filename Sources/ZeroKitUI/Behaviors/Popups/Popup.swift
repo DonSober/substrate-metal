@@ -68,6 +68,11 @@ public struct PopupCloseRequest {
   public var onChange: @MainActor (Bool) -> Void = { _ in }
   /// The pointer went down on a trigger it rests on, even on a part inside that took the press.
   public var onPressWhileHovered: @MainActor (_ trigger: String, InputEvent) -> Void = { _, _ in }
+  /// What it opens from is an area around other parts, like a context menu's. A press there is
+  /// outside, and focus goes back to what had it rather than to the area.
+  public var opensFromArea = false
+  /// Leaves a press outside it alone, like a secondary one that moves an open context menu.
+  public var ignoresOutsidePress: @MainActor (InputEvent) -> Bool = { _ in false }
   public init() {}
 }
 
@@ -107,6 +112,8 @@ public struct PopupCloseRequest {
   private(set) var triggers: [String: Trigger] = [:]
   /// How it was opened last.
   public private(set) var opener: PopupOpener
+  /// Why it closed last.
+  private(set) var closeReason = ChangeReason.imperative
   private var openAnchor: PopupAnchor?
   private var lastAnchor: CGRect?
   private var insideAt: (anchor: CGRect, viewport: CGRect)?
@@ -116,6 +123,7 @@ public struct PopupCloseRequest {
   private var isBound = false
   private var isDestroyed = false
   private var releaseLayer: Cleanup?
+  private var unsubscribe: Cleanup?
   private(set) var order = 0
   /// The popup it opened from inside of.
   public private(set) weak var parent: Popup?
@@ -160,6 +168,38 @@ public struct PopupCloseRequest {
     openedWithoutTrigger = state.open
     context.onDestroy(context.store.subscribe { [weak self] _, _ in self?.stateChanged() })
     context.onDestroy { [weak self] in self?.destroy() }
+  }
+
+  /// A popup whose state is one of several a primitive keeps, like a submenu's. Its `open` is
+  /// uncontrolled. Call `destroy()` at the end.
+  init<State: Equatable>(
+    id: String, host: any UIHost, kind: PopupKind, content: PartRef, store: Store<State>, state: StateLink<PopupState>,
+    options: @escaping @MainActor () -> PopupOptions
+  ) {
+    self.id = id
+    self.kind = kind
+    self.content = content
+    self.host = host
+    center = PopupCenter.of(host)
+    readOptions = options
+    readState = state.get
+    let write: ((inout PopupState) -> Void) -> Void = { body in
+      var next = state.get()
+      body(&next)
+      state.set(next)
+    }
+    self.write = write
+    ask = { open, _, _, _ in
+      write { $0.open = open }
+      return true
+    }
+    let start = state.get()
+    wasOpen = start.open
+    laidModality = start.modality
+    opener = start.open ? .initial : .imperative
+    isFocusPending = start.open && kind.focusesFromStart
+    openedWithoutTrigger = start.open
+    unsubscribe = store.subscribe { [weak self] _, _ in self?.stateChanged() }
   }
 
   /// A popup on its own. Call `sync()` when what `options` returns changed, and `destroy()` at the end.
@@ -279,7 +319,9 @@ public struct PopupCloseRequest {
     }
   }
 
-  private func takeOver(_ request: PopupOpenRequest) {
+  /// Gives the open one another trigger, payload and anchor, wherever those are from.
+  func takeOver(_ request: PopupOpenRequest) {
+    if rules.opensFromArea, let focused = host.focused, !contains(focused) { rememberFocus() }
     openAnchor = request.anchor
     write { $0.trigger = request.trigger }
     change(payload: request.payload, request)
@@ -338,7 +380,7 @@ public struct PopupCloseRequest {
     rememberFocus()
     // A key pressed away from the trigger opened it from where focus was, unless that was a popup
     // that just closed.
-    openedWithoutTrigger = opener == .imperative
+    openedWithoutTrigger = opener == .imperative || rules.opensFromArea
       || openedByKey && before != nil && cameFrom == nil && inherited.isEmpty
         && !(returnTrigger.map { host.isInside(before!, $0) } ?? false)
     presence.set(true)
@@ -348,6 +390,7 @@ public struct PopupCloseRequest {
   private func closed() {
     let closed = requested ?? (PopupResult(reason: .imperative, source: .programmatic), kind.returnsFocus ? .now : .never, false)
     requested = nil
+    closeReason = closed.result.reason
     let hadFocus = host.focused.map { host.part($0) == nil || contains($0) } ?? true
     rules.onChange(false)
     // Popups opened from inside close first, so their focus returns in here before it leaves.
@@ -409,6 +452,8 @@ public struct PopupCloseRequest {
   /// Stops everything. A primitive does it for its popup.
   public func destroy() {
     isDestroyed = true
+    unsubscribe?()
+    unsubscribe = nil
     hover.clear()
     presence.stop()
     isShowing = false
@@ -495,7 +540,7 @@ public struct PopupCloseRequest {
   func lay(order: Int, usable: [PartRef]) {
     self.order = order
     var branches = triggers.values.filter { kind.openers.contains(.press) && !$0.isDisabled() }.map(\.ref)
-    if let triggerRef { branches.append(triggerRef) }
+    if let triggerRef, !rules.opensFromArea { branches.append(triggerRef) }
     releaseLayer = host.layers.push(LayerStack.Layer(
       content: content, branches: branches + rules.usable() + usable, isModal: state.modality == .full,
       onEscape: { [weak self] event in
