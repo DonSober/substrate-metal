@@ -22,6 +22,7 @@ public final class ZeroKitComponentHost {
     private var hasFocusNotice = false
 
     private var ids: [String: PartRef] = [:]
+    private var windowNotices: [NSObjectProtocol] = []
     private var idsGeneration: UInt64?
     private var elements: [PartRef: ZeroKitComponentElement] = [:]
     private var reported: [PartRef: Facts] = [:]
@@ -32,6 +33,8 @@ public final class ZeroKitComponentHost {
     public var onNotification: ((String?, NSAccessibility.Notification) -> Void)?
 
     init(canvas: ZeroKitCanvasView) { self.canvas = canvas }
+
+    deinit { for notice in windowNotices { NotificationCenter.default.removeObserver(notice) } }
 
     var runtime: UIRuntime? { canvas?.controller?.componentRuntime }
 
@@ -51,7 +54,19 @@ public final class ZeroKitComponentHost {
         wake?.invalidate()
         wake = nil
         clockOffset = nil
+        for notice in windowNotices { NotificationCenter.default.removeObserver(notice) }
+        windowNotices = []
         guard let runtime else { return }
+        // For any window, compared as it's posted: the canvas may move to another one.
+        for (name, isKey) in [(NSWindow.didBecomeKeyNotification, true), (NSWindow.didResignKeyNotification, false)] {
+            windowNotices.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] notice in
+                let window = (notice.object as? NSWindow).map(ObjectIdentifier.init)
+                MainActor.assumeIsolated {
+                    guard let self, let own = self.canvas?.window, ObjectIdentifier(own) == window else { return }
+                    self.attached?.windowChanged(isKey: isKey)
+                }
+            })
+        }
         runtime.reducesMotion = canvas?.reduceMotion ?? false
         runtime.onInvalidate = { [weak self] in self?.canvas?.requestRender() }
         runtime.onAnnounce = { [weak self] in self?.announce($0, $1) }

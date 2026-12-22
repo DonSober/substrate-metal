@@ -30,6 +30,8 @@ import Foundation
   }
 
   public private(set) var layers: [Layer] = []
+  /// Parts that stay usable whatever is open, like a region of toasts.
+  public var persistent: [PartRef] = []
   public init() {}
 
   public func push(_ layer: Layer) -> Cleanup {
@@ -43,9 +45,9 @@ import Foundation
   public var modal: PartRef? { layers.last(where: \.isModal)?.content }
 
   /// While a modal layer is open, what can be used: its content and that of every layer above it,
-  /// like a select's list opened from a dialog. Nil when everything can.
+  /// like a select's list opened from a dialog, and the persistent parts. Nil when everything can.
   public var scope: [PartRef]? {
-    layers.lastIndex(where: \.isModal).map { layers[$0...].map(\.content) }
+    layers.lastIndex(where: \.isModal).map { layers[$0...].map(\.content) + persistent }
   }
 
   public func escape(_ event: InputEvent) -> Bool {

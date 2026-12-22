@@ -23,6 +23,23 @@ public struct PartRef: Hashable, Sendable, CustomStringConvertible {
 
 public enum AnnouncementPriority: Sendable { case polite, assertive }
 
+/// Hears what goes on across the whole canvas, which parts, hearing only their own input, can't.
+public struct HostObserver {
+  /// After the host dealt with a pointer event.
+  public var pointer: @MainActor (PointerInput) -> Void
+  /// After focus moved or was lost.
+  public var focus: @MainActor (PartRef?) -> Void
+  /// The window became key, or stopped being it.
+  public var window: @MainActor (_ isKey: Bool) -> Void
+  public init(pointer: @escaping @MainActor (PointerInput) -> Void = { _ in },
+              focus: @escaping @MainActor (PartRef?) -> Void = { _ in },
+              window: @escaping @MainActor (_ isKey: Bool) -> Void = { _ in }) {
+    self.pointer = pointer
+    self.focus = focus
+    self.window = window
+  }
+}
+
 /// What behaviors need from the outside, in place of the DOM. `UIRuntime` is the one there
 /// is; the ZeroKit adapter feeds it input and draws its tree.
 @MainActor public protocol UIHost: AnyObject {
@@ -49,6 +66,7 @@ public enum AnnouncementPriority: Sendable { case polite, assertive }
   /// Scrolls a part into view.
   func reveal(_ ref: PartRef)
 
+  func observe(_ observer: HostObserver) -> Cleanup
   /// Asks for another frame.
   func invalidate()
   func after(_ seconds: Double, _ body: @escaping Cleanup) -> Cleanup

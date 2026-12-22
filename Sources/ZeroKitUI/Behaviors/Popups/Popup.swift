@@ -657,7 +657,7 @@ public struct PopupCloseRequest {
   private func isOnTrigger(_ ref: PartRef) -> Bool {
     if let triggerRef, host.isInside(ref, triggerRef) { return true }
     guard host.lastInput != .keyboard else { return false }
-    if (rules.usable() + center.persistent).contains(where: { host.isInside(ref, $0) }) { return true }
+    if (rules.usable() + host.layers.persistent).contains(where: { host.isInside(ref, $0) }) { return true }
     return kind.openers.contains(.press) && triggers.values.contains { !$0.isDisabled() && host.isInside(ref, $0.ref) }
   }
 
@@ -699,7 +699,9 @@ public struct PopupCloseRequest {
 
   /// The stop outside the popup that Tab goes to from `origin`, past the last one wrapping.
   private func stop(after origin: PartRef?, _ isBackward: Bool) -> PartRef? {
-    let stops = host.tabStops(in: host.layers.modal.flatMap { $0 == content ? nil : $0 }).filter { !contains($0) }
+    let stops = host.tabStops(in: nil).filter { stop in
+      !contains(stop) && host.layers.scope?.contains { host.isInside(stop, $0) } ?? true
+    }
     return Self.step(from: origin, in: stops, isBackward, host) ?? (isBackward ? stops.last : stops.first)
   }
 

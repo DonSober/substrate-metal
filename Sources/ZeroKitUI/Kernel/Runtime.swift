@@ -36,6 +36,7 @@ import Foundation
   private var pointerLocation: CGPoint = .zero
   private var timers: [(id: Int, due: Double, body: Cleanup)] = []
   private var frames: [(id: Int, body: @MainActor (Double) -> Bool)] = []
+  private var observers: [(id: Int, observer: HostObserver)] = []
   private var nextID = 0
 
   public init(viewport: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600), now: Double = 0) {
@@ -65,7 +66,7 @@ import Foundation
     hovered.removeAll { tree[$0] == nil }
     if let focused, tree[focused] == nil {
       self.focused = nil
-      onFocusChange(nil)
+      focusMoved()
     }
   }
 
@@ -140,15 +141,39 @@ import Foundation
     // The part losing focus may have sent it elsewhere.
     guard focused == ref else { return false }
     if let ref { part(ref)?.focusChanged(FocusInput(isFocused: true, other: old, source: source)) }
-    onFocusChange(focused)
+    focusMoved()
     invalidate()
     return true
+  }
+
+  private func focusMoved() {
+    onFocusChange(focused)
+    for entry in observers { entry.observer.focus(focused) }
+  }
+
+  public func observe(_ observer: HostObserver) -> Cleanup {
+    nextID += 1
+    let id = nextID
+    observers.append((id, observer))
+    return { [weak self] in self?.observers.removeAll { $0.id == id } }
+  }
+
+  /// The window became key, or stopped being it.
+  public func windowChanged(isKey: Bool) {
+    if !isKey { cancelInput() }
+    for entry in observers { entry.observer.window(isKey) }
   }
 
   // MARK: Input
 
   /// Returns whether a part or layer took the event.
   @discardableResult public func pointer(_ input: PointerInput) -> Bool {
+    let taken = route(input)
+    for entry in observers { entry.observer.pointer(input) }
+    return taken
+  }
+
+  private func route(_ input: PointerInput) -> Bool {
     let event = InputEvent.pointer(input)
     if input.phase != .cancel { pointerLocation = input.location }
     if let captured {

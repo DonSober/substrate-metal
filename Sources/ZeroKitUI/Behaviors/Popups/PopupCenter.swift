@@ -1,15 +1,12 @@
 // Ported to Swift from UI SDK (https://github.com/vercel-labs/ui at 8485a13), packages/core/src/foundation/platform/layers.ts and foundation/popups/popup-features.ts.
 // Copyright 2026 Vercel, Inc. Licensed under the Apache License, Version 2.0; see docs/zerokit/LICENSE-UI-SDK.
-// Modified: rewritten in Swift for ZeroKit. One per host, on top of its LayerStack. It hears focus, the pointer and the window from the adapter.
+// Modified: rewritten in Swift for ZeroKit. One per host, on top of its LayerStack. It hears focus, the pointer and the window by observing the host.
 
 import CoreGraphics
 import Foundation
 
 /// What the popups of one host share: which are open, which tooltip is warm, and what goes on
 /// outside their own parts.
-///
-/// A part hears only its own input, so whoever feeds the host calls `pointer(_:)` after each
-/// pointer event, `focusChanged()` whenever focus moved, and `windowChanged(isKey:)`.
 @MainActor public final class PopupCenter {
   private static let centers = NSMapTable<AnyObject, PopupCenter>.weakToStrongObjects()
   public static func of(_ host: any UIHost) -> PopupCenter {
@@ -26,7 +23,6 @@ import Foundation
   /// Animating out, so no longer fit to take focus.
   private var leaving: [Popup] = []
   private var triggered: [Weak] = []
-  private(set) var persistent: [PartRef] = []
   private var windowListeners: [Int: @MainActor (Bool) -> Void] = [:]
   private var nextID = 0
   private(set) var hearsPointer = false
@@ -60,24 +56,24 @@ import Foundation
   private init(host: any UIHost) {
     self.host = host
     warmth = HoverWarmth(host: host)
+    _ = host.observe(HostObserver(
+      pointer: { [weak self] in self?.pointer($0) }, focus: { [weak self] _ in self?.focusChanged() },
+      window: { [weak self] in self?.windowChanged(isKey: $0) }))
   }
 
-  // MARK: From the adapter
+  // MARK: From the host
 
-  /// Call after the host took a pointer event.
-  public func pointer(_ input: PointerInput) {
+  private func pointer(_ input: PointerInput) {
     hearsPointer = true
     for popup in hoverable { popup.hover.moved(input) }
   }
 
-  /// Call when the host's focus moved or was lost.
-  public func focusChanged() {
+  private func focusChanged() {
     for popup in hoverable { popup.focusChanged() }
     for popup in open.reversed() where popup.isShowing { popup.focusChanged() }
   }
 
-  /// The window became key or stopped being it.
-  public func windowChanged(isKey: Bool) {
+  private func windowChanged(isKey: Bool) {
     if !isKey {
       for popup in open.reversed() where popup.kind.closesOnWindowBlur {
         popup.close(PopupCloseRequest(reason: .windowBlur, focus: .never))
@@ -93,13 +89,13 @@ import Foundation
     return { [weak self] in self?.windowListeners[id] = nil }
   }
 
-  /// Keeps presses in a part from closing popups, like in a region of toasts.
+  /// Keeps a part usable under a modal popup, and presses in it from closing any, like in a region of toasts.
   public func keepUsable(_ ref: PartRef) -> Cleanup {
-    persistent.append(ref)
+    host.layers.persistent.append(ref)
     layAgain(from: open.first)
     return { [weak self] in
-      guard let self, let index = persistent.firstIndex(of: ref) else { return }
-      persistent.remove(at: index)
+      guard let self, let index = host.layers.persistent.firstIndex(of: ref) else { return }
+      host.layers.persistent.remove(at: index)
       layAgain(from: open.first)
     }
   }
@@ -160,7 +156,7 @@ import Foundation
   private var order = 0
   private func lay(_ popup: Popup) {
     order += 1
-    popup.lay(order: order, usable: persistent)
+    popup.lay(order: order, usable: host.layers.persistent)
   }
 
   private func restack() {

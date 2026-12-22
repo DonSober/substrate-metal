@@ -11,7 +11,6 @@ import XCTest
     var nodes: () -> [ComponentNode] = { [] }
     var said: [String] = []
     init() {
-      host.onFocusChange = { [unowned self] _ in PopupCenter.of(host).focusChanged() }
       host.onAnnounce = { [unowned self] text, _ in said.append(text) }
     }
     func render() {
@@ -27,7 +26,6 @@ import XCTest
     func pointer(_ phase: PointerInput.Phase, _ x: CGFloat, _ y: CGFloat) {
       let input = PointerInput(phase, at: CGPoint(x: x, y: y), time: host.now)
       host.pointer(input)
-      PopupCenter.of(host).pointer(input)
       render()
     }
     func click(_ x: CGFloat, _ y: CGFloat) {
