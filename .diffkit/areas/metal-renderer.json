@@ -1,0 +1,55 @@
+{
+  "name": "Metal renderer",
+  "icon": "layers",
+  "tagline": "ZeroKit's Metal drawing layer",
+  "summary": "ZeroKit's compositor, shaders, glyph atlas and text input helpers, copied into the repository and owned here, that draw nearly everything the app shows.",
+  "paths": [
+    "Sources/ZeroKitCore/**"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Render context",
+      "note": "Scenes add rectangles, glass, shadows and text to a render context."
+    },
+    {
+      "kind": "server",
+      "label": "Compositor",
+      "note": "The compositor turns draw commands into GPU work."
+    },
+    {
+      "kind": "storage",
+      "label": "Glyph atlas",
+      "note": "Text is measured and drawn from a CoreText glyph atlas."
+    },
+    {
+      "kind": "client",
+      "label": "Shaders",
+      "note": "Metal shaders handle blur, glass and blitting."
+    }
+  ],
+  "features": [
+    {
+      "name": "Draw primitives",
+      "summary": "Rectangles, rounded clips, liquid glass, shadows and text."
+    },
+    {
+      "name": "Glyph atlas",
+      "summary": "Geist and Geist Mono text measured and rasterized for Metal."
+    },
+    {
+      "name": "Compositor",
+      "summary": "Layer ordering, blur pyramid and the drawable presentation."
+    },
+    {
+      "name": "Text input",
+      "summary": "Text editor state and the macOS text input bridge for search."
+    },
+    {
+      "name": "Texture pool",
+      "summary": "Reusable textures for blurred backdrops and images."
+    }
+  ],
+  "dependsOn": [],
+  "outside": []
+}

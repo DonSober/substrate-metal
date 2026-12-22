@@ -1,0 +1,76 @@
+{
+  "name": "Invoice tables",
+  "icon": "layers",
+  "tagline": "Grouped invoice tables that sort, fold and morph",
+  "summary": "Shows invoices as titled tables for overdue, current and upcoming work, with sortable columns, Show more and Show less, and tables that fold away as groups change.",
+  "paths": [
+    "Sources/SubstrateCore/Scene/DocTableScene.swift",
+    "Sources/SubstrateCore/Geometry/DocTableMetrics.swift",
+    "Sources/SubstrateCore/Geometry/TableFit.swift",
+    "Sources/SubstrateCore/Geometry/ListLayout.swift",
+    "Sources/SubstrateCore/Motion/ColumnFit.swift",
+    "Sources/SubstrateCore/Motion/RowBatch.swift",
+    "Sources/SubstrateCore/Motion/RowMorph.swift",
+    "Sources/SubstrateCore/Motion/SectionFold.swift",
+    "Sources/SubstrateCore/Motion/LabelMorph.swift",
+    "Sources/SubstrateCore/Motion/HeaderMotion.swift",
+    "Sources/SubstrateCore/Motion/HeaderTab.swift",
+    "Sources/SubstrateCore/Motion/RowHover.swift",
+    "Sources/SubstrateCore/Motion/LetterMorph.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Grouped table",
+      "note": "A slot draws its group's header, column header and rows.",
+      "path": "Sources/SubstrateCore/Scene/DocTableScene.swift"
+    },
+    {
+      "kind": "client",
+      "label": "Column fit",
+      "note": "Columns settle on the width the shown rows need."
+    },
+    {
+      "kind": "client",
+      "label": "Row morphs",
+      "note": "Rows morph between the invoices a slot shows as groups move."
+    },
+    {
+      "kind": "component",
+      "label": "Fold away",
+      "note": "A table no longer needed folds down to one row and leaves."
+    }
+  ],
+  "features": [
+    {
+      "name": "Grouped tables",
+      "summary": "Invoices are grouped by when they are overdue, due in the period or due soon."
+    },
+    {
+      "name": "Column sorting",
+      "summary": "A header cycles ascending, descending and the group's own order."
+    },
+    {
+      "name": "Show more and less",
+      "summary": "Rows reveal or hide five at a time."
+    },
+    {
+      "name": "Column fit",
+      "summary": "Each table sizes its columns to the widest cells it shows."
+    },
+    {
+      "name": "Row morphing",
+      "summary": "A table that takes another group morphs its title and rows in place."
+    },
+    {
+      "name": "Folding tables",
+      "summary": "Tables no longer needed fold away from the bottom up."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "theme-assets"
+  ],
+  "outside": []
+}

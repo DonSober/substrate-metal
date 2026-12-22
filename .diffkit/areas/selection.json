@@ -1,0 +1,49 @@
+{
+  "name": "Selection and bulk actions",
+  "icon": "actions",
+  "tagline": "Pick invoices and act on them together",
+  "summary": "Lets people tick invoices in a table and brings up a floating bar of bulk actions above the list.",
+  "paths": [
+    "Sources/SubstrateCore/Scene/SelectionBarScene.swift",
+    "Sources/SubstrateCore/Geometry/SelectionBarLayout.swift",
+    "Sources/SubstrateCore/Motion/SelectionBarMotion.swift",
+    "Sources/SubstrateCore/Motion/SelectionFills.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Row checkbox",
+      "note": "Hovering or selecting shows checkboxes and row stripes."
+    },
+    {
+      "kind": "client",
+      "label": "Selection fills",
+      "note": "Fills slide in behind the selected rows."
+    },
+    {
+      "kind": "component",
+      "label": "Selection bar",
+      "note": "A floating bar rises with the count and bulk actions."
+    }
+  ],
+  "features": [
+    {
+      "name": "Tick to select",
+      "summary": "Clicking a row's checkbox, or the row while selecting, adds it to the selection."
+    },
+    {
+      "name": "Selection bar",
+      "summary": "A floating bar shows how many invoices are selected and offers bulk actions."
+    },
+    {
+      "name": "Selection fills",
+      "summary": "Selected rows are marked by a fill that moves with them."
+    }
+  ],
+  "dependsOn": [
+    "invoice-tables",
+    "page-model",
+    "motion-engine"
+  ],
+  "outside": []
+}

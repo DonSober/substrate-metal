@@ -1,0 +1,61 @@
+{
+  "name": "Heat map and timeline",
+  "icon": "display",
+  "tagline": "A calendar of activity you can scrub through",
+  "summary": "Shows every day with invoice activity as a heat tile, with a timeline under it for moving through years and a tooltip for the day under the pointer.",
+  "paths": [
+    "Sources/SubstrateCore/Heatmap.swift",
+    "Sources/SubstrateCore/Scene/HeatmapScene.swift",
+    "Sources/SubstrateCore/Scene/TimelineScene.swift",
+    "Sources/SubstrateCore/Geometry/HeatmapGeometry.swift",
+    "Sources/SubstrateCore/Model/HeatDays.swift",
+    "Sources/SubstrateCore/Motion/MapMotion.swift",
+    "Sources/SubstrateCore/Motion/HeatmapHover.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Heat tiles",
+      "note": "One tile per day is coloured by how much was collected, due or drafted."
+    },
+    {
+      "kind": "client",
+      "label": "Swipe to move",
+      "note": "Sideways swipes settle the map on a week."
+    },
+    {
+      "kind": "component",
+      "label": "Timeline brush",
+      "note": "A brush over the timeline shows the weeks on view and can be dragged."
+    },
+    {
+      "kind": "component",
+      "label": "Day tooltip",
+      "note": "The tile under the pointer pops and a tooltip names what happened."
+    }
+  ],
+  "features": [
+    {
+      "name": "Activity heat map",
+      "summary": "Days are shaded by the amount of invoice activity on them."
+    },
+    {
+      "name": "Swipe and settle",
+      "summary": "Two-finger swipes move the map through time and settle on a week."
+    },
+    {
+      "name": "Timeline scrubber",
+      "summary": "A five-and-a-half-year track shows where the map sits and jumps there."
+    },
+    {
+      "name": "Day tooltip",
+      "summary": "Hovering a day says what was collected, due or drafted."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "theme-assets"
+  ],
+  "outside": []
+}

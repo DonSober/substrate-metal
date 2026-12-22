@@ -1,0 +1,57 @@
+{
+  "name": "Motion engine",
+  "icon": "actions",
+  "tagline": "Motion's springs, tweens and inertia in Swift",
+  "summary": "A Swift port of Motion's solvers and the scroll model built on them, so the app moves the way the web reference does.",
+  "paths": [
+    "Sources/SubstrateMotion/**",
+    "Sources/SubstrateCore/Motion/ScrollPosition.swift",
+    "Sources/ZeroKitCore/Input/MomentumFriction.swift",
+    "Sources/ZeroKitCore/Input/ScrollResampler.swift"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Motion value",
+      "note": "A value animates to a new target keeping its current velocity."
+    },
+    {
+      "kind": "client",
+      "label": "Solvers",
+      "note": "Springs, tweens and inertia are stepped analytically."
+    },
+    {
+      "kind": "client",
+      "label": "Scroll position",
+      "note": "Trackpad, wheel and programmatic scrolls share one scroll model."
+    }
+  ],
+  "features": [
+    {
+      "name": "Spring solver",
+      "summary": "A line-for-line port of Motion's spring generator."
+    },
+    {
+      "name": "Tween and inertia",
+      "summary": "Motion's easing curves and inertia decay ported and tested."
+    },
+    {
+      "name": "Sampled springs",
+      "summary": "Springs turned into piecewise-linear curves for letter morphs."
+    },
+    {
+      "name": "Scroll model",
+      "summary": "Trackpad deltas, eased wheel notches, programmatic springs and elastic edges."
+    },
+    {
+      "name": "Momentum friction",
+      "summary": "Extra damping on the system's scroll momentum so flicks coast less far."
+    },
+    {
+      "name": "Scroll resampling",
+      "summary": "Trackpad deltas are resampled to one movement per display frame."
+    }
+  ],
+  "dependsOn": [],
+  "outside": []
+}

@@ -1,0 +1,40 @@
+{
+  "name": "Tests",
+  "icon": "reviews",
+  "tagline": "Checks for the model, motion and rendering",
+  "summary": "Unit tests for the page state, grouping, geometry, scrolling, selection and motion solvers, with fixtures recorded from Motion.",
+  "paths": [
+    "Tests/**"
+  ],
+  "flow": [
+    {
+      "kind": "tool",
+      "label": "Core tests",
+      "note": "Tests cover page state, grouping, geometry, scrolling and selection."
+    },
+    {
+      "kind": "tool",
+      "label": "Motion tests",
+      "note": "Tests compare the Swift solvers with samples recorded from Motion."
+    }
+  ],
+  "features": [
+    {
+      "name": "Page state tests",
+      "summary": "Period, layout, search, sorting, selection and grouping behaviour."
+    },
+    {
+      "name": "Geometry tests",
+      "summary": "Layout and table metrics checked against expected values."
+    },
+    {
+      "name": "Motion parity tests",
+      "summary": "Springs, tweens and inertia match recorded Motion samples."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine"
+  ],
+  "outside": []
+}
