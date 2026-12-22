@@ -1,0 +1,69 @@
+import CoreGraphics
+import XCTest
+@testable import ZeroKitUI
+
+/// The smallest primitive there is. Copy its shape.
+private struct DisclosureOptions { var open = Control(initial: false); var isDisabled = false }
+private struct DisclosureState: Equatable { var open: Bool; var isDisabled = false }
+@MainActor private final class DisclosureApi {
+  private let context: PrimitiveContext<DisclosureOptions, DisclosureState>
+  init(_ context: PrimitiveContext<DisclosureOptions, DisclosureState>) { self.context = context }
+  @discardableResult func setOpen(_ open: Bool, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
+    context.change(\.open, \.open, to: open, reason: reason, event: event)
+  }
+}
+@MainActor private struct DisclosureSlots {
+  let trigger = Slot<DisclosureState, DisclosureApi, Void>(
+    "trigger", role: { _ in .button }, focus: { _ in .tabStop },
+    semantics: { part in
+      Semantics { $0.isExpanded = part.state.open; $0.isDisabled = part.state.isDisabled; $0.controls = part.ref("panel") }
+    },
+    press: { part, event in part.api.setOpen(!part.state.open, reason: .triggerPress, event: event) })
+  let panel = Slot<DisclosureState, DisclosureApi, Void>("panel", role: { _ in .region }, present: { $0.state.open })
+}
+@MainActor private let disclosure = definePrimitive(
+  name: "disclosure",
+  state: { DisclosureState(open: $0.open.start) },
+  sync: { (options: DisclosureOptions, state: inout DisclosureState) in
+    options.open.sync(&state.open)
+    state.isDisabled = options.isDisabled
+  },
+  api: DisclosureApi.init, slots: DisclosureSlots())
+
+/// Upstream's change rules, which fail silently: a component that ignores them still looks right.
+@MainActor final class KernelTests: XCTestCase {
+  func testACanceledOrControlledChangeLeavesStateAlone() {
+    let host = UIRuntime()
+    var asked: [Bool] = []
+    let controlled = disclosure.make(id: "a", host: host, options: DisclosureOptions(
+      open: Control(value: false, onChange: { open, _ in asked.append(open) })))
+    XCTAssertTrue(controlled.api.setOpen(true))
+    XCTAssertEqual(asked, [true])
+    XCTAssertFalse(controlled.state.open)
+    controlled.setOptions(DisclosureOptions(open: Control(value: true, onChange: { _, _ in })))
+    XCTAssertTrue(controlled.state.open)
+
+    let canceled = disclosure.make(id: "b", host: host, options: DisclosureOptions(
+      open: Control(initial: false, onChange: { _, details in details.cancel() })))
+    XCTAssertFalse(canceled.api.setOpen(true))
+    XCTAssertFalse(canceled.state.open)
+  }
+
+  func testAPressReachesThePartFromThePointerKeysAndVoiceOver() {
+    let host = UIRuntime()
+    var sources: [ChangeSource] = []
+    let instance = disclosure.make(id: "a", host: host, options: DisclosureOptions(
+      open: Control(initial: false, onChange: { _, details in sources.append(details.source) })))
+    let trigger = instance.part(\.trigger)
+    host.commit([ComponentNode(part: trigger, frame: CGRect(x: 0, y: 0, width: 80, height: 20))])
+    host.pointer(PointerInput(.down, at: CGPoint(x: 5, y: 5)))
+    host.pointer(PointerInput(.up, at: CGPoint(x: 5, y: 5)))
+    XCTAssertEqual(host.focused, trigger.ref)
+    host.key(KeyPress(.space))
+    host.accessibility(.press, on: trigger.ref)
+    XCTAssertEqual(sources, [.mouse, .keyboard, .virtual])
+    XCTAssertTrue(instance.state.open)
+    host.commit([])
+    XCTAssertNil(host.focused)
+  }
+}

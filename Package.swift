@@ -15,6 +15,10 @@ import PackageDescription
 // intends: change it whenever the app needs a primitive. docs/zerokit/CHANGES.md records how it
 // differs from upstream. It and the app target build in Swift 5 mode because ZeroKit's controller
 // protocol predates strict concurrency.
+//
+//   ZeroKitUI         Interaction behaviors and primitives, ported from UI SDK (Apache 2.0). Plain
+//                     Swift: no drawing, no AppKit, no Metal. docs/zerokit/UI.md
+//   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore and feeds them input.
 let package = Package(
   name: "Substrate",
   platforms: [.macOS(.v14)],
@@ -28,9 +32,11 @@ let package = Package(
         .linkedFramework("CoreGraphics"), .linkedFramework("ImageIO"), .linkedFramework("IOSurface"),
       ]
     ),
+    .target(name: "ZeroKitUI", path: "Sources/ZeroKitUI"),
+    .target(name: "ZeroKitUIAdapter", dependencies: ["ZeroKitUI", "ZeroKitCore"], path: "Sources/ZeroKitUIAdapter"),
     .target(
       name: "ZeroKitMac",
-      dependencies: ["ZeroKitCore"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI"],
       path: "Sources/ZeroKitMac",
       swiftSettings: [.swiftLanguageMode(.v5)],
       linkerSettings: [
@@ -62,5 +68,6 @@ let package = Package(
       dependencies: ["SubstrateCore", "ZeroKitCore"],
       path: "Tests/SubstrateCoreTests"
     ),
+    .testTarget(name: "ZeroKitUITests", dependencies: ["ZeroKitUI"], path: "Tests/ZeroKitUITests"),
   ]
 )
