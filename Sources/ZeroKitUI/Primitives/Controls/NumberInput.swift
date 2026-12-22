@@ -401,7 +401,7 @@ public struct NumberInputState: Equatable {
   @discardableResult private func change(_ value: Double?, _ reason: ChangeReason, _ event: InputEvent?) -> Bool {
     let before = context.state.value
     if context.options.value.isControlled { asked = .some(value) }
-    let isDone = context.changeOptional(\.value, \.value, to: value, reason: reason, event: event)
+    let isDone = context.change(\.value, \.value, to: value, reason: reason, event: event)
     if !isDone { asked = nil }
     if context.state.value != before { context.store.update { $0.follow() } }
     return isDone

@@ -111,7 +111,7 @@ public struct StepperState: Equatable {
       ?? state.steps.first { !$0.isDisabled }?.value
     context.store.update { $0.standIn = next }
     if !context.options.value.isControlled {
-      context.changeOptional(\.value, \.value, to: next, reason: .itemRemoved)
+      context.change(\.value, \.value, to: next, reason: .itemRemoved)
     }
   }
 

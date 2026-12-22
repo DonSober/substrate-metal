@@ -28,25 +28,6 @@ extension PrimitiveContext where Options: FieldControlOptions {
   }
 }
 
-extension PrimitiveContext {
-  /// `change` for a value that can be nil. The kernel's own drops a change to nil, since it can't
-  /// tell "no change under way" from "changing to nil".
-  @discardableResult func changeOptional<Value: Equatable>(
-    _ key: WritableKeyPath<State, Value?>, _ control: KeyPath<Options, Control<Value?>>, to value: Value?,
-    reason: ChangeReason, event: InputEvent? = nil
-  ) -> Bool {
-    if value != nil { return change(key, control, to: value, reason: reason, event: event) }
-    let old = state[keyPath: key]
-    guard old != nil else { return false }
-    let details = ChangeDetails(reason: reason, event: event)
-    let isControlled = options[keyPath: control].isControlled
-    options[keyPath: control].onChange?(nil, details)
-    // A callback that asked for another value has set it already.
-    if !details.isCanceled, !isControlled, state[keyPath: key] == old { store.update { $0[keyPath: key] = nil } }
-    return !details.isCanceled
-  }
-}
-
 extension SlotContext {
   /// Another part, if it's on screen, for semantics that point at one.
   func shown(_ slot: String, _ key: String = "") -> PartRef? {

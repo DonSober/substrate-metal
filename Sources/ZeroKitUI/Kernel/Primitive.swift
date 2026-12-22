@@ -51,7 +51,8 @@ import Foundation
     _ key: WritableKeyPath<State, Value>, _ control: KeyPath<Options, Control<Value>>, to value: Value,
     reason: ChangeReason, event: InputEvent? = nil, source: ChangeSource? = nil
   ) -> Bool {
-    if let current = changing[key] as? Value, current == value { return false }
+    // Unwrapped before the cast: `as? Value` turns a missing entry into nil when Value is optional.
+    if let current = changing[key], current as? Value == value { return false }
     let ask = (asked[key] ?? 0) + 1
     asked[key] = ask
     guard store.state[keyPath: key] != value else { return false }

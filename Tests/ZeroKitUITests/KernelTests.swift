@@ -49,6 +49,18 @@ private struct DisclosureState: Equatable { var open: Bool; var isDisabled = fal
     XCTAssertFalse(canceled.state.open)
   }
 
+  func testAnOptionalValueCanChangeToNil() {
+    struct Options { var value = Control<String?>(initial: "a") }
+    struct State: Equatable { var value: String? }
+    let picker = definePrimitive(name: "picker", state: { (o: Options) in State(value: o.value.start) },
+                                 api: { $0 }, slots: ())
+    let host = UIRuntime()
+    let instance = picker.make(id: "p", host: host, options: Options())
+    XCTAssertTrue(instance.api.change(\.value, \.value, to: nil, reason: .clearPress))
+    XCTAssertNil(instance.state.value)
+    XCTAssertFalse(instance.api.change(\.value, \.value, to: nil, reason: .clearPress))
+  }
+
   func testAPressReachesThePartFromThePointerKeysAndVoiceOver() {
     let host = UIRuntime()
     var sources: [ChangeSource] = []

@@ -92,7 +92,7 @@ public struct RatingState: Equatable {
     write(context.options.value.initial, .reset, nil)
   }
   @discardableResult private func write(_ value: Double?, _ reason: ChangeReason, _ event: InputEvent?) -> Bool {
-    context.changeOptional(\.value, \.value, to: value, reason: reason, event: event)
+    context.change(\.value, \.value, to: value, reason: reason, event: event)
   }
 
   public func label(_ score: Double) -> String { context.options.valueLabel(score, context.state.max) }
