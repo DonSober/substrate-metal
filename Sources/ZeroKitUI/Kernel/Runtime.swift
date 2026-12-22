@@ -32,6 +32,8 @@ import Foundation
   public var onReveal: @MainActor (PartRef) -> Void = { _ in }
   public var onFocusChange: @MainActor (PartRef?) -> Void = { _ in }
 
+  /// Where the pointer last was, for a cancel no pointer event brought.
+  private var pointerLocation: CGPoint = .zero
   private var timers: [(id: Int, due: Double, body: Cleanup)] = []
   private var frames: [(id: Int, body: @MainActor (Double) -> Bool)] = []
   private var nextID = 0
@@ -52,9 +54,13 @@ import Foundation
       node.part.frame = node.frame
       node.part.order = index
     }
+    // A drag whose part left ends, or the behavior behind it would wait for an up that never comes.
+    if let captured, tree[captured] == nil {
+      self.captured = nil
+      _ = old[captured]?.part.pointer(PointerInput(.cancel, at: pointerLocation, time: now))
+    }
     for node in old.ordered where tree[node.ref]?.part !== node.part { node.part.unbind() }
     for node in tree.ordered { node.part.bind() }
-    if let captured, tree[captured] == nil { self.captured = nil }
     if let pressed, tree[pressed] == nil { self.pressed = nil }
     hovered.removeAll { tree[$0] == nil }
     if let focused, tree[focused] == nil {
@@ -139,6 +145,7 @@ import Foundation
   /// Returns whether a part or layer took the event.
   @discardableResult public func pointer(_ input: PointerInput) -> Bool {
     let event = InputEvent.pointer(input)
+    if input.phase != .cancel { pointerLocation = input.location }
     if let captured {
       switch input.phase {
       case .enter, .leave: return true
@@ -216,7 +223,7 @@ import Foundation
     let event = InputEvent.key(input)
     if let captured, input.key == .escape {
       self.captured = nil
-      _ = part(captured)?.pointer(PointerInput(.cancel, at: part(captured)?.frame.origin ?? .zero, time: input.time))
+      _ = part(captured)?.pointer(PointerInput(.cancel, at: pointerLocation, time: input.time))
       invalidate()
       return true
     }
@@ -274,7 +281,7 @@ import Foundation
   public func cancelInput() {
     if let captured {
       self.captured = nil
-      _ = part(captured)?.pointer(PointerInput(.cancel, at: .zero, time: now))
+      _ = part(captured)?.pointer(PointerInput(.cancel, at: pointerLocation, time: now))
     }
     pressed = nil
     invalidate()
