@@ -414,4 +414,123 @@ import XCTest
     XCTAssertNil(bar.api.openMenu)
     XCTAssertEqual(screen.host.focused, trigger("help"))
   }
+
+  // MARK: Select
+
+  private let fruit: [ListEntry] = [
+    .item(ListItem("apple", label: "Apple")), .item(ListItem("banana", label: "Banana", isDisabled: true)),
+    .item(ListItem("blueberry", label: "Blueberry")), .item(ListItem("cherry", label: "Cherry")),
+  ]
+
+  /// A list of options 20 high, under what it's opened from.
+  private func list<Options, State: PopupStateProviding, Api: PickerPopupApi, Slots>(
+    _ instance: PrimitiveInstance<Options, State, Api, Slots>, _ content: KeyPath<Slots, Slot<State, Api, Void>>,
+    _ item: KeyPath<Slots, Slot<State, Api, Void>>, top: [ComponentNode] = [], z: Int = 5
+  ) -> ComponentNode {
+    let keys = instance.api.listbox.visibleKeys
+    let frame = instance.api.position(for: CGSize(width: 200, height: CGFloat(keys.count) * 20 + 30))?.frame ?? .zero
+    return node(instance.part(content), frame, z: z, top + keys.enumerated().map { index, key in
+      node(instance.part(item, key), CGRect(x: frame.minX, y: frame.minY + 30 + CGFloat(index) * 20, width: 200, height: 20), z: z)
+    })
+  }
+
+  func testSelectInAModalDialog() {
+    let screen = Screen()
+    var reasons: [ChangeReason] = []
+    let box = dialog.make(id: "d", host: screen.host, options: DialogOptions(popup: PopupOptions(open: Control(initial: true))))
+    let select = select.make(id: "s", host: screen.host, options: SelectOptions(fruit, value: Control(initial: ["blueberry"])) {
+      $0.popup.open.onChange = { reasons.append($1.reason) }
+    })
+    let (trigger, content) = (PartRef("s", "trigger"), PartRef("d", "content"))
+    screen.nodes = { [self] in
+      // The list is drawn beside the dialog, not in it.
+      [node(box.part(\.content), CGRect(x: 100, y: 100, width: 400, height: 300), z: 1, [
+        node(select.part(\.trigger, "", PopupTriggerProps(label: "Fruit")), CGRect(x: 120, y: 120, width: 200, height: 30), z: 1),
+        node(box.part(\.close, "", DialogCloseProps()), CGRect(x: 120, y: 360, width: 80, height: 30), z: 1),
+      ]), list(select, \.content, \.item)].filter { $0.part.isPresent }
+    }
+    screen.render()
+    XCTAssertEqual(screen.host.focused, trigger)
+
+    // Focus stays on the trigger, which names the option that's current: the chosen one at first.
+    screen.keys(.down)
+    XCTAssertTrue(select.api.isOpen)
+    XCTAssertEqual(screen.host.focused, trigger)
+    XCTAssertEqual(screen.host.part(trigger)?.semantics.activeDescendant, PartRef("s", "item", "blueberry"))
+    // Escape closes the list and leaves the dialog.
+    screen.keys(.escape)
+    XCTAssertFalse(select.api.isOpen)
+    XCTAssertTrue(box.api.isOpen)
+    XCTAssertEqual(screen.host.focused, trigger)
+
+    // Up steps over the disabled one.
+    screen.keys(.enter, .up, .enter)
+    XCTAssertEqual(select.api.value, ["apple"])
+    XCTAssertFalse(select.api.isOpen)
+
+    // The list is outside the dialog's content, and still takes presses. A press beside both only closes the list.
+    screen.click(trigger)
+    XCTAssertTrue(select.api.isOpen)
+    screen.click(PartRef("s", "item", "cherry"))
+    XCTAssertEqual(select.api.value, ["cherry"])
+    XCTAssertEqual(screen.host.focused, trigger)
+    screen.click(trigger)
+    screen.pointer(.down, CGPoint(x: 900, y: 700))
+    screen.pointer(.up, CGPoint(x: 900, y: 700))
+    XCTAssertFalse(select.api.isOpen)
+    XCTAssertTrue(box.api.isOpen)
+
+    // Tab closes it and moves on inside the dialog.
+    screen.keys(.space, .tab)
+    XCTAssertEqual(screen.host.focused, PartRef("d", "close"))
+    XCTAssertTrue(screen.host.isInside(PartRef("d", "close"), content))
+    screen.keys(.escape)
+    XCTAssertFalse(box.api.isOpen)
+    XCTAssertEqual(reasons, [
+      .triggerPress, .escapeKey, .triggerPress, .itemPress, .triggerPress, .itemPress, .triggerPress, .outsidePress,
+      .triggerPress, .focusOut,
+    ])
+  }
+
+  func testSelectTypingDraggingAndSearching() {
+    let screen = Screen()
+    var changes: [String] = []
+    let select = select.make(id: "s", host: screen.host, options: SelectOptions(fruit, value: Control(initial: [], onChange: {
+      changes.append("\($0.joined()) \($1.reason.rawValue)")
+    })))
+    var isSearchable = false
+    let trigger = PartRef("s", "trigger")
+    screen.nodes = { [self] in
+      let field = isSearchable ? [node(select.part(\.input), CGRect(x: 100, y: 45, width: 200, height: 20), z: 5)] : []
+      return [node(select.part(\.trigger, "", PopupTriggerProps()), CGRect(x: 100, y: 0, width: 200, height: 30)),
+              list(select, \.content, \.item, top: field)].filter { $0.part.isPresent }
+    }
+    screen.render()
+    // Typing on the closed one chooses, past the disabled Banana.
+    screen.host.focus(trigger)
+    screen.keys(.character("b"))
+    XCTAssertFalse(select.api.isOpen)
+    // Held from the trigger to an option and let go there.
+    screen.advance(1)
+    screen.pointer(.down, screen.center(trigger))
+    XCTAssertTrue(select.api.isOpen)
+    screen.pointer(.move, screen.center(PartRef("s", "item", "cherry")))
+    XCTAssertEqual(select.state.highlighted, "cherry")
+    screen.pointer(.up, screen.center(PartRef("s", "item", "cherry")))
+    XCTAssertFalse(select.api.isOpen)
+    XCTAssertEqual(changes, ["blueberry list-navigation", "cherry item-press"])
+
+    // With a search field focus goes there, and what matches first is current.
+    isSearchable = true
+    screen.keys(.down)
+    XCTAssertEqual(screen.host.focused, PartRef("s", "input"))
+    select.api.setText("BLÜ")
+    screen.render()
+    XCTAssertEqual(select.api.listbox.visibleKeys, ["blueberry"])
+    XCTAssertEqual(select.api.segments(for: "blueberry"), [MatchSegment("Blu", isMatch: true), MatchSegment("eberry", isMatch: false)])
+    screen.keys(.enter)
+    XCTAssertEqual(select.api.value, ["blueberry"])
+    XCTAssertEqual(screen.host.focused, trigger)
+    XCTAssertEqual(select.api.query, "")
+  }
 }

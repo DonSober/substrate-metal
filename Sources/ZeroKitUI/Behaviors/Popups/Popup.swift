@@ -112,6 +112,8 @@ public struct PopupCloseRequest {
   private(set) var triggers: [String: Trigger] = [:]
   /// How it was opened last.
   public private(set) var opener: PopupOpener
+  /// Why it closed last.
+  private(set) var closeReason = ChangeReason.imperative
   private var openAnchor: PopupAnchor?
   private var lastAnchor: CGRect?
   private var insideAt: (anchor: CGRect, viewport: CGRect)?
@@ -388,6 +390,7 @@ public struct PopupCloseRequest {
   private func closed() {
     let closed = requested ?? (PopupResult(reason: .imperative, source: .programmatic), kind.returnsFocus ? .now : .never, false)
     requested = nil
+    closeReason = closed.result.reason
     let hadFocus = host.focused.map { host.part($0) == nil || contains($0) } ?? true
     rules.onChange(false)
     // Popups opened from inside close first, so their focus returns in here before it leaves.
