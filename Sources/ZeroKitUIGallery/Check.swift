@@ -41,7 +41,7 @@ final class CheckRun {
     try checkSurfaces()
     try checkPopups()
     try checkIdle()
-    let passed = checks.allSatisfy { $0["passed"] as? Bool == true || $0["isKnown"] as? Bool == true }
+    let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]
     let json = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
     print(String(decoding: json, as: UTF8.self))
@@ -55,11 +55,6 @@ final class CheckRun {
     var check: [String: Any] = ["about": section, "name": name, "passed": passed]
     if !passed, let detail { check["detail"] = "\(detail)" }
     checks.append(check)
-  }
-  /// Something known to be wrong elsewhere. Reported, but doesn't fail the run.
-  func known(_ name: String, _ passed: Bool) {
-    expect(name, passed)
-    if !passed { checks[checks.count - 1]["isKnown"] = true }
   }
   func equal<T: Equatable>(_ name: String, _ got: T, _ wanted: T) { expect(name, got == wanted, "got \(got), wanted \(wanted)") }
 

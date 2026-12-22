@@ -172,7 +172,7 @@ extension CheckRun {
     expect("so does a press outside", !page.filters.api.isOpen)
     equal("which reaches what's there", self.page.controls.plainPresses, presses + 1)
     // The runtime only knows its own parts have no focus, and gives it back to the trigger.
-    known("and focus stays with that", canvas.focusedElementID == "plain")
+    expect("and focus stays with that", canvas.focusedElementID == "plain")
     expect("VoiceOver opens it", try voicePress("filters/trigger") && page.filters.api.isOpen)
     expect("and closes it", try voicePress("filters/close") && !page.filters.api.isOpen)
     try frames(0.2)
@@ -250,7 +250,7 @@ extension CheckRun {
     try frames(0.7)
     expect("keyboard focus opens it", page.card.api.isOpen)
     // Upstream, content that hover opens never takes focus by itself.
-    known("focus stays on the link", focused == "card/trigger")
+    expect("focus stays on the link", focused == "card/trigger")
     try press(.escape)
     expect("Escape closes it", !page.card.api.isOpen)
   }

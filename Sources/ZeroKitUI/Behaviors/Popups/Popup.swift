@@ -374,7 +374,7 @@ public struct PopupCloseRequest {
       case .afterInput:
         let openings = center.openings
         _ = host.after(0) { [weak self] in
-          guard let self, !isOpen, center.openings == openings else { return }
+          guard let self, !isOpen, center.openings == openings, !host.hasFocusElsewhere else { return }
           if host.focused.map({ self.host.isInside($0, self.content) || self.host.part($0) == nil }) ?? true {
             returnFocus(to: targets)
           }
@@ -574,7 +574,8 @@ public struct PopupCloseRequest {
   }
 
   private func focusFirst() {
-    guard isFocusPending, isShowing, isOpen, kind.movesFocus else { return }
+    // What only hover and focus open takes no focus, however it was opened.
+    guard isFocusPending, isShowing, isOpen, kind.movesFocus, kind.openers.contains(.press) else { return }
     isFocusPending = false
     // Something inside took it already.
     if let focused = host.focused, contains(focused), !(triggerRef.map { host.isInside(focused, $0) } ?? false) { return }

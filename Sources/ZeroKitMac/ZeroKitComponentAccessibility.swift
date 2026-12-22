@@ -49,6 +49,7 @@ public final class ZeroKitComponentHost {
             old.onAnnounce = { _, _ in }
             old.onReveal = { _ in }
             old.onFocusChange = { _ in }
+            old.focusIsElsewhere = { false }
         }
         attached = runtime
         wake?.invalidate()
@@ -72,6 +73,10 @@ public final class ZeroKitComponentHost {
         runtime.onAnnounce = { [weak self] in self?.announce($0, $1) }
         runtime.onReveal = { [weak self] in _ = self?.canvas?.controller?.scrollRegionToVisible(regionID: $0.description) }
         runtime.onFocusChange = { [weak self] in self?.focusChanged($0) }
+        runtime.focusIsElsewhere = { [weak self] in
+            guard let self, let id = self.canvas?.focusedElementID else { return false }
+            return !self.owns(id)
+        }
     }
 
     /// The canvas built a scene, so the runtime's time and tree are current.

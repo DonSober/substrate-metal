@@ -30,6 +30,7 @@ import Foundation
   public var onInvalidate: @MainActor () -> Void = {}
   public var onAnnounce: @MainActor (String, AnnouncementPriority) -> Void = { _, _ in }
   public var onReveal: @MainActor (PartRef) -> Void = { _ in }
+  public var focusIsElsewhere: @MainActor () -> Bool = { false }
   public var onFocusChange: @MainActor (PartRef?) -> Void = { _ in }
 
   /// Where the pointer last was, for a cancel no pointer event brought.
@@ -107,6 +108,7 @@ import Foundation
 
   // MARK: Host
 
+  public var hasFocusElsewhere: Bool { focused == nil && focusIsElsewhere() }
   public func part(_ ref: PartRef) -> AnyPart? { tree[ref]?.part }
   public func isInside(_ ref: PartRef, _ ancestor: PartRef) -> Bool { tree.isInside(ref, ancestor) }
   public func reveal(_ ref: PartRef) { onReveal(ref) }

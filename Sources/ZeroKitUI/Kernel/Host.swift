@@ -52,6 +52,9 @@ public struct HostObserver {
   var layers: LayerStack { get }
 
   var focused: PartRef? { get }
+  /// Whether something that isn't a part has the keyboard, like a page's own text field. Then a nil
+  /// `focused` isn't focus lost, and nothing should bring it back.
+  var hasFocusElsewhere: Bool { get }
   /// How the last input arrived, so focus moved by code shows a ring only after the keyboard.
   var lastInput: ChangeSource { get }
   /// Moves focus to a bound part whose policy isn't `none`, telling both parts. Nil clears it.
