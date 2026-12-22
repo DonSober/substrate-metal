@@ -472,7 +472,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         setAccessibilitySubrole(native.subrole)
         setAccessibilityRoleDescription(native.description ?? native.role.description(with: native.subrole))
         // Static text is its value, and a label too would be read twice.
-        setAccessibilityLabel(role == .text ? nil : name)
+        setAccessibilityLabel(role == .text || role == .option ? nil : name)
         setAccessibilityTitle(role == .heading ? name : nil)
         let hints = [semantics.help, help].compactMap { $0 }.filter { !$0.isEmpty }
         setAccessibilityHelp(hints.isEmpty ? nil : hints.joined(separator: ", "))
@@ -569,10 +569,23 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         case #selector(accessibilityValueDescription): return semantics.numericValue != nil && semantics.value != nil
         case #selector(accessibilityPlaceholderValue): return semantics.placeholder != nil
         case #selector(accessibilityHelp): return accessibilityHelp() != nil
-        case #selector(accessibilityLinkedUIElements): return semantics.controls != nil
-        case #selector(accessibilitySharedFocusElements): return semantics.activeDescendant != nil
+        case #selector(accessibilityLinkedUIElements): return accessibilityLinkedUIElements()?.isEmpty == false
+        case #selector(accessibilitySharedFocusElements): return accessibilitySharedFocusElements()?.isEmpty == false
+        case #selector(accessibilityCustomActions): return !semantics.customActions.isEmpty
+        case #selector(accessibilityNumberOfCharacters), #selector(accessibilitySelectedTextRange),
+             #selector(accessibilitySelectedText), #selector(accessibilityVisibleCharacterRange): return isText
         case #selector(accessibilitySelectedChildren): return role?.isCollection == true
         default: return super.isAccessibilitySelectorAllowed(selector)
+        }
+    }
+
+    /// AppKit counts any attribute whose setter a class overrides as settable, so say which are.
+    @available(macOS, deprecated: 10.10)
+    public override func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+        switch attribute {
+        case .value: isAccessibilitySelectorAllowed(#selector(setAccessibilityValue(_:)))
+        case .focused: isAccessibilitySelectorAllowed(#selector(setAccessibilityFocused(_:)))
+        default: super.accessibilityIsAttributeSettable(attribute)
         }
     }
 
