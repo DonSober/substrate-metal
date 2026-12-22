@@ -564,8 +564,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
             content.append(item)
         }
         if semantics.isInvalid { add("Validity", "invalid data") }
-        // AppKit's own menus show a mark, which has no attribute here.
-        if role == .menuItemCheckbox || role == .menuItemRadio, let checked = semantics.checked, checked != .off {
+        // A menu item's mark has no attribute here, and an option's value is its text.
+        if role == .menuItemCheckbox || role == .menuItemRadio || role == .option, let checked = semantics.checked, checked != .off {
             add("State", checked == .mixed ? "mixed" : "checked")
         }
         if semantics.isBusy { add("Status", "busy") }
@@ -584,12 +584,12 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         if isText { return editor?.text ?? semantics.value ?? "" }
         if let number = semantics.numericValue { return NSNumber(value: number) }
         if role == .heading { return semantics.level.map { NSNumber(value: $0) } }
-        if role == .text { return semantics.value ?? name }
+        // Options export as text, whose value is what's read.
+        if role == .text || role == .option { return semantics.value ?? name }
         if let checked = semantics.checked { return NSNumber(value: checked == .mixed ? 2 : checked == .on ? 1 : 0) }
         if let isPressed = semantics.isPressed { return NSNumber(value: isPressed ? 1 : 0) }
         if role == .tab || role == .radio { return NSNumber(value: semantics.isSelected == true ? 1 : 0) }
-        // Options export as text, whose value is what's read.
-        return semantics.value ?? (role == .option ? name : nil)
+        return semantics.value
     }
 
     public override func accessibilityFrame() -> NSRect {

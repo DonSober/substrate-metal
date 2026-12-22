@@ -18,12 +18,6 @@ extension CheckRun {
     try checkRest()
   }
 
-  /// The parts right under the canvas, as VoiceOver finds them.
-  private var exposed: [String] { (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(\.regionID) }
-  private func voiceEscape(_ id: String) throws -> Bool {
-    defer { try? frames() }
-    return element(id)?.accessibilityPerformCancel() ?? false
-  }
   private func open(_ popup: some PopupApi) throws {
     popup.open()
     try frames()
@@ -306,10 +300,6 @@ extension CheckRun {
   private func checkWindow() throws {
     let page = page.popups
     about("window")
-    func window(isKey: Bool) throws {
-      NotificationCenter.default.post(name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: self.window)
-      try frames()
-    }
     try click("area/button:notify")
     try click("filters/trigger")
     try move(center("bold/trigger"))
@@ -328,20 +318,12 @@ extension CheckRun {
     try frames(0.2)
   }
 
-  /// Nothing open leaves no timer or frame callback behind, and the canvas stops.
   private func checkRest() throws {
     let page = page.popups
     about("at rest")
     try frames(1)
     let open = [page.dialog.api.isOpen, page.alert.api.isOpen, page.filters.api.isOpen, page.rename.api.isOpen, page.bold.api.isOpen, page.italic.api.isOpen, page.card.api.isOpen]
     expect("everything is closed", !open.contains(true) && page.toasts.state.items.isEmpty, open)
-    equal("no layer is left", runtime.layers.layers.map(\.content.description), [])
-    equal("nor a timer", runtime.nextTimer, nil)
-    expect("nor a frame callback", !runtime.needsFrames)
-    canvas.renderNowSynchronously(settleIdle: true)
-    let rendered = canvas.renderedFrameCount
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
-    expect("the canvas renders nothing more", canvas.isIdleSuspended && canvas.renderedFrameCount == rendered,
-           "\(canvas.renderedFrameCount - rendered) frames")
+    expectRest()
   }
 }
