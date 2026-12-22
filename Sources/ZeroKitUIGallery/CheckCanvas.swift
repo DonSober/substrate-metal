@@ -54,36 +54,10 @@ extension CheckRun {
     }
     equal("Tab visits every control in order and wraps", order, [
       "details/trigger", "sync/root", "toppings/parent", "toppings/item:olives", "toppings/item:basil", "stars/radio:3",
-      "volume/thumb", "price/thumb:0", "price/thumb:1", "quantity/control", "name/control", "pages/tab:controls", "dialog/trigger",
-      "plain", "details/trigger", "sync/root",
+      "volume/thumb", "price/thumb:0", "price/thumb:1", "quantity/control", "name/control", "pages/tab:controls",
+      "plain", "details/trigger", "sync/root", "toppings/parent",
     ])
     equal("focus shown by VoiceOver is the same", focusedID(), focused)
-  }
-
-  func checkModal() throws {
-    about("modal layer")
-    try open("controls")
-    try click("dialog/trigger")
-    trees["modal"] = (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(describe)
-    equal("the dialog takes focus as it binds", focused, "dialog/panel")
-    equal("only the dialog is exposed", (canvas.accessibilityChildren() as? [ZeroKitAXElement])?.map(\.regionID), ["dialog/panel"])
-    equal("it's named by its title", element("dialog/panel")?.accessibilityLabel(), "A modal dialog")
-    expect("it's modal", element("dialog/panel")?.isAccessibilityModal() == true)
-    let diagnosis = canvas.lastScene!.diagnoseClick(at: center("dialog/panel"), intendedTargetID: "volume/control")
-    equal("diagnoseClick sees it cover the page", diagnosis.interceptedBy, "dialog/panel")
-    let presses = page.controls.plainPresses
-    try click("plain")
-    equal("a click outside reaches nothing under it", page.controls.plainPresses, presses)
-    try press(.tab)
-    equal("Tab stays inside", focused, "dialog/close")
-    try press(.tab)
-    equal("and wraps there", focused, "dialog/close")
-    let screen = window.convertPoint(toScreen: canvas.convert(center("dialog/close"), to: nil))
-    equal("accessibility hit testing finds the button", (canvas.accessibilityHitTest(screen) as? ZeroKitAXElement)?.regionID, "dialog/close")
-    try press(.escape)
-    equal("Escape closes it", page.dialog.state.open, false)
-    equal("focus returns to what opened it", canvas.focusedElementID, "dialog/trigger")
-    expect("the page is exposed again", element("plain") != nil)
   }
 
   /// A pending timer wakes the canvas when it's due, and nothing renders until then.

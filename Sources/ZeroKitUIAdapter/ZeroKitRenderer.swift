@@ -91,6 +91,8 @@ import ZeroKitUI
     let id = part.ref.description
     assert(refs[id] == nil, "\(id) was rendered twice in one frame")
     refs[id] = part.ref
+    // At once, so a popup rendered after its trigger is placed against where that is now.
+    part.frame = frame
 
     let place = z ?? around.z
     let semantics = part.semantics

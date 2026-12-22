@@ -49,6 +49,15 @@ import ZeroKitUIAdapter
     string(title, x: frame.minX + inset, y: frame.midY, muted: muted, width: frame.width - inset)
     ring(frame, isRinged)
   }
+  /// A box named by its text.
+  func button(_ look: PartVisuals, _ title: String) {
+    box(look, "")
+    text(title, look.ref.description, at: CGPoint(x: look.frame.minX + 10, y: look.frame.midY), width: look.frame.width - 14, muted: look.isDisabled)
+  }
+  /// What a popup is drawn on.
+  func panel(_ frame: CGRect) {
+    ctx.addRect(frame, radiusPt: 10, fill: colors.surfaceElevated, border: colors.borderStrong, borderWidthPt: 1, layer: layer)
+  }
   /// A checkbox's or a radio's box and mark.
   func mark(_ frame: CGRect, _ checked: CheckedState, round: Bool = false, muted: Bool = false) {
     let radius = round ? Float(frame.width / 2) : 4

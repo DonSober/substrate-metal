@@ -15,18 +15,18 @@ import ZeroKitUIAdapter
   init(ui: ZeroKitRenderer) {
     self.ui = ui
     let host = ui.runtime
-    views = Tabs.primitive.make(id: "views", host: host, options: .init(
+    views = Tabs.primitive.make(id: "views", host: host, options: with(.init(
       items: [.init("list", label: "List"), .init("board", label: "Board"), .init("chart", label: "Chart", isDisabled: true),
-              .init("notes", label: "Notes")], activation: .manual))
-    size = RadioGroup.primitive.make(id: "size", host: host, options: .init(
+              .init("notes", label: "Notes")], activation: .manual)) { $0.label = "Views" })
+    size = RadioGroup.primitive.make(id: "size", host: host, options: with(.init(
       items: [.init("small", label: "Small"), .init("medium", label: "Medium", isDisabled: true), .init("large", label: "Large")],
-      value: Control(initial: "small"), axis: .vertical))
-    align = SegmentedControl.primitive.make(id: "align", host: host, options: .init(
+      value: Control(initial: "small"), axis: .vertical)) { $0.label = "Size" })
+    align = SegmentedControl.primitive.make(id: "align", host: host, options: with(.init(
       items: [.init("left", label: "Left"), .init("center", label: "Center"), .init("right", label: "Right")],
-      value: Control(initial: "center")))
-    bar = Toolbar.primitive.make(id: "bar", host: host, options: .init())
-    marks = ToggleGroup.primitive.make(id: "marks", host: host, options: .init(
-      items: [.init("bold", label: "Bold"), .init("italic", label: "Italic")], allowsMultiple: true, toolbar: bar.api.scope))
+      value: Control(initial: "center"))) { $0.label = "Alignment" })
+    bar = Toolbar.primitive.make(id: "bar", host: host, options: with(.init()) { $0.label = "Editing" })
+    marks = ToggleGroup.primitive.make(id: "marks", host: host, options: with(.init(
+      items: [.init("bold", label: "Bold"), .init("italic", label: "Italic")], allowsMultiple: true, toolbar: bar.api.scope)) { $0.label = "Style" })
     questions = Accordion.primitive.make(id: "questions", host: host, options: .init(
       items: [.init("what", label: "What is it?"), .init("why", label: "Why this way?"), .init("when", label: "When?", isDisabled: true)],
       value: Control(initial: ["what"])))

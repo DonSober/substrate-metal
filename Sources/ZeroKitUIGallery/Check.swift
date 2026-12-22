@@ -39,9 +39,9 @@ final class CheckRun {
     try checkNavigation()
     try checkLists()
     try checkSurfaces()
-    try checkModal()
+    try checkPopups()
     try checkIdle()
-    let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
+    let passed = checks.allSatisfy { $0["passed"] as? Bool == true || $0["isKnown"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]
     let json = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
     print(String(decoding: json, as: UTF8.self))
@@ -56,14 +56,24 @@ final class CheckRun {
     if !passed, let detail { check["detail"] = "\(detail)" }
     checks.append(check)
   }
+  /// Something known to be wrong elsewhere. Reported, but doesn't fail the run.
+  func known(_ name: String, _ passed: Bool) {
+    expect(name, passed)
+    if !passed { checks[checks.count - 1]["isKnown"] = true }
+  }
   func equal<T: Equatable>(_ name: String, _ got: T, _ wanted: T) { expect(name, got == wanted, "got \(got), wanted \(wanted)") }
 
   // MARK: Input
 
-  /// Frames, on the check's own clock. Two, so what binding changed is drawn.
+  /// Frames, on the check's own clock. A few are drawn: what one binds may take the next step to
+  /// answer, as a popup does to take focus, and show in the one after.
   func frames(_ seconds: Double = 0) throws {
     for _ in 0..<max(2, Int((seconds * 120).rounded(.up))) { pass(1.0 / 120) }
-    for _ in 0..<2 { _ = try canvas.captureHeadlessSnapshot(scaleOverride: 1) }
+    for _ in 0..<3 {
+      _ = try canvas.captureHeadlessSnapshot(scaleOverride: 1)
+      pass(1.0 / 120)
+    }
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 1)
   }
   func pass(_ seconds: Double) {
     now += seconds

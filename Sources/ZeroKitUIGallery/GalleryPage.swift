@@ -9,25 +9,27 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitPageController {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
-  let dialog: PrimitiveInstance<ModalOptions, ModalState, ModalApi, ModalSlots>
   let controls: ControlsPage
   let navigation: NavigationPage
   let lists: ListsPage
   let canvas: CanvasPage
+  let popups: PopupsPage
   private let area: Area
 
   init() {
     let host = ui.runtime
-    pages = Tabs.primitive.make(id: "pages", host: host, options: .init(items: Self.names.map { .init($0, label: $0.capitalized) }))
-    dialog = modal.make(id: "dialog", host: host, options: .init())
+    pages = Tabs.primitive.make(id: "pages", host: host, options: with(.init(items: Self.names.map { .init($0, label: $0.capitalized) })) {
+      $0.label = "Pages"
+    })
     area = ZeroKitUIGallery.area.make(id: "area", host: host, options: ())
     controls = ControlsPage(ui: ui)
     navigation = NavigationPage(ui: ui)
     lists = ListsPage(ui: ui)
     canvas = CanvasPage(ui: ui)
+    popups = PopupsPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -37,40 +39,31 @@ final class GalleryPage: ZeroKitPageController {
     canvas.update()
     let draw = Draw(ctx: ctx, ui: ui, area: area)
     ui.begin(ctx, pointer: pointerPt)
-    ui.part(pages.part(\.list), frame: CGRect(24, 16, 430, 28)) { _ in
+    ui.part(pages.part(\.list), frame: CGRect(24, 16, 538, 28)) { _ in
       for (index, name) in Self.names.enumerated() {
         ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * 108, 16, 104, 28)) {
           draw.box($0, name.capitalized, on: pages.state.value == name)
         }
       }
     }
-    ui.part(dialog.part(\.trigger), frame: CGRect(560, 16, 112, 28)) { look in
-      draw.box(look, "")
-      draw.text("Open dialog", "dialog", at: CGPoint(x: 570, y: 30), width: 96)
-    }
     for name in Self.names {
       ui.part(pages.part(\.panel, name, .init()), frame: CGRect(x: 0, y: 52, width: viewportPt.width, height: viewportPt.height - 52)) { _ in
         switch name {
-        case "controls": controls.render(draw, plainHovered: hoveredID == "plain", plainFocused: focusedID == "plain")
+        case "controls":
+          controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
+          controls.render(draw)
         case "navigation": navigation.render(draw)
         case "lists": lists.render(draw)
-        default: canvas.render(draw)
+        case "canvas": canvas.render(draw)
+        default:
+          controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
+          popups.render(draw)
         }
       }
     }
-    renderDialog(draw, viewportPt)
+    if pages.state.value == "popups" { popups.renderPopups(draw, viewportPt) }
+    popups.renderToasts(draw, viewportPt)
     ui.end()
-  }
-
-  private func renderDialog(_ draw: Draw, _ size: CGSize) {
-    var draw = draw
-    draw.layer = .overlay
-    ui.part(dialog.part(\.panel), frame: CGRect(210, 160, 280, 160), z: 100) { look in
-      draw.fill(CGRect(origin: .zero, size: size), SIMD4(0, 0, 0, 0.3))
-      draw.ctx.addRect(look.frame, radiusPt: 10, fill: draw.colors.surfaceElevated, border: draw.colors.borderStrong, borderWidthPt: 1, layer: .overlay)
-      draw.text(dialog.part(\.title, "", "A modal dialog"), "A modal dialog", at: CGPoint(x: 230, y: 188))
-      ui.part(dialog.part(\.close), frame: CGRect(390, 276, 84, 28)) { draw.box($0, "Done") }
-    }
   }
 
   // MARK: Forwarding
@@ -105,7 +98,11 @@ final class GalleryPage: ZeroKitPageController {
     if pages.state.value == "canvas", let point = ui.pointer { canvas.pinch(1 + CGFloat(magnificationDelta), at: point) }
   }
   func scrollRegionToVisible(regionID: String) -> Bool { lists.reveal(regionID) }
-  func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
+  func handleKeyDown(_ event: KeyEvent) -> Bool {
+    if ui.key(event, editing: readActiveTextEditor()) { return true }
+    // F6 goes to the toasts, and back.
+    return event.keyCode == 97 && popups.toasts.api.focus()
+  }
   func handleAction(id: String, pointPt: CGPoint, modifiers: KeyModifiers, clickCount: Int) {
     if id == "plain" { controls.plainPresses += 1 } else { ui.press(id) }
   }
