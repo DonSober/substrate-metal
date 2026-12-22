@@ -44,7 +44,7 @@ import Foundation
 
   func moved(_ input: PointerInput) {
     intent.moved(input)
-    if input.phase == .down, !hovered.isEmpty { popup.rules.onPressWhileHovered(.pointer(input)) }
+    if input.phase == .down { for key in hovered { popup.rules.onPressWhileHovered(key, .pointer(input)) } }
   }
 
   func enter(_ key: String, _ input: PointerInput) {

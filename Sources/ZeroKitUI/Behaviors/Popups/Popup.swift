@@ -67,7 +67,7 @@ public struct PopupCloseRequest {
   /// It started opening or closing.
   public var onChange: @MainActor (Bool) -> Void = { _ in }
   /// The pointer went down on a trigger it rests on, even on a part inside that took the press.
-  public var onPressWhileHovered: @MainActor (InputEvent) -> Void = { _ in }
+  public var onPressWhileHovered: @MainActor (_ trigger: String, InputEvent) -> Void = { _, _ in }
   public init() {}
 }
 
@@ -114,6 +114,7 @@ public struct PopupCloseRequest {
   private var wasOpen: Bool
   private var laidModality: PopupModality
   private var isBound = false
+  private var isDestroyed = false
   private var releaseLayer: Cleanup?
   private(set) var order = 0
   /// The popup it opened from inside of.
@@ -202,7 +203,7 @@ public struct PopupCloseRequest {
     if kind.sharesWarmth {
       center.closeOtherWarm(self, trigger: request.trigger.flatMap { triggers[$0]?.ref }, event: request.event)
     }
-    guard rules.willOpen(request) else { return false }
+    guard !isDestroyed, rules.willOpen(request) else { return false }
     openAnchor = request.anchor
     let previous = state
     // A trigger that's gone by now isn't what it opens from.
@@ -225,7 +226,7 @@ public struct PopupCloseRequest {
   /// the task closes it.
   public func present(_ request: PopupOpenRequest = PopupOpenRequest()) async -> PopupResult {
     let wasOpen = isOpen
-    guard !Task.isCancelled, open(request) || wasOpen else {
+    guard !Task.isCancelled, !isDestroyed, open(request) || wasOpen else {
       return PopupResult(reason: request.reason, source: source(request.reason, request.event), value: nil)
     }
     var result: PopupResult?
@@ -407,6 +408,7 @@ public struct PopupCloseRequest {
 
   /// Stops everything. A primitive does it for its popup.
   public func destroy() {
+    isDestroyed = true
     hover.clear()
     presence.stop()
     isShowing = false
@@ -558,7 +560,12 @@ public struct PopupCloseRequest {
   }
 
   /// Moves focus to the trigger that opened it last, or the first one.
-  @discardableResult public func focusTrigger() -> Bool { triggerRef.map { host.focus($0) } ?? false }
+  @discardableResult public func focusTrigger() -> Bool { triggerRef.map { host.focus(focusable($0)) } ?? false }
+
+  /// The part, or the one it's rendered around when it can't take focus itself.
+  private func focusable(_ ref: PartRef) -> PartRef {
+    host.part(ref)?.focusPolicy == FocusPolicy.none ? host.tabStops(in: ref).last ?? ref : ref
+  }
 
   private func rememberFocus() {
     before = host.focused.flatMap { host.isInside($0, content) ? nil : $0 }
@@ -588,7 +595,7 @@ public struct PopupCloseRequest {
     guard !isResolving else { return [] }
     isResolving = true
     defer { isResolving = false }
-    let trigger = returnTrigger.map { [$0] } ?? []
+    let trigger = returnTrigger.map { [focusable($0)] } ?? []
     let earlier = (before.map { [$0] } ?? []) + (cameFrom?.returnTargets() ?? inherited)
     return (openedWithoutTrigger ? earlier + trigger : trigger + earlier) + neighbours + (triggerRef.map { [$0] } ?? [])
   }
@@ -664,7 +671,7 @@ public struct PopupCloseRequest {
     switch kind.tab {
     case .native: return false
     case .closes:
-      let next = stop(after: triggerRef ?? before, isBackward)
+      let next = stop(after: (triggerRef ?? before).map(focusable), isBackward)
       if close(PopupCloseRequest(reason: .focusOut, event: .key(input), focus: .never)), let next { host.focus(next) }
       return true
     case .flows:
@@ -673,7 +680,7 @@ public struct PopupCloseRequest {
       if state.modality.trapsFocus {
         return host.focus((isBackward ? stops.last : stops.first) ?? content)
       }
-      guard let origin = triggerRef ?? before else { return false }
+      guard let origin = (triggerRef ?? before).map(focusable) else { return false }
       if !isBackward || !host.focus(origin), let next = stop(after: origin, isBackward) { host.focus(next) }
       focusChanged()
       return true
