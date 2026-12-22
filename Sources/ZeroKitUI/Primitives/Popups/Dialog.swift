@@ -66,7 +66,10 @@ public struct DialogState: PopupStateProviding {
     self.isAlert = isAlert
     popup = Popup(context, kind: isAlert ? .alertDialog : .dialog)
     announcer = PopupPendingAnnouncer(host: context.host) { context.options.pendingAnnouncement }
-    context.onDestroy { [weak self] in self?.setPending(nil) }
+    context.onDestroy { [weak self] in
+      self?.session += 1
+      self?.setPending(nil)
+    }
 
     popup.rules.usable = { context.options.usable() }
     popup.rules.refusal = { [weak self] reason in self?.refusal(of: reason) }

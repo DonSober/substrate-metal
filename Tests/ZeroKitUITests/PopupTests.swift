@@ -430,4 +430,32 @@ import XCTest
     XCTAssertNil(screen.host.focused)
     XCTAssertEqual(ids(), [])
   }
+
+  func testPressingAToastLeavesPopupsOpen() async {
+    let screen = Screen()
+    let toaster = Toaster()
+    let region = toastRegion.make(id: "t", host: screen.host, options: ToastRegionOptions(toaster: toaster))
+    let popover = popover.make(id: "p", host: screen.host, options: PopupOptions())
+    screen.nodes = { [self] in
+      shown([
+        node(popover.part(\.trigger, "", PopupTriggerProps()), 0, 0, 80, 30),
+        node(popover.part(\.content), 0, 60, 80, 30, z: 1),
+        node(region.part(\.region), 700, 500, 300, 300, z: 9, region.state.items.map {
+          node(region.part(\.toast, $0.id), 700, 700, 300, 50, z: 9, [node(region.part(\.action, $0.id), 960, 700, 30, 20, z: 9)])
+        }),
+      ])
+    }
+    screen.render()
+    let undone = Presses()
+    toaster.show("Deleted", action: ToastButton("Undo") { undone.count += 1 })
+    screen.render()
+    screen.click(10, 10)
+    screen.click(970, 705)
+    // The press focuses the button, which isn't focus leaving the popover.
+    XCTAssertEqual(screen.host.focused, PartRef("t", "action", toaster.toasts[0].id))
+    XCTAssertTrue(popover.api.isOpen)
+    await screen.wait { toaster.toasts.isEmpty }
+    XCTAssertEqual(undone.count, 1)
+    XCTAssertTrue(toaster.toasts.isEmpty)
+  }
 }

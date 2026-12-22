@@ -652,10 +652,12 @@ public struct PopupCloseRequest {
     close(PopupCloseRequest(reason: .focusOut, event: .focus(FocusInput(isFocused: true, source: host.lastInput)), focus: .never))
   }
 
-  /// The active trigger counts as inside. So does another one being pressed, which takes the popup over.
+  /// The active trigger counts as inside. So does another one being pressed, which takes the popup
+  /// over, and a part whose presses never close it.
   private func isOnTrigger(_ ref: PartRef) -> Bool {
     if let triggerRef, host.isInside(ref, triggerRef) { return true }
     guard host.lastInput != .keyboard else { return false }
+    if (rules.usable() + center.persistent).contains(where: { host.isInside(ref, $0) }) { return true }
     return kind.openers.contains(.press) && triggers.values.contains { !$0.isDisabled() && host.isInside(ref, $0.ref) }
   }
 

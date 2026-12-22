@@ -236,6 +236,8 @@ public struct ToastStack: Equatable, Sendable {
     context.store.update { state in
       state.items = []
       state.swipes = [:]
+      state.held = []
+      state.buttons = [:]
       state.isHovered = false
       state.isFocused = false
     }
@@ -482,7 +484,7 @@ public struct ToastStack: Equatable, Sendable {
     runPopupAction(action) { [weak self] failure in
       guard let self else { return }
       // Nothing to say on a toast that left meanwhile.
-      if context.state.buttons[ref] != nil { setButton(ref, failure.map { ToastButtonState(failure: $0) }) }
+      if isAttached, context.state.buttons[ref] != nil { setButton(ref, failure.map { ToastButtonState(failure: $0) }) }
       if failure == nil, button.dismisses { close(ref.key, reason: reason, event: event) }
     }
   }

@@ -26,7 +26,7 @@ import Foundation
   /// Animating out, so no longer fit to take focus.
   private var leaving: [Popup] = []
   private var triggered: [Weak] = []
-  private var persistent: [PartRef] = []
+  private(set) var persistent: [PartRef] = []
   private var windowListeners: [Int: @MainActor (Bool) -> Void] = [:]
   private var nextID = 0
   private(set) var hearsPointer = false
