@@ -20,6 +20,8 @@ import Foundation
   }
 
   public struct Options {
+    /// Names the group for VoiceOver.
+    public var label: String?
     /// In order. Disabled tabs take focus but are never selected.
     public var items: [NavigationItem]
     /// The selected tab. Uncontrolled, it starts on the first enabled tab when it's nil or not
@@ -63,6 +65,8 @@ import Foundation
     public let roving: RovingFocus
     private var hasPicked: Bool
     private var isAskingPanel = false
+
+    var label: String? { context.options.label }
 
     init(_ context: PrimitiveContext<Options, State>) {
       self.context = context
@@ -148,7 +152,7 @@ import Foundation
   @MainActor public struct Slots {
     public let root = Slot<State, Api, Void>("root")
     public let list = Slot<State, Api, Void>(
-      "list", role: { _ in .tabList }, semantics: { part in Semantics { $0.orientation = part.state.axis } })
+      "list", role: { _ in .tabList }, semantics: { part in Semantics { $0.label = part.api.label; $0.orientation = part.state.axis } })
     /// Keyed by the tab.
     public let tab = Slot<State, Api, Void>(
       "tab", role: { _ in .tab },

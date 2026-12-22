@@ -14,6 +14,8 @@ import Foundation
   public typealias Instance = PrimitiveInstance<Options, State, Api, Slots>
 
   public struct Options {
+    /// Names the group for VoiceOver.
+    public var label: String?
     public var axis: Axis
     public var loops: Bool
     /// Stops every item from being used. They keep focus, so they can be found.
@@ -68,6 +70,8 @@ import Foundation
     /// What other primitives in the toolbar join.
     public let scope: RovingScope
 
+    var label: String? { context.options.label }
+
     init(_ context: PrimitiveContext<Options, State>) {
       self.context = context
       // Holds the context, since a group in the toolbar can outlive it for a render.
@@ -99,6 +103,7 @@ import Foundation
       "root", role: { _ in .toolbar },
       semantics: { part in
         Semantics {
+          $0.label = part.api.label
           $0.orientation = part.state.axis
           $0.isDisabled = part.state.isDisabled
         }

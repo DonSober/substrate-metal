@@ -12,6 +12,8 @@ import Foundation
   public typealias Instance = PrimitiveInstance<Options, State, Api, Slots>
 
   public struct Options {
+    /// Names the group for VoiceOver.
+    public var label: String?
     /// In order.
     public var items: [NavigationItem]
     public var value: Control<String?>
@@ -68,6 +70,8 @@ import Foundation
   @MainActor public final class Api {
     private let context: PrimitiveContext<Options, State>
     private let roving: RovingFocus
+
+    var label: String? { context.options.label }
 
     init(_ context: PrimitiveContext<Options, State>) {
       self.context = context
@@ -169,6 +173,7 @@ import Foundation
       "root", role: { _ in .radioGroup },
       semantics: { part in
         Semantics {
+          $0.label = part.api.label
           $0.orientation = part.state.axis
           $0.isRequired = part.state.isRequired
           $0.isReadOnly = part.state.isReadOnly

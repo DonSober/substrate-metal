@@ -11,6 +11,8 @@ import Foundation
   public typealias Instance = PrimitiveInstance<Options, State, Api, Slots>
 
   public struct Options {
+    /// Names the group for VoiceOver.
+    public var label: String?
     /// In order.
     public var items: [NavigationItem]
     /// The pressed toggles, in the items' order.
@@ -49,6 +51,8 @@ import Foundation
   @MainActor public final class Api {
     private let context: PrimitiveContext<Options, State>
     private let roving: RovingFocus
+
+    var label: String? { context.options.label }
 
     init(_ context: PrimitiveContext<Options, State>) {
       self.context = context
@@ -117,7 +121,7 @@ import Foundation
   @MainActor public struct Slots {
     /// A group, not a toolbar: a toolbar may hold one.
     public let root = Slot<State, Api, Void>(
-      "root", role: { _ in .group }, semantics: { part in Semantics { $0.isDisabled = part.api.isGroupDisabled } })
+      "root", role: { _ in .group }, semantics: { part in Semantics { $0.label = part.api.label; $0.isDisabled = part.api.isGroupDisabled } })
     /// Keyed by the item.
     public let item = Slot<State, Api, Void>(
       "item", role: { _ in .button },
