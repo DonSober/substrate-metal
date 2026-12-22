@@ -297,6 +297,7 @@ import XCTest
     await screen.wait { !view.api.isPending("sync") }
     XCTAssertNotNil(view.api.failure("sync"))
     XCTAssertTrue(view.api.isOpen)
+    fails = false
     screen.click(item("sync"))
     XCTAssertNil(view.api.failure("sync"))
     // One that ends after the menu closed leaves it open once it's open again.
@@ -678,5 +679,92 @@ import XCTest
     XCTAssertEqual(made, ["Kiwi"])
     XCTAssertFalse(box.api.isOpen)
     XCTAssertEqual(box.api.text, "Kiwi")
+  }
+
+  // MARK: Command
+
+  func testCommandInADialog() async {
+    let screen = Screen()
+    var highlights: [String] = []
+    var ran: [String] = []
+    var finish: CheckedContinuation<Void, Never>?
+    let registry = ShortcutRegistry(host: screen.host)
+    let commands: [CommandEntry] = [
+      .group(CommandGroup("git", label: "Git", items: [
+        CommandItem("pull", label: "Git pull"), CommandItem("stash", label: "Git stash", isDisabled: true),
+        CommandItem("push", label: "Git push", shortcut: "mod+p"),
+      ])),
+      .item(CommandItem("theme", label: "Change theme", page: [
+        .item(CommandItem("light", label: "Light")), .item(CommandItem("dark", label: "Dark", shortcut: "mod+d")),
+      ])),
+    ]
+    let box = dialog.make(id: "d", host: screen.host, options: DialogOptions(popup: PopupOptions(open: Control(initial: true))))
+    let palette = command.make(id: "p", host: screen.host, options: CommandOptions(commands) {
+      $0.highlight = Control(initial: nil, onChange: { highlights.append("\($0 ?? "-") \($1.reason.rawValue)") })
+      $0.shortcuts = registry
+      $0.onAction = { key, selection in
+        ran.append(key)
+        if key == "push" { selection.run { await withCheckedContinuation { finish = $0 } } }
+      }
+    })
+    screen.nodes = { [self] in
+      let keys = palette.api.listbox.visibleKeys
+      let list = CGRect(x: 100, y: 130, width: 400, height: 170)
+      return [node(box.part(\.content), CGRect(x: 100, y: 100, width: 400, height: 200), z: 1, [
+        node(palette.part(\.root), CGRect(x: 100, y: 100, width: 400, height: 200), z: 1, [
+          node(palette.part(\.input), CGRect(x: 100, y: 100, width: 400, height: 30), z: 1),
+          node(palette.part(\.list), list, z: 1, keys.enumerated().map { index, key in
+            node(palette.part(\.item, key), CGRect(x: 100, y: 130 + CGFloat(index) * 20, width: 400, height: 20), z: 1)
+          }),
+        ]),
+      ])].filter { $0.part.isPresent }
+    }
+    screen.render()
+    let input = PartRef("p", "input")
+    XCTAssertEqual(screen.host.focused, input)
+    // The first is highlighted from the start, which is no change to report.
+    XCTAssertEqual(screen.host.part(input)?.semantics.activeDescendant, PartRef("p", "item", "pull"))
+    screen.keys(.down)
+    // A word's start beats letters in order, and ranks first.
+    palette.api.setText("the")
+    screen.render()
+    XCTAssertEqual(palette.state.highlighted, "theme")
+
+    // It opens a page with an empty field, and the text is back on the way back.
+    screen.keys(.enter)
+    XCTAssertEqual(palette.api.listbox.visibleKeys, ["light", "dark"])
+    XCTAssertEqual(palette.api.text, "")
+    XCTAssertEqual(palette.api.page?.label, "Change theme")
+    XCTAssertEqual(ran, [])
+    screen.keys(.backspace)
+    XCTAssertEqual(palette.api.text, "the")
+    XCTAssertEqual(highlights, ["push list-navigation", "theme input-change", "light item-press", "theme back"])
+
+    // Escape empties the text, then leaves a page, then closes the dialog.
+    screen.keys(.enter)
+    palette.api.setText("da")
+    screen.render()
+    screen.keys(.escape)
+    XCTAssertEqual(palette.api.text, "")
+    XCTAssertEqual(palette.state.page, "theme")
+    screen.keys(.escape, .escape)
+    XCTAssertNil(palette.state.page)
+    XCTAssertEqual(palette.api.text, "")
+    XCTAssertTrue(box.api.isOpen)
+
+    // A press runs a command and leaves focus in the field. It's pending until it's done.
+    screen.click(PartRef("p", "item", "push"))
+    XCTAssertEqual(screen.host.focused, input)
+    await screen.wait { finish != nil }
+    XCTAssertEqual(palette.state.pending, ["push"])
+    palette.api.run("push")
+    XCTAssertEqual(ran, ["push"])
+    finish?.resume()
+    await screen.wait { palette.state.pending.isEmpty }
+    // A shortcut runs its command wherever that is.
+    XCTAssertTrue(registry.key(KeyPress(.character("d"), modifiers: .command)))
+    XCTAssertEqual(ran, ["push", "dark"])
+    screen.keys(.escape)
+    XCTAssertFalse(box.api.isOpen)
   }
 }
