@@ -131,7 +131,7 @@ extension PopupTriggerProps: PopupTriggerPropsProviding { public var trigger: Po
           $0.labelledBy = part.ref("title")
         } else if let label = popup.options.label {
           $0.label = label
-        } else {
+        } else if !popup.rules.opensFromArea {
           $0.labelledBy = popup.triggerRef
         }
         if part.host.part(part.ref("description")) != nil { $0.describedBy = part.ref("description") }

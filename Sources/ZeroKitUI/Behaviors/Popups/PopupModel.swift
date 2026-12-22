@@ -115,6 +115,40 @@ public struct PopupKind: Sendable {
     return kind
   }()
 
+  /// A list of commands. An outside press only closes it, and Tab closes it and moves on.
+  public static let menu: PopupKind = {
+    var kind = PopupKind(role: .menu)
+    kind.modality = .pointer
+    kind.placement = PopupPlacement(align: .start)
+    return kind
+  }()
+
+  /// Opens beside an item of another menu, which closes it.
+  public static let submenu: PopupKind = {
+    var kind = menu
+    kind.openers = []
+    kind.placement = PopupPlacement(side: .end, align: .start, sideOffset: 0)
+    kind.closesOnWindowBlur = false
+    return kind
+  }()
+
+  /// Options to pick from, under the button that shows the picked one.
+  public static let select: PopupKind = {
+    var kind = menu
+    kind.role = .listbox
+    return kind
+  }()
+
+  /// Options for the text field they open from, where focus stays.
+  public static let combobox: PopupKind = {
+    var kind = PopupKind(role: .listbox)
+    kind.tab = .native
+    kind.placement = PopupPlacement(align: .start)
+    kind.movesFocus = false
+    kind.returnsFocus = false
+    return kind
+  }()
+
   /// A passing preview of what a link points to. Tab goes from the link into it.
   public static let hoverCard: PopupKind = {
     var kind = PopupKind()

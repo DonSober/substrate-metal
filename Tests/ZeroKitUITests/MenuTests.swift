@@ -1,0 +1,417 @@
+import CoreGraphics
+import XCTest
+@testable import ZeroKitUI
+
+/// UI SDK's rules for menus and pickers that would go wrong without anyone noticing at first.
+/// Expected values come from its own source and tests at 8485a13.
+@MainActor final class MenuTests: XCTestCase {
+  /// Commits what `nodes` returns after anything that could change it, as an adapter would.
+  @MainActor private final class Screen {
+    let host = UIRuntime(viewport: CGRect(x: 0, y: 0, width: 1000, height: 800))
+    var nodes: () -> [ComponentNode] = { [] }
+    func render() {
+      for _ in 0..<3 {
+        host.commit(nodes())
+        host.advance(by: 0)
+      }
+    }
+    func advance(_ seconds: Double) {
+      host.advance(by: seconds)
+      render()
+    }
+    func pointer(_ phase: PointerInput.Phase, _ point: CGPoint, button: Int = 0) {
+      host.pointer(PointerInput(phase, at: point, button: button, time: host.now))
+      render()
+    }
+    func move(_ ref: PartRef) { pointer(.move, center(ref)) }
+    func click(_ ref: PartRef) {
+      pointer(.down, center(ref))
+      pointer(.up, center(ref))
+    }
+    func center(_ ref: PartRef) -> CGPoint {
+      guard let frame = host.frame(of: ref) else {
+        XCTFail("\(ref) isn't on screen")
+        return .zero
+      }
+      return CGPoint(x: frame.midX, y: frame.midY)
+    }
+    func keys(_ keys: Key..., modifiers: Modifiers = []) {
+      for key in keys {
+        host.key(KeyPress(key, modifiers: modifiers, time: host.now))
+        render()
+      }
+    }
+    func wait(until done: () -> Bool) async {
+      for _ in 0..<1000 where !done() { await Task.yield() }
+      render()
+    }
+  }
+
+  private func node(_ part: AnyPart, _ frame: CGRect, z: Int = 0, _ children: [ComponentNode] = []) -> ComponentNode {
+    ComponentNode(part: part, frame: frame, z: z, children: children.filter(\.part.isPresent))
+  }
+
+  /// Every mounted menu, 120 wide, with its items 20 high and 4 above the first. Submenus are
+  /// siblings of the menu they opened from, as the adapter draws them.
+  private func menus<Options, Api: MenuTreeApi, Slots>(
+    _ instance: PrimitiveInstance<Options, MenuState, Api, Slots>, _ content: KeyPath<Slots, Slot<MenuState, Api, Void>>,
+    _ item: KeyPath<Slots, Slot<MenuState, Api, Void>>
+  ) -> [ComponentNode] {
+    instance.api.mounted.enumerated().map { depth, menu in
+      let keys = instance.api.tree.itemKeys(in: menu)
+      let size = CGSize(width: 120, height: CGFloat(keys.count) * 20 + 8)
+      let frame = instance.api.position(of: menu, for: size, inset: 4)?.frame ?? .zero
+      return node(instance.part(content, menu), frame, z: depth + 1, keys.enumerated().map { index, key in
+        node(instance.part(item, key), CGRect(x: frame.minX, y: frame.minY + 4 + CGFloat(index) * 20, width: 120, height: 20), z: depth + 1)
+      })
+    }
+  }
+
+  private let fileEntries: [MenuEntry] = [
+    .item(MenuItem("new", label: "New")),
+    .submenu(MenuSubmenu("share", label: "Share", [
+      .item(MenuItem("email", label: "Email")),
+      .submenu(MenuSubmenu("social", label: "Social", [.item(MenuItem("mastodon", label: "Mastodon"))])),
+      .item(MenuItem("copy", label: "Copy link")),
+    ])),
+    .item(MenuItem("export", label: "Export", isDisabled: true)),
+    .separator,
+    .item(MenuItem("quit", label: "Quit")),
+  ]
+
+  private func file(_ screen: Screen, _ configure: (inout MenuOptions) -> Void = { _ in }) -> PrimitiveInstance<MenuOptions, MenuState, MenuApi, MenuSlots> {
+    let instance = menu.make(id: "m", host: screen.host, options: MenuOptions(fileEntries, configure))
+    screen.nodes = { [self] in
+      [node(instance.part(\.trigger, "", PopupTriggerProps(label: "File")), CGRect(x: 400, y: 0, width: 80, height: 30))]
+        + menus(instance, \.content, \.item)
+    }
+    screen.render()
+    return instance
+  }
+  private func item(_ key: String) -> PartRef { PartRef("m", "item", key) }
+  private let trigger = PartRef("m", "trigger")
+
+  // MARK: Submenus
+
+  func testArrowsGoThroughSubmenusBothWays() {
+    for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+      let screen = Screen()
+      screen.host.layoutDirection = direction
+      let (into, out): (Key, Key) = direction == .leftToRight ? (.right, .left) : (.left, .right)
+      let menu = file(screen)
+      screen.host.focus(trigger)
+      screen.keys(.down)
+      XCTAssertEqual(screen.host.focused, item("new"))
+      // The way out does nothing at the root, nor the way in on an item without a submenu.
+      screen.keys(out, into)
+      XCTAssertEqual(menu.api.mounted, [""])
+      screen.keys(.down, into, .down, into)
+      XCTAssertEqual(screen.host.focused, item("mastodon"))
+      XCTAssertEqual(menu.api.mounted, ["", "share", "social"])
+      // Its first item lines up with the item it opened from, on the side the reading goes to.
+      let (share, email) = (screen.host.frame(of: item("share"))!, screen.host.frame(of: item("email"))!)
+      XCTAssertEqual(email.minY, share.minY)
+      XCTAssertEqual(email.minX, direction == .leftToRight ? share.maxX : share.minX - 120)
+      screen.keys(out)
+      XCTAssertEqual(screen.host.focused, item("social"))
+      XCTAssertEqual(menu.api.mounted, ["", "share"])
+      screen.keys(.escape)
+      XCTAssertEqual(screen.host.focused, item("share"))
+      XCTAssertTrue(menu.api.isOpen)
+      screen.keys(.escape)
+      XCTAssertEqual(screen.host.focused, trigger)
+      XCTAssertFalse(menu.api.isOpen)
+    }
+  }
+
+  func testChoosingInASubmenuClosesTheWholeChain() {
+    let screen = Screen()
+    var reasons: [ChangeReason] = []
+    var ran: [String] = []
+    let menu = file(screen) {
+      $0.popup.open = Control(initial: false, onChange: { _, details in reasons.append(details.reason) })
+      $0.onAction = { key, _ in ran.append(key) }
+    }
+    screen.host.focus(trigger)
+    screen.keys(.enter, .down, .enter, .down, .right, .enter)
+    XCTAssertEqual(ran, ["mastodon"])
+    XCTAssertEqual(menu.api.mounted, [])
+    XCTAssertEqual(menu.state.highlighted, [:])
+    XCTAssertEqual(reasons, [.triggerPress, .itemPress])
+    XCTAssertEqual(screen.host.focused, trigger)
+
+    // Tab from a submenu closes it all too, and goes on from the trigger. A disabled item stays put.
+    screen.keys(.up)
+    XCTAssertEqual(screen.host.focused, item("quit"))
+    screen.keys(.up, .enter)
+    XCTAssertEqual(screen.host.focused, item("export"))
+    XCTAssertEqual(ran, ["mastodon"])
+    screen.keys(.up, .right, .tab)
+    XCTAssertEqual(menu.api.mounted, [])
+    XCTAssertEqual(reasons.last, .focusOut)
+    XCTAssertEqual(screen.host.focused, trigger)
+  }
+
+  func testThePointerCrossesItemsOnItsWayToASubmenu() {
+    let screen = Screen()
+    let menu = file(screen)
+    screen.click(trigger)
+    XCTAssertEqual(screen.host.focused, PartRef("m", "content"))
+    screen.move(item("share"))
+    screen.advance(0.09)
+    XCTAssertEqual(menu.api.mounted, [""])
+    screen.advance(0.02)
+    XCTAssertEqual(menu.api.mounted, ["", "share"])
+    // Hover leaves focus on the item it opened from.
+    XCTAssertEqual(screen.host.focused, item("share"))
+
+    // Down and across, over Export, toward the submenu's last item.
+    let share = screen.host.frame(of: item("share"))!
+    screen.pointer(.move, CGPoint(x: share.minX + 100, y: share.maxY - 1))
+    screen.pointer(.move, CGPoint(x: share.minX + 106, y: share.maxY + 3))
+    XCTAssertTrue(menu.api.isHighlighted("share"))
+    screen.move(item("copy"))
+    XCTAssertEqual(menu.api.mounted, ["", "share"])
+    XCTAssertTrue(menu.api.isHighlighted("share"))
+    XCTAssertEqual(screen.host.focused, item("copy"))
+
+    // Straight down isn't on the way there.
+    screen.move(item("share"))
+    screen.pointer(.move, CGPoint(x: share.midX, y: share.maxY + 1))
+    screen.move(item("quit"))
+    XCTAssertEqual(menu.api.mounted, [""])
+    XCTAssertEqual(screen.host.focused, item("quit"))
+
+    // Resting on the way counts as arriving.
+    screen.move(item("share"))
+    screen.advance(0.2)
+    screen.pointer(.move, CGPoint(x: share.minX + 100, y: share.maxY - 1))
+    screen.pointer(.move, CGPoint(x: share.minX + 106, y: share.maxY + 3))
+    XCTAssertEqual(menu.api.mounted, ["", "share"])
+    screen.advance(0.1)
+    XCTAssertEqual(menu.api.mounted, [""])
+    XCTAssertTrue(menu.api.isHighlighted("export"))
+
+    // Escape with focus still on the item hover opened a submenu from closes only that.
+    screen.move(item("share"))
+    screen.advance(0.2)
+    screen.keys(.escape)
+    XCTAssertEqual(menu.api.mounted, [""])
+    XCTAssertEqual(screen.host.focused, item("share"))
+    // Leaving clears the highlight, and the menu itself keeps the keyboard.
+    screen.pointer(.move, CGPoint(x: 10, y: 700))
+    XCTAssertNil(menu.api.tree.highlighted())
+    XCTAssertEqual(screen.host.focused, PartRef("m", "content"))
+  }
+
+  func testAnOutsidePressClosesTheChainAndGivesFocusBack() {
+    let screen = Screen()
+    let menu = file(screen)
+    screen.host.focus(trigger)
+    screen.keys(.down, .down, .right)
+    // Back in the parent isn't outside.
+    screen.click(item("new"))
+    XCTAssertFalse(menu.api.isOpen)
+    XCTAssertEqual(screen.host.focused, trigger)
+    screen.keys(.down, .down, .right)
+    XCTAssertEqual(screen.host.focused, item("email"))
+    screen.pointer(.down, CGPoint(x: 10, y: 700))
+    XCTAssertEqual(menu.api.mounted, [])
+    XCTAssertEqual(screen.host.focused, trigger)
+  }
+
+  func testAPressHeldFromTheTriggerChoosesWhereItEnds() {
+    let screen = Screen()
+    var ran: [String] = []
+    let menu = file(screen) { $0.onAction = { key, _ in ran.append(key) } }
+    // Too quick to be a drag.
+    screen.pointer(.down, screen.center(trigger))
+    XCTAssertTrue(menu.api.isOpen)
+    screen.pointer(.move, screen.center(item("quit")))
+    screen.pointer(.up, screen.center(item("quit")))
+    XCTAssertEqual(ran, [])
+    XCTAssertTrue(menu.api.isOpen)
+    screen.click(trigger)
+    XCTAssertFalse(menu.api.isOpen)
+
+    screen.pointer(.down, screen.center(trigger))
+    screen.move(item("share"))
+    screen.advance(0.2)
+    XCTAssertEqual(menu.api.mounted, ["", "share"])
+    screen.pointer(.move, CGPoint(x: screen.host.frame(of: item("email"))!.minX + 5, y: screen.center(item("email")).y))
+    XCTAssertTrue(menu.api.isHighlighted("email"))
+    screen.pointer(.up, screen.center(item("email")))
+    XCTAssertEqual(ran, ["email"])
+    XCTAssertEqual(menu.api.mounted, [])
+
+    screen.pointer(.down, screen.center(trigger))
+    screen.advance(0.3)
+    screen.pointer(.up, CGPoint(x: 10, y: 700))
+    XCTAssertFalse(menu.api.isOpen)
+    XCTAssertEqual(screen.host.focused, trigger)
+  }
+
+  // MARK: Items
+
+  func testItemsKeepTheirStateAndAnActionKeepsTheMenuOpen() async {
+    struct Offline: Error {}
+    let screen = Screen()
+    var heard: [String] = []
+    var fails = true
+    let theme = MenuRadioGroup("theme", value: Control(initial: "light"), items: [ListItem("light"), ListItem("dark")])
+    let view = menu.make(id: "m", host: screen.host, options: MenuOptions([
+      .checkbox(MenuCheckbox("ruler", label: "Ruler", checked: Control(initial: true))),
+      .radioGroup(theme),
+      .item(MenuItem("sync", label: "Sync") { selection in
+        selection.run { if fails { throw Offline() } }
+      }),
+      .item(MenuItem("stay", label: "Stay") { $0.cancel() }),
+    ]) {
+      $0.onCheckedChange = { key, isOn, details in
+        heard.append("\(key) \(isOn)")
+        if heard.count == 2 { details.cancel() }
+      }
+      $0.onValueChange = { group, value, _ in heard.append("\(group) \(value)") }
+      $0.onAction = { key, _ in heard.append(key) }
+    })
+    screen.nodes = { [self] in
+      [node(view.part(\.trigger, "", PopupTriggerProps()), CGRect(x: 0, y: 0, width: 80, height: 30))] + menus(view, \.content, \.item)
+    }
+    screen.render()
+    screen.click(trigger)
+    screen.click(item("ruler"))
+    XCTAssertFalse(view.api.isChecked("ruler"))
+    screen.click(item("ruler"))
+    XCTAssertFalse(view.api.isChecked("ruler"))
+    screen.click(item(theme.itemKey("dark")))
+    screen.click(item(theme.itemKey("dark")))
+    XCTAssertEqual(screen.host.part(item("theme.dark"))?.semantics.checked, .on)
+    XCTAssertEqual(screen.host.part(item("theme.light"))?.semantics.checked, .off)
+    screen.click(item("stay"))
+    XCTAssertEqual(heard, ["ruler false", "ruler true", "theme dark"])
+    XCTAssertTrue(view.api.isOpen)
+
+    screen.click(item("sync"))
+    screen.click(item("sync"))
+    XCTAssertTrue(view.api.isPending("sync"))
+    await screen.wait { !view.api.isPending("sync") }
+    XCTAssertNotNil(view.api.failure("sync"))
+    XCTAssertTrue(view.api.isOpen)
+    fails = false
+    screen.click(item("sync"))
+    XCTAssertNil(view.api.failure("sync"))
+    // One that ends after the menu closed leaves it open once it's open again.
+    screen.click(trigger)
+    screen.click(trigger)
+    await screen.wait { !view.api.isPending("sync") }
+    XCTAssertTrue(view.api.isOpen)
+    screen.click(item("sync"))
+    await screen.wait { !view.api.isOpen }
+    XCTAssertFalse(view.api.isOpen)
+    XCTAssertEqual(heard.filter { $0 == "sync" }.count, 3)
+  }
+
+  // MARK: Context menu and menubar
+
+  func testAContextMenuOpensAtThePointerAndMoves() {
+    let screen = Screen()
+    let options = MenuOptions(entries: { row in [.item(MenuItem("delete", label: "Delete \(row.map { "\($0)" } ?? "")"))] })
+    let context = contextMenu.make(id: "m", host: screen.host, options: options)
+    let buttons = ["one", "two"].map { button.make(id: $0, host: screen.host, options: ButtonOptions(.run { _ in })) }
+    screen.nodes = { [self] in
+      buttons.enumerated().map { index, button in
+        let frame = CGRect(x: 0, y: CGFloat(index) * 100, width: 300, height: 100)
+        return node(context.part(\.area, button.id, ContextMenuAreaProps(payload: button.id)), frame, [
+          node(button.part(\.root), frame.insetBy(dx: 20, dy: 20)),
+        ])
+      } + menus(context, \.content, \.item)
+    }
+    screen.render()
+    screen.pointer(.down, CGPoint(x: 100, y: 50), button: 1)
+    screen.pointer(.up, CGPoint(x: 100, y: 50), button: 1)
+    XCTAssertEqual(screen.host.frame(of: PartRef("m", "content"))?.origin, CGPoint(x: 100, y: 50))
+    XCTAssertEqual(screen.host.part(item("delete"))?.semantics.label, "Delete one")
+    // Another secondary press moves it. A primary one only closes it, and focus goes back.
+    screen.pointer(.down, CGPoint(x: 250, y: 150), button: 1)
+    screen.pointer(.up, CGPoint(x: 250, y: 150), button: 1)
+    XCTAssertEqual(screen.host.frame(of: PartRef("m", "content"))?.origin, CGPoint(x: 250, y: 150))
+    XCTAssertEqual(screen.host.part(item("delete"))?.semantics.label, "Delete two")
+    XCTAssertEqual(screen.host.focused, PartRef("m", "content"))
+    screen.pointer(.down, CGPoint(x: 100, y: 50))
+    XCTAssertFalse(context.api.isOpen)
+    XCTAssertEqual(screen.host.focused, PartRef("two", "root"))
+
+    screen.host.accessibility(.showMenu, on: PartRef("m", "area", "two"))
+    screen.render()
+    XCTAssertEqual(screen.host.focused, item("delete"))
+    screen.keys(.escape)
+    XCTAssertEqual(screen.host.focused, PartRef("two", "root"))
+  }
+
+  func testAMenubarSwitchesWhileOpen() {
+    let screen = Screen()
+    var ran: [String] = []
+    var opens: [Bool] = []
+    let bar = menubar.make(id: "m", host: screen.host, options: MenubarOptions([
+      MenubarMenu("file", label: "File", fileEntries),
+      MenubarMenu("edit", label: "Edit", [.item(MenuItem("undo")), .item(MenuItem("redo"))]),
+      MenubarMenu("view", label: "View", isDisabled: true, []),
+      MenubarMenu("help", label: "Help", [.item(MenuItem("about"))]),
+    ], popup: PopupOptions(open: Control(initial: false, onChange: { isOpen, _ in opens.append(isOpen) }))) {
+      $0.onAction = { key, _ in ran.append(key) }
+    })
+    func trigger(_ key: String) -> PartRef { PartRef("m", "trigger", key) }
+    screen.nodes = { [self] in
+      [node(bar.part(\.root), CGRect(x: 0, y: 0, width: 400, height: 30), bar.options.menus.enumerated().map { index, menu in
+        node(bar.part(\.trigger, menu.key), CGRect(x: CGFloat(index) * 80, y: 0, width: 80, height: 30))
+      })] + menus(bar, \.content, \.item)
+    }
+    screen.render()
+    XCTAssertEqual(screen.host.tabStops(in: nil), [trigger("file")])
+    // Pointing opens nothing until a menu is open.
+    screen.move(trigger("edit"))
+    XCTAssertNil(bar.api.openMenu)
+
+    screen.host.focus(trigger("file"))
+    screen.keys(.right)
+    XCTAssertEqual(screen.host.focused, trigger("edit"))
+    screen.keys(.left, .down, .right)
+    XCTAssertEqual(bar.api.openMenu, "edit")
+    XCTAssertEqual(screen.host.focused, item("undo"))
+    XCTAssertEqual(screen.host.frame(of: PartRef("m", "content"))?.minX, 80)
+    // Back, into the submenu, and on from there. An item with a submenu takes Right itself.
+    screen.keys(.left, .down, .right, .right)
+    XCTAssertEqual(screen.host.focused, item("undo"))
+    XCTAssertEqual(bar.api.mounted, [""])
+    // A disabled menu's trigger takes focus, and the menus close.
+    screen.keys(.right)
+    XCTAssertNil(bar.api.openMenu)
+    XCTAssertEqual(screen.host.focused, trigger("view"))
+    XCTAssertEqual(opens, [true, false])
+
+    screen.click(trigger("file"))
+    // Sideways, so not on the way into the open one.
+    screen.pointer(.move, CGPoint(x: 81, y: 15))
+    XCTAssertEqual(bar.api.openMenu, "file")
+    screen.pointer(.move, CGPoint(x: 90, y: 15))
+    XCTAssertEqual(bar.api.openMenu, "edit")
+    // The press that follows hover keeps it open.
+    screen.click(trigger("edit"))
+    XCTAssertEqual(bar.api.openMenu, "edit")
+    screen.keys(.escape)
+    XCTAssertEqual(screen.host.focused, trigger("edit"))
+
+    // Held down across the bar and into the last menu.
+    screen.pointer(.down, screen.center(trigger("file")))
+    screen.pointer(.move, CGPoint(x: 290, y: 15))
+    screen.pointer(.move, CGPoint(x: 300, y: 15))
+    XCTAssertEqual(bar.api.openMenu, "help")
+    screen.pointer(.move, CGPoint(x: 300, y: 28))
+    screen.advance(0.2)
+    screen.move(item("about"))
+    screen.pointer(.up, screen.center(item("about")))
+    XCTAssertEqual(ran, ["about"])
+    XCTAssertNil(bar.api.openMenu)
+    XCTAssertEqual(screen.host.focused, trigger("help"))
+  }
+}
