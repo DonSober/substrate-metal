@@ -297,7 +297,6 @@ import XCTest
     await screen.wait { !view.api.isPending("sync") }
     XCTAssertNotNil(view.api.failure("sync"))
     XCTAssertTrue(view.api.isOpen)
-    fails = false
     screen.click(item("sync"))
     XCTAssertNil(view.api.failure("sync"))
     // One that ends after the menu closed leaves it open once it's open again.
@@ -532,5 +531,152 @@ import XCTest
     XCTAssertEqual(select.api.value, ["blueberry"])
     XCTAssertEqual(screen.host.focused, trigger)
     XCTAssertEqual(select.api.query, "")
+  }
+
+  // MARK: Combobox
+
+  private let field = PartRef("c", "input")
+
+  private func box(_ screen: Screen, chips: Bool = false, _ options: ComboboxOptions) -> PrimitiveInstance<ComboboxOptions, ComboboxState, ComboboxApi, ComboboxSlots> {
+    let instance = combobox.make(id: "c", host: screen.host, options: options)
+    screen.nodes = { [self] in
+      let input = node(instance.part(\.input), CGRect(x: 600, y: 0, width: 200, height: 30))
+      let chosen = instance.api.value.enumerated().map { index, key in
+        let x = 100 + CGFloat(index) * 100
+        return node(instance.part(\.chip, key), CGRect(x: x, y: 0, width: 90, height: 30), [
+          node(instance.part(\.chipRemove, key), CGRect(x: x + 70, y: 5, width: 20, height: 20)),
+        ])
+      }
+      let control = chips ? node(instance.part(\.chips), CGRect(x: 100, y: 0, width: 700, height: 30), chosen + [input]) : input
+      return [control, list(instance, \.content, \.item)].filter { $0.part.isPresent }
+    }
+    screen.render()
+    return instance
+  }
+
+  func testComboboxFiltersAndPutsItsTextBack() {
+    let screen = Screen()
+    var changes: [String] = []
+    let box = box(screen, ComboboxOptions(fruit, value: Control(initial: ["cherry"], onChange: {
+      changes.append("\($0.joined()) \($1.reason.rawValue)")
+    })) { $0.autoHighlight = .typing })
+    // The value's label shows, and filters nothing.
+    XCTAssertEqual(box.api.text, "Cherry")
+    screen.host.focus(field)
+    screen.keys(.down)
+    XCTAssertEqual(box.api.listbox.visibleKeys.count, 4)
+    XCTAssertEqual(screen.host.part(field)?.semantics.activeDescendant, PartRef("c", "item", "apple"))
+    XCTAssertEqual(screen.host.focused, field)
+    screen.keys(.escape)
+
+    // Deleting the text empties the value, and Escape brings both back.
+    box.api.setText("")
+    screen.render()
+    XCTAssertTrue(box.api.isOpen)
+    XCTAssertEqual(box.api.value, [])
+    screen.keys(.escape)
+    XCTAssertEqual(box.api.value, ["cherry"])
+    XCTAssertEqual(box.api.text, "Cherry")
+
+    // Typing highlights the best match, which Enter chooses.
+    box.api.setText("bl")
+    screen.render()
+    XCTAssertEqual(box.api.listbox.visibleKeys, ["blueberry"])
+    screen.keys(.enter)
+    XCTAssertEqual(box.api.text, "Blueberry")
+    XCTAssertFalse(box.api.isOpen)
+    // A press on an option leaves focus in the field.
+    screen.click(field)
+    screen.click(PartRef("c", "item", "apple"))
+    XCTAssertEqual(screen.host.focused, field)
+    XCTAssertEqual(box.api.text, "Apple")
+    // Text nobody chose goes as focus does.
+    box.api.setText("zzz")
+    screen.render()
+    XCTAssertTrue(box.api.isEmpty)
+    screen.host.focus(nil)
+    screen.render()
+    XCTAssertFalse(box.api.isOpen)
+    XCTAssertEqual(box.api.text, "Apple")
+    // A value from outside shows its label.
+    box.api.setValue(["cherry"])
+    XCTAssertEqual(box.api.text, "Cherry")
+    XCTAssertEqual(changes, [" input-change", "cherry escape-key", "blueberry item-press", "apple item-press", "cherry imperative"])
+  }
+
+  func testComboboxWithChipsAndFreeText() async {
+    let screen = Screen()
+    var announced: [String] = []
+    screen.host.onAnnounce = { message, _ in announced.append(message) }
+    let box = box(screen, chips: true, ComboboxOptions(fruit, value: Control(initial: ["apple"])) {
+      $0.isMultiple = true
+      $0.maxSelected = 2
+      $0.allowsCustomValue = true
+    })
+    func chip(_ key: String) -> PartRef { PartRef("c", "chip", key) }
+    screen.host.focus(field)
+    // The chosen one is found by its name, whatever its case, and the list stays open.
+    box.api.setText("CHERRY")
+    screen.render()
+    screen.keys(.enter)
+    XCTAssertEqual(box.api.value, ["apple", "cherry"])
+    XCTAssertTrue(box.api.isOpen)
+    XCTAssertEqual(box.api.text, "")
+    // Full: the rest can be reached but not chosen, by name or as free text either.
+    XCTAssertFalse(box.api.listbox.canChoose("blueberry"))
+    XCTAssertTrue(box.api.listbox.canChoose("cherry"))
+    box.api.setText("kiwi")
+    screen.keys(.enter)
+    XCTAssertEqual(box.api.value, ["apple", "cherry"])
+
+    // Backspace in the empty field takes the last one, and the arrow goes to the chips.
+    screen.keys(.backspace)
+    XCTAssertEqual(box.api.value, ["apple"])
+    box.api.setText("kiwi")
+    screen.keys(.enter)
+    XCTAssertEqual(box.api.value, ["apple", "kiwi"])
+    screen.keys(.left)
+    XCTAssertEqual(screen.host.focused, chip("kiwi"))
+    screen.keys(.left, .delete)
+    XCTAssertEqual(box.api.value, ["kiwi"])
+    XCTAssertEqual(screen.host.focused, chip("kiwi"))
+    screen.click(PartRef("c", "chipRemove", "kiwi"))
+    XCTAssertEqual(box.api.value, [])
+    XCTAssertEqual(screen.host.focused, field)
+    XCTAssertEqual(announced, ["Cherry removed", "Apple removed", "kiwi removed"])
+  }
+
+  func testComboboxMakesOptions() async {
+    let screen = Screen()
+    var made: [String] = []
+    var tries = 0
+    var options = ComboboxOptions(fruit)
+    options.onCreate = { text in
+      tries += 1
+      if tries == 1 { throw CancellationError() }
+      made.append(text)
+    }
+    let box = box(screen, options)
+    screen.host.focus(field)
+    box.api.setText("apple")
+    XCTAssertFalse(box.api.showsCreate)
+    box.api.setText(" Kiwi ")
+    XCTAssertEqual(box.api.listbox.visibleKeys, [PickerKey.create])
+    XCTAssertEqual(box.api.listbox.item(PickerKey.create)?.label, "Create “Kiwi”")
+    screen.render()
+    screen.keys(.enter)
+    XCTAssertTrue(box.state.isCreating)
+    await screen.wait { !box.state.isCreating }
+    XCTAssertNotNil(box.state.createFailure)
+    XCTAssertTrue(box.api.isOpen)
+
+    screen.keys(.down, .enter)
+    options.items.append(.item(ListItem("kiwi", label: "Kiwi")))
+    box.setOptions(options)
+    box.api.setValue(["kiwi"])
+    await screen.wait { !box.state.isCreating }
+    XCTAssertEqual(made, ["Kiwi"])
+    XCTAssertFalse(box.api.isOpen)
+    XCTAssertEqual(box.api.text, "Kiwi")
   }
 }
