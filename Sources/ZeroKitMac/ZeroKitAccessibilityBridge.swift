@@ -38,10 +38,10 @@ public final class ZeroKitAccessibilityBridge {
         let winPt = win.convertPoint(fromScreen: screenPoint)
         let localPt = host.convert(winPt, from: nil)
         if let hit = host.lastScene?.hitTest(pointPt: localPt, includeNonInteractive: true),
-           let el = elementCache[hit.id] {
+           let el = elementCache[hit.id], !host.components.covers(hit, at: localPt) {
             return el
         }
-        return nil
+        return host.components.element(at: localPt)
     }
 
     public func focusedElement() -> Any? {
@@ -50,7 +50,7 @@ public final class ZeroKitAccessibilityBridge {
         guard let fid = hostView?.focusedElementID ?? hostView?.controller?.activeTextInputContext?.id else {
             return nil
         }
-        return elementCache[fid]
+        return elementCache[fid] ?? hostView?.components.focusedElement(fid)
     }
 
     public func notifyFocusChanged() {
@@ -63,7 +63,7 @@ public final class ZeroKitAccessibilityBridge {
     public func notifyValueChanged(regionID: String) {
         guard hasBeenQueried else { return }
         rebuildIfNeeded()
-        if let el = elementCache[regionID] {
+        if let el = elementCache[regionID] ?? hostView?.components.element(regionID) {
             NSAccessibility.post(element: el, notification: .valueChanged)
         }
     }
@@ -71,7 +71,7 @@ public final class ZeroKitAccessibilityBridge {
     public func notifySelectedTextChanged(regionID: String) {
         guard hasBeenQueried else { return }
         rebuildIfNeeded()
-        if let el = elementCache[regionID] {
+        if let el = elementCache[regionID] ?? hostView?.components.element(regionID) {
             NSAccessibility.post(element: el, notification: .selectedTextChanged)
         }
     }
@@ -101,6 +101,7 @@ public final class ZeroKitAccessibilityBridge {
         activeRegions.reserveCapacity(scene.hitRegions.count)
         for region in scene.hitRegions {
             if modalTrapped && region.zOrder < 190 { continue }
+            if host.components.owns(region.id) { continue }
             guard region.rectPt.width >= 2, region.rectPt.height >= 2 else { continue }
             if let clip = region.clipRectPt {
                 let inter = region.rectPt.intersection(clip)
@@ -143,14 +144,14 @@ public final class ZeroKitAccessibilityBridge {
             oldEl.invalidate()
         }
         elementCache = elementCache.filter { seen.contains($0.key) }
-        orderedElements = next
+        orderedElements = host.components.merged(with: next, regions: scene.hitRegions, aboveZ: modalTrapped ? 190 : nil)
     }
 }
 
 /// Semantic macOS `NSAccessibilityElement` projected directly from a `ZeroKitCore.HitRegion`,
 /// including real `NSAccessibility` text-editing getters & range-to-screen-frame conversion for VoiceOver.
 @MainActor
-public final class ZeroKitAXElement: NSAccessibilityElement {
+public class ZeroKitAXElement: NSAccessibilityElement {
     public let regionID: String
     private weak var hostView: ZeroKitCanvasView?
     fileprivate var region: HitRegion?

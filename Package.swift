@@ -19,6 +19,7 @@ import PackageDescription
 //   ZeroKitUI         Interaction behaviors and primitives, ported from UI SDK (Apache 2.0). Plain
 //                     Swift: no drawing, no AppKit, no Metal. docs/zerokit/UI.md
 //   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore and feeds them input.
+//   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
 let package = Package(
   name: "Substrate",
   platforms: [.macOS(.v14)],
@@ -56,6 +57,11 @@ let package = Package(
       path: "Sources/Substrate",
       resources: [.copy("Resources/Fonts"), .copy("Resources/Icons")],
       swiftSettings: [.swiftLanguageMode(.v5)]
+    ),
+    .executableTarget(
+      name: "ZeroKitUIGallery",
+      dependencies: ["ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitCore", "ZeroKitMac"],
+      path: "Sources/ZeroKitUIGallery"
     ),
     .testTarget(
       name: "SubstrateMotionTests",
