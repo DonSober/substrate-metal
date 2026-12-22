@@ -101,6 +101,8 @@ import ZeroKitUI
     let role = part.role
     let takesInput = part.hasPress || part.hasPointer || part.focusPolicy != .none
     let isRaised = place > around.z
+    assert(isRaised || (role != .dialog && role != .alertDialog && role != .tooltip),
+           "Render \(id) with a higher z than what's around it, or what it covers takes its input")
     var inner = Open(z: place, target: takesInput ? frame : around.target)
 
     func render() {

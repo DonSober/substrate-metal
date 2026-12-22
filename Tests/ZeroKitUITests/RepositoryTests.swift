@@ -1,0 +1,109 @@
+import Foundation
+import XCTest
+
+/// Rules about the repository itself, for people and agents alike. These read the sources as text, so
+/// they need no window and no GPU. A failure says what to do.
+final class RepositoryTests: XCTestCase {
+  /// Primitives no gallery page draws yet. Only ever take names out.
+  private let undrawn: Set<String> = [
+    "alertDialog", "button", "checkbox", "dialog", "hoverCard", "pagination", "popover", "stepper", "toastRegion",
+    "toggle", "tooltip",
+  ]
+
+  func testTheIndexNamesEveryPrimitive() throws {
+    let index = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
+    let missing = try entries().filter { !index.contains("`\($0)`") }
+    XCTAssertEqual(missing, [], "Add a row for each to the table in AGENTS.md")
+  }
+
+  func testTheGalleryDrawsEveryPrimitive() throws {
+    let gallery = try sources("Sources/ZeroKitUIGallery").map(\.text).joined(separator: "\n")
+    let missing = try entries().filter { entry in
+      let name = NSRegularExpression.escapedPattern(for: entry)
+      return try found("(?<![A-Za-z.])(\(name))\\.make\\(", in: gallery).isEmpty
+    }
+    XCTAssertEqual(Set(missing), undrawn, "Draw a new primitive in the gallery, and take one that's drawn out of `undrawn`")
+  }
+
+  /// `ZeroKitPageController` has an empty default for each of these, so a page that leaves one out
+  /// compiles, and that input never reaches its parts.
+  func testAPageThatRendersPartsForwardsItsInput() throws {
+    let needed = [
+      "var componentRuntime", "func handlePointerDown", "func handlePointerDrag", "func handlePointerUp", "func handleHover",
+      "func handleVerticalScroll", "func handleHorizontalScroll", "func handleKeyDown", "func contextMenu",
+      "func cancelActiveGestures", "var activeTextInputContext", "func readActiveTextEditor", "func mutateActiveTextEditor",
+    ]
+    for file in try sources("Sources") {
+      let controllers = try found("class (\\w+)\\s*:[^{]*ZeroKitPageController", in: file.text)
+      guard !controllers.isEmpty, file.text.contains("ZeroKitRenderer") else { continue }
+      let missing = needed.filter { !file.text.contains($0) }
+      XCTAssertEqual(missing, [], "\(file.path): forward these as GalleryPage does")
+    }
+  }
+
+  func testLayersImportOnlyWhatTheyMay() throws {
+    let kinds = "(?:struct |class |enum |protocol |func |let |var |typealias )?"
+    let imports = "(?m)^\\s*(?:@\\w+ |public )*import \(kinds)(\\w+)"
+    for file in try sources("Sources/ZeroKitUI") {
+      let extra = Set(try found(imports, in: file.text)).subtracting(["CoreGraphics", "Foundation"])
+      XCTAssertEqual(extra, [], "\(file.path): ZeroKitUI draws nothing and knows no platform. Put this in the adapter or ZeroKitMac")
+    }
+    for file in try sources("Sources/ZeroKitCore") {
+      let platform = Set(try found(imports, in: file.text)).intersection(["AppKit", "Cocoa", "SwiftUI", "UIKit"])
+      XCTAssertEqual(platform, [], "\(file.path): AppKit stays in ZeroKitMac")
+    }
+  }
+
+  /// The one-call controls in ZeroKitCore came before ZeroKitUI. The glass lab's sliders are the last use.
+  func testNewUIStartsFromZeroKitUI() throws {
+    let call = "\\b(?:ctx|context)\\.(button|mac[A-Z]\\w*)\\("
+    for file in try sources("Sources") where !file.path.hasPrefix("Sources/ZeroKitCore/") {
+      guard file.path != "Sources/SubstrateCore/Scene/GlassLabScene.swift" else { continue }
+      XCTAssertEqual(try found(call, in: file.text), [], "\(file.path): use the primitive that AGENTS.md lists for the job")
+    }
+  }
+
+  // MARK: Reading the sources
+
+  private struct Source {
+    var path: String
+    var text: String
+  }
+
+  private var root: URL {
+    URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+  }
+
+  /// The Swift files in a folder, by their path from the root.
+  private func sources(_ folder: String) throws -> [Source] {
+    let start = root.appendingPathComponent(folder)
+    let paths = try FileManager.default.subpathsOfDirectory(atPath: start.path).filter { $0.hasSuffix(".swift") }.sorted()
+    XCTAssertFalse(paths.isEmpty, "No Swift files in \(folder)")
+    return try paths.map { path in
+      Source(path: "\(folder)/\(path)", text: try String(contentsOf: start.appendingPathComponent(path), encoding: .utf8))
+    }
+  }
+
+  /// What the pattern's first group matched, each time.
+  private func found(_ pattern: String, in text: String) throws -> [String] {
+    let expression = try NSRegularExpression(pattern: pattern)
+    return expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+      Range(match.range(at: 1), in: text).map { String(text[$0]) }
+    }
+  }
+
+  /// `button` for `public let button = definePrimitive(…)`, and `Tabs.primitive` for one in an enum.
+  private func entries() throws -> [String] {
+    var entries: [String] = []
+    for file in try sources("Sources/ZeroKitUI/Primitives") {
+      entries += try found("public let (\\w+) = definePrimitive", in: file.text)
+      if file.text.contains("public static let primitive") {
+        let names = try found("(?m)^@MainActor public enum (\\w+)", in: file.text)
+        XCTAssertEqual(names.count, 1, "\(file.path): a primitive's enum has a file of its own")
+        entries += names.map { "\($0).primitive" }
+      }
+    }
+    XCTAssertFalse(entries.isEmpty, "No primitives found")
+    return entries.sorted()
+  }
+}

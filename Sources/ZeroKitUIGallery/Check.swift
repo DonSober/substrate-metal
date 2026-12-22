@@ -224,6 +224,12 @@ final class CheckRun {
     trees[name] = (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(describe)
     let ids = all().map(\.regionID)
     equal("nothing on the \(name) page is exposed twice", Set(ids).count, ids.count)
+    let named: [NSAccessibility.Role] = [.button, .menuButton, .popUpButton, .link, .checkBox, .radioButton, .slider, .textField, .textArea]
+    let unnamed = all().filter { element in
+      guard let role = element.accessibilityRole(), named.contains(role) else { return false }
+      return (element.accessibilityLabel() ?? "").isEmpty
+    }
+    equal("every control on the \(name) page has a name", unnamed.map(\.regionID), [])
   }
 
   /// With nothing open or moving, no timer or frame callback is left, and the canvas stops.

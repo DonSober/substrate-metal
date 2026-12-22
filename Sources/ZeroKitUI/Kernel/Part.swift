@@ -9,8 +9,8 @@ import Foundation
 @MainActor public struct SlotContext<State: Equatable, Api, Props> {
   public let ref: PartRef
   public let props: Props
-  public let store: Store<State>
-  /// Call it rather than writing state here.
+  /// Not public, so that code outside ZeroKitUI changes state through `api`.
+  let store: Store<State>
   public let api: Api
   public let host: any UIHost
   public var state: State { store.state }
@@ -106,7 +106,7 @@ import Foundation
 @MainActor public final class Part<State: Equatable, Api, Props>: AnyPart {
   public internal(set) var props: Props
   public let api: Api
-  public let store: Store<State>
+  let store: Store<State>
   private let slot: Slot<State, Api, Props>
   private unowned let host: any UIHost
   private let left: @MainActor (PartRef) -> Void
