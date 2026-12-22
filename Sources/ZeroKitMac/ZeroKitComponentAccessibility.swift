@@ -159,13 +159,18 @@ public final class ZeroKitComponentHost {
     // MARK: Projection
 
     /// The canvas's accessibility children: the page's own, and the parts, each where it was drawn.
-    /// While a modal layer is open there's nothing but its content.
+    /// While a modal layer is open there's nothing but its content and the layers above it.
     func merged(with own: [ZeroKitAXElement], regions: [HitRegion], aboveZ: Int?) -> [ZeroKitAXElement] {
         guard let canvas, let runtime else { return own }
         var seen: Set<PartRef> = []
         var top: [ZeroKitAXElement] = []
-        if let modal = runtime.layers.modal.flatMap({ runtime.tree[$0] }) {
-            top = project(modal, &seen)
+        if let scope = runtime.layers.scope, scope.contains(where: { runtime.tree[$0] != nil }) {
+            for ref in scope {
+                // A layer drawn inside another in scope is reached through it.
+                let around = runtime.tree.path(from: ref).dropFirst()
+                guard let node = runtime.tree[ref], !scope.contains(where: around.contains) else { continue }
+                top += project(node, &seen)
+            }
         } else {
             let own = Dictionary(own.map { ($0.regionID, $0) }) { first, _ in first }
             var roots = Dictionary(runtime.tree.roots.map { ($0.ref.description, $0) }) { first, _ in first }

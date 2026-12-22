@@ -145,3 +145,8 @@ blur on small groups.
     keeps the field's own grounded shadow, unchanged. `tint:` (straight-alpha RGBA, in the
     instance's otherwise unused `fillColor`) is laid over the glass's face beneath the rim light. Substrate's glass buttons use clear fields
     (`frost` 0) with `0 1px 1px` and `1px 3px 4px` black at 2% and a 33% white tint, through `Chrome.glassFaces`; the pager's two buttons share one field.
+33. **Structured components.** `ZeroKitUI` (behaviors and primitives ported from UI SDK, Apache 2.0) and
+    `ZeroKitUIAdapter` are new targets; see `UI.md`. In `ZeroKitMac`, `ZeroKitPageController.componentRuntime`
+    (nil by default, and then nothing changes) lets the canvas project a component tree to
+    `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, and wake
+    for its timers. `ZeroKitAXElement` is no longer `final`, so component elements can subclass it.

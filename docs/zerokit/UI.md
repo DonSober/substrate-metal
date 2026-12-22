@@ -120,7 +120,7 @@ screen.
   Those roles don't repeat that text as children, but do keep controls inside them.
 - What AppKit has no attribute for (invalid, busy, read-only, "3 of 40", a menu item's check mark,
   shortcuts) is custom content.
-- While `runtime.layers.modal` is set, only that layer's content is exposed.
+- While a modal layer is open, only its content and the layers above it (`runtime.layers.scope`) are exposed.
 - A list that keeps focus and moves `activeDescendant` reports that item as focused. A text field stays
   the focus itself, and its list posts a selection change.
 - Changes of value, name, expansion, selection and layout are gathered for 0.1 s, then posted. Focus is

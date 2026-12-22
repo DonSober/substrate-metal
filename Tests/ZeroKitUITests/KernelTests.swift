@@ -61,6 +61,24 @@ private struct DisclosureState: Equatable { var open: Bool; var isDisabled = fal
     XCTAssertFalse(instance.api.change(\.value, \.value, to: nil, reason: .clearPress))
   }
 
+  func testALayerAboveAModalCanBeUsedAndTheRestCannot() {
+    let host = UIRuntime()
+    func button(_ id: String, _ x: CGFloat) -> ComponentNode {
+      let instance = disclosure.make(id: id, host: host, options: DisclosureOptions())
+      return ComponentNode(part: instance.part(\.trigger), frame: CGRect(x: x, y: 0, width: 20, height: 20))
+    }
+    let page = button("page", 0), dialog = button("dialog", 50), list = button("list", 100)
+    host.commit([page, dialog, list])
+    _ = host.layers.push(.init(content: dialog.ref, isModal: true))
+    let close = host.layers.push(.init(content: list.ref))
+    XCTAssertFalse(host.focus(page.ref))
+    XCTAssertTrue(host.focus(dialog.ref))
+    host.key(KeyPress(.tab))
+    XCTAssertEqual(host.focused, list.ref)
+    close()
+    XCTAssertFalse(host.accessibility(.press, on: list.ref))
+  }
+
   func testAPressReachesThePartFromThePointerKeysAndVoiceOver() {
     let host = UIRuntime()
     var sources: [ChangeSource] = []

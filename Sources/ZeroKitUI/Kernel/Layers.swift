@@ -42,6 +42,12 @@ import Foundation
   /// The topmost modal layer's content. Nothing under it takes focus, input or VoiceOver.
   public var modal: PartRef? { layers.last(where: \.isModal)?.content }
 
+  /// While a modal layer is open, what can be used: its content and that of every layer above it,
+  /// like a select's list opened from a dialog. Nil when everything can.
+  public var scope: [PartRef]? {
+    layers.lastIndex(where: \.isModal).map { layers[$0...].map(\.content) }
+  }
+
   public func escape(_ event: InputEvent) -> Bool {
     for layer in layers.reversed() where layer.onEscape(event) { return true }
     return false

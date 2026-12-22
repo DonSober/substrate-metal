@@ -118,6 +118,11 @@ import Foundation
     }.map(\.ref)
   }
 
+  /// Whether a modal layer leaves a part, given the path out from it, open to use.
+  private func isInScope(_ path: [PartRef]) -> Bool {
+    layers.scope.map { $0.contains(where: path.contains) } ?? true
+  }
+
   @discardableResult public func focus(_ ref: PartRef?) -> Bool {
     focus(ref, source: lastInput)
   }
@@ -125,7 +130,7 @@ import Foundation
   @discardableResult private func focus(_ ref: PartRef?, source: ChangeSource) -> Bool {
     if let ref {
       guard let part = part(ref), part.focusPolicy != .none else { return false }
-      if let modal = layers.modal, !isInside(ref, modal) { return false }
+      guard isInScope(tree.path(from: ref)) else { return false }
     }
     showsFocus = source != .mouse && source != .touch && source != .pen
     guard focused != ref else { return ref != nil }
@@ -204,7 +209,7 @@ import Foundation
     var path: [PartRef] = []
     if input.phase != .leave, let hit = tree.hit(input.location, where: { $0.part.isBound }) {
       path = tree.path(from: hit.ref)
-      if let modal = layers.modal, !path.contains(modal) { path = [] }
+      if !isInScope(path) { path = [] }
     }
     guard path != hovered else { return path }
     let old = hovered
@@ -248,7 +253,7 @@ import Foundation
   /// stop it wraps.
   @discardableResult public func moveTab(backward: Bool) -> Bool {
     lastInput = .keyboard
-    let stops = tabStops(in: layers.modal)
+    let stops = tabStops(in: nil).filter { isInScope(tree.path(from: $0)) }
     guard !stops.isEmpty else { return false }
     if let focused, let index = stops.firstIndex(of: focused) {
       return focus(stops[(index + (backward ? stops.count - 1 : 1)) % stops.count])
@@ -264,14 +269,14 @@ import Foundation
   @discardableResult public func scroll(_ input: ScrollInput) -> Bool {
     guard let hit = tree.hit(input.location) else { return false }
     let path = tree.path(from: hit.ref)
-    if let modal = layers.modal, !path.contains(modal) { return true }
+    guard isInScope(path) else { return true }
     for ref in path where part(ref)?.scroll(input) == true { return true }
     return false
   }
 
   /// What assistive technology asks. A press moves focus to the part first, as a click does.
   @discardableResult public func accessibility(_ action: AccessibilityAction, on ref: PartRef) -> Bool {
-    if let modal = layers.modal, !isInside(ref, modal) { return false }
+    guard isInScope(tree.path(from: ref)) else { return false }
     lastInput = .virtual
     if action == .press { focus(ref) }
     return part(ref)?.action(action) ?? false
