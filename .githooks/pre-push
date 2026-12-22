@@ -1,0 +1,38 @@
+#!/bin/bash
+# Runs tools/check.sh before a push, and stops the push if anything fails.
+# Turn it on once in each clone:  git config core.hooksPath .githooks
+#
+# The check reads the files on disk, so they have to be what's being pushed.
+
+set -u
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+stop() {
+  echo "Push stopped: $1" >&2
+  exit 1
+}
+
+head="$(git rev-parse HEAD)"
+needs_check=""
+# Git gives a line for each ref: its local name and commit, then the remote's.
+while read -r local_ref local_sha _ _; do
+  [ -n "$local_ref" ] || continue
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac # Deleting a branch.
+  commit="$(git rev-parse --verify --quiet "$local_sha^{commit}")" || continue
+  if [ "$commit" = "$head" ]; then
+    needs_check=yes
+  elif [ -z "$(git branch --remotes --contains "$commit")" ]; then
+    stop "$local_ref isn't what's checked out, so it can't be checked. Check it out, then push it."
+  fi
+done
+[ -n "$needs_check" ] || exit 0
+
+changed="$(git status --porcelain -- Sources Tests Package.swift AGENTS.md)"
+if [ -n "$changed" ]; then
+  echo "$changed" >&2
+  stop "these files differ from the commit, so the check would test something else. Commit or stash them (git stash -u)."
+fi
+
+echo "Checking before the push (tools/check.sh)"
+tools/check.sh >&2 || stop "fix what failed above, commit, and push again."
