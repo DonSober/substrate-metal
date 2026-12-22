@@ -10,8 +10,8 @@ import ZeroKitMac
 //     ZeroKitUIGallery --check             plays input through a real canvas; prints JSON; exit 1 on failure
 //     ZeroKitUIGallery --snapshot out.png  renders a frame at 2x
 //
-// `--page controls|navigation|lists|canvas` picks the page the first and last show; --open opens the
-// collapsible and the dialog in a snapshot.
+// `--page controls|navigation|lists|canvas|popups` picks the page the first and last show. In a snapshot,
+// `--open` opens the collapsible or the popups beside something, and `--dialog` the dialog and a popover from it.
 
 /// The canvas in a window that isn't shown, or the caller shows.
 @MainActor
@@ -29,17 +29,20 @@ func makeGallery(page name: String? = nil) throws -> (NSWindow, ZeroKitCanvasVie
 }
 
 @MainActor
-func snapshot(to path: String, page name: String?, open: Bool) throws {
+func snapshot(to path: String, page name: String?, open: Bool, dialog: Bool) throws {
   let (window, canvas, page) = try makeGallery(page: name)
   defer { withExtendedLifetime(window) {} }
   canvas.followSystemAppearance = false
   canvas.isLightMode = true
   if open {
     page.controls.details.api.setOpen(true)
-    page.dialog.api.setOpen(true, reason: .imperative)
   }
   // The second frame shows what binding the first one's parts changed.
   _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+  if name == "popups", open || dialog {
+    page.popups.show(dialog: dialog)
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+  }
   let image = try canvas.captureHeadlessSnapshot(scaleOverride: 2).image
   guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)
   else { throw CocoaError(.fileWriteUnknown) }
@@ -90,7 +93,7 @@ MainActor.assumeIsolated {
     }
     if let path = value(after: "--snapshot") {
       app.setActivationPolicy(.prohibited)
-      try snapshot(to: path, page: page, open: arguments.contains("--open"))
+      try snapshot(to: path, page: page, open: arguments.contains("--open"), dialog: arguments.contains("--dialog"))
       exit(0)
     }
   } catch {

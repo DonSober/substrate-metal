@@ -91,6 +91,25 @@ The canvas doesn't pass modifiers with scrolling. Give `ui.scroll` the ones in `
 if a part needs them, such as to zoom. Sideways scrolling reaches the page only over a horizontal
 scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, such as `Viewport`.
 
+### Popups
+
+Render what opens a popup where it belongs, and the popup itself after the page, at the root:
+
+```swift
+if let place = filters.api.position(for: size, arrow: arrowSize) {
+  ui.part(filters.part(\.content), frame: place.frame, z: 200) { look in … }  // skipped while closed
+}
+```
+
+- Ask for the position on every frame, after the trigger is rendered, so the popup moves with it. It's
+  nil for a dialog, which you place yourself over its `backdrop`.
+- `place.arrowOffset` is where an arrow starts along the edge that faces the trigger, `place.side`.
+- A popup opened from inside a modal dialog is usable above it wherever it's rendered.
+- ZeroKit draws all of a `RenderLayer`'s text over all its shapes. Popups that can cover each other
+  each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers in
+  `.promotedCard`, and tooltips and toasts in `.overlay`.
+- Render a toast region on every frame, even without toasts, or their time stands still.
+
 ### Text fields
 
 Render the part with `ui.textEditor`. The canvas edits the text, the primitive keeps it, and an edit
@@ -173,11 +192,15 @@ VoiceOver presses, increments, sets values, moves focus and runs custom actions 
 ```sh
 swift run ZeroKitUIGallery                      # a window
 swift run ZeroKitUIGallery --check              # input and VoiceOver through a real canvas, as JSON
-swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x; --open opens the collapsible and dialog
+swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas` picks the page a window or snapshot shows. `--check` goes
-through all four, and exits 1 if anything fails.
+`--page controls|navigation|lists|canvas|popups` picks the page a window or snapshot shows. In a
+snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
+`--page popups --dialog` a dialog with a popover and a toast over it.
+
+`--check` goes through every page, and exits 1 if anything fails. A failure marked `isKnown` is a bug
+reported elsewhere, and doesn't count.
 
 Each page of the gallery is also an example of drawing its primitives. `--check` can't cover a finger
 on a trackpad, which the display link paces, or what VoiceOver says.

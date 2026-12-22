@@ -1,54 +1,7 @@
 import CoreGraphics
 import ZeroKitUI
 
-// What the gallery needs that ZeroKitUI has no primitive for.
-
-// MARK: Modal: a button that opens a dialog, standing in for the dialog primitive
-
-struct ModalOptions { var open = Control(initial: false) }
-struct ModalState: Equatable { var open: Bool }
-
-@MainActor final class ModalApi {
-  private let context: PrimitiveContext<ModalOptions, ModalState>
-  init(_ context: PrimitiveContext<ModalOptions, ModalState>) { self.context = context }
-  func setOpen(_ open: Bool, reason: ChangeReason, event: InputEvent? = nil) {
-    context.change(\.open, \.open, to: open, reason: reason, event: event)
-  }
-}
-
-@MainActor struct ModalSlots {
-  typealias Of<Props> = Slot<ModalState, ModalApi, Props>
-  let trigger = Of<Void>(
-    "trigger", role: { _ in .button }, focus: { _ in .tabStop },
-    semantics: { part in
-      Semantics { $0.isExpanded = part.state.open; $0.controls = part.ref("panel"); $0.hasPopup = .dialog }
-    },
-    press: { part, event in part.api.setOpen(!part.state.open, reason: .triggerPress, event: event) })
-  let panel = Of<Void>(
-    "panel", role: { _ in .dialog }, present: { $0.state.open }, focus: { _ in .programmatic },
-    semantics: { part in Semantics { $0.labelledBy = part.ref("title"); $0.isModal = true } },
-    bind: { part in
-      let returnTo = part.host.focused
-      let pop = part.host.layers.push(.init(content: part.ref, isModal: true, onEscape: { event in
-        part.api.setOpen(false, reason: .escapeKey, event: event)
-        return true
-      }))
-      part.host.focus(part.ref)
-      return { pop(); part.host.focus(returnTo) }
-    })
-  let title = Of<String>("title", role: { _ in .heading }, semantics: { part in
-    Semantics { $0.label = part.props; $0.level = 2 }
-  })
-  let close = Of<Void>(
-    "close", role: { _ in .button }, focus: { _ in .tabStop }, semantics: { _ in Semantics { $0.label = "Done" } },
-    press: { part, event in part.api.setOpen(false, reason: .closePress, event: event) })
-}
-
-@MainActor let modal = definePrimitive(
-  name: "modal", state: { ModalState(open: $0.open.start) }, sync: { $0.open.sync(&$1.open) },
-  api: ModalApi.init, slots: ModalSlots())
-
-// MARK: Area: parts answered by the page, for behaviors used without a primitive
+// Parts answered by the page, for what ZeroKitUI has no primitive for and behaviors used without one.
 
 struct AreaState: Equatable {}
 
@@ -64,7 +17,15 @@ struct SurfaceProps {
   var onAction: (AccessibilityAction) -> Bool = { _ in false }
 }
 
+struct ButtonProps {
+  var label: String
+  var press: () -> Void
+}
+
 @MainActor struct AreaSlots {
+  let button = Slot<AreaState, Void, ButtonProps>(
+    "button", role: { _ in .button }, focus: { _ in .tabStop }, semantics: { part in Semantics { $0.label = part.props.label } },
+    press: { part, _ in part.props.press() })
   /// Plain text.
   let text = Slot<AreaState, Void, String>("text", role: { _ in .text }, semantics: { part in Semantics { $0.label = part.props } })
   /// Scrolls what's inside it, and is nothing by itself.
@@ -77,3 +38,10 @@ struct SurfaceProps {
 
 @MainActor let area = definePrimitive(name: "area", state: { (_: Void) in AreaState() }, api: { _ in () }, slots: AreaSlots())
 typealias Area = PrimitiveInstance<Void, AreaState, Void, AreaSlots>
+
+/// Options with the ones their initializer doesn't take.
+func with<Options>(_ options: Options, _ set: (inout Options) -> Void) -> Options {
+  var options = options
+  set(&options)
+  return options
+}

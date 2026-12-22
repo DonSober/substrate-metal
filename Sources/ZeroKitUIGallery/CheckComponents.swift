@@ -168,6 +168,12 @@ extension CheckRun {
     let page = page.navigation
     try open("navigation")
 
+    about("group names")
+    for (id, name) in [("pages/list", "Pages"), ("views/list", "Views"), ("size/root", "Size"), ("align/root", "Alignment"),
+                       ("bar/root", "Editing"), ("marks/root", "Style")] {
+      equal(id, element(id)?.accessibilityLabel(), name)
+    }
+
     about("tabs")
     equal("exported", says("views/tab:list"), "AXRadioButton/AXTabButton \"List\" = 1")
     equal("in their place", extras("views/tab:board"), ["Position 2 of 4"])

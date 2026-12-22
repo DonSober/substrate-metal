@@ -71,10 +71,14 @@ import ZeroKitUIAdapter
     nameField = field.make(id: "nameField", host: host, options: .init(nameModel))
   }
 
-  func render(_ draw: Draw, plainHovered: Bool, plainFocused: Bool) {
+  /// Drawn on the Popups page as well, to be beneath them.
+  func renderPlain(_ draw: Draw, isHovered: Bool, isFocused: Bool) {
     let plain = CGRect(24, 64, 150, 28)
     draw.ctx.registerHit(HitRegion(id: "plain", rectPt: plain, role: .button, label: "Plain region"))
-    draw.box(plain, "Plain region: \(plainPresses)", hovered: plainHovered, ring: plainFocused)
+    draw.box(plain, "Plain region: \(plainPresses)", hovered: isHovered, ring: isFocused)
+  }
+
+  func render(_ draw: Draw) {
     renderDetails(draw)
     renderToppings(draw)
     renderRating(draw, stars, y: 412)
