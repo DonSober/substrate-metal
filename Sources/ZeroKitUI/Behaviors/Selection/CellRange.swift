@@ -8,14 +8,8 @@ import Foundation
 /// A rectangle of cells, from the cell it started at to the cell it reaches.
 public struct CellRange: Hashable, Sendable {
   /// A cell's place, from 0.
-  public struct Cell: Hashable, Sendable {
-    public var row: Int
-    public var column: Int
-    public init(row: Int, column: Int) {
-      self.row = row
-      self.column = column
-    }
-  }
+  /// The same cell `GridFocus` moves between.
+  public typealias Cell = GridCell
 
   /// The sides of a range a cell sits on, for drawing its outline.
   public struct Edges: OptionSet, Hashable, Sendable {
