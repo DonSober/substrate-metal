@@ -199,8 +199,7 @@ swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
 `--page popups --dialog` a dialog with a popover and a toast over it.
 
-`--check` goes through every page, and exits 1 if anything fails. A failure marked `isKnown` is a bug
-reported elsewhere, and doesn't count.
+`--check` goes through every page, and exits 1 if anything fails.
 
 Each page of the gallery is also an example of drawing its primitives. `--check` can't cover a finger
 on a trackpad, which the display link paces, or what VoiceOver says.
