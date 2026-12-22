@@ -1,0 +1,50 @@
+{
+  "name": "Toolbar and search",
+  "icon": "command",
+  "tagline": "Switch layouts, filter and search invoices",
+  "summary": "A sticky toolbar with a list, grid or timeline toggle, a filter button and a real search field that filters the invoice tables as you type.",
+  "paths": [
+    "Sources/SubstrateCore/Scene/ToolbarScene.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Layout toggle",
+      "note": "A segmented control slides its indicator between list, grid and timeline."
+    },
+    {
+      "kind": "component",
+      "label": "Search field",
+      "note": "A glass text field takes typing and edits through the text input bridge."
+    },
+    {
+      "kind": "client",
+      "label": "Filter action",
+      "note": "Typing filters the grouped tables and collapses them to search results."
+    }
+  ],
+  "features": [
+    {
+      "name": "Layout toggle",
+      "summary": "Switches the invoice list between list, grid and timeline layouts."
+    },
+    {
+      "name": "Search",
+      "summary": "A glass search field filters invoices by name, email, amount or ID."
+    },
+    {
+      "name": "Sticky toolbar",
+      "summary": "The toolbar stays over rows as the list scrolls beneath it."
+    },
+    {
+      "name": "Filter button",
+      "summary": "A toolbar button for narrowing the list by filter."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "theme-assets"
+  ],
+  "outside": []
+}

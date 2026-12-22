@@ -1,0 +1,61 @@
+{
+  "name": "macOS app host",
+  "icon": "shell",
+  "tagline": "The AppKit window, canvas and launch options",
+  "summary": "The macOS executable: it parses launch options, registers fonts, wraps the Metal canvas in a window and adapts the page to the canvas's controller protocol.",
+  "paths": [
+    "Sources/Substrate/App/**",
+    "Sources/Substrate/Platform/**",
+    "Sources/ZeroKitMac/**",
+    "Package.swift"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Launch options",
+      "note": "Command line flags pick snapshots, changes, scrolling and inspection."
+    },
+    {
+      "kind": "component",
+      "label": "Window",
+      "note": "An AppKit window hosts the single Metal canvas view."
+    },
+    {
+      "kind": "client",
+      "label": "Controller adapter",
+      "note": "Frames, pointer, scroll and key events are forwarded to the page."
+    },
+    {
+      "kind": "server",
+      "label": "Canvas view",
+      "note": "The display link drives frames and the canvas draws through ZeroKit."
+    }
+  ],
+  "features": [
+    {
+      "name": "Command line",
+      "summary": "Snapshots, scripted changes, scrolling, pointer and typing flags."
+    },
+    {
+      "name": "Window hosting",
+      "summary": "A minimal AppKit window behind a protocol so a UIKit host can replace it."
+    },
+    {
+      "name": "Canvas adapter",
+      "summary": "The controller translates canvas events into page actions."
+    },
+    {
+      "name": "Icon rasterizer",
+      "summary": "Bundled SVG icons are rasterized for the renderer's symbol path."
+    },
+    {
+      "name": "Accessibility bridge",
+      "summary": "A lazy NS accessibility projection for VoiceOver."
+    }
+  ],
+  "dependsOn": [
+    "page-rendering",
+    "metal-renderer"
+  ],
+  "outside": []
+}

@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "pitch": "Substrate is a native macOS workspace for invoices, drawn almost entirely with Metal through ZeroKit.",
+  "description": "It rebuilds the Substrate invoices web app as a Swift app: a period bar, toolbar, grouped invoice tables and a heat-map hero, with the page model kept platform-neutral so an iOS host can reuse it.",
+  "bands": [
+    {
+      "id": "screens",
+      "name": "What people use",
+      "groups": [
+        {
+          "id": "workspace",
+          "name": "Workspace",
+          "areas": [
+            "invoice-tables",
+            "selection",
+            "period-bar",
+            "toolbar-search"
+          ]
+        },
+        {
+          "id": "overview",
+          "name": "Overview",
+          "areas": [
+            "heat-map"
+          ]
+        },
+        {
+          "id": "lab",
+          "name": "Glass lab",
+          "areas": [
+            "glass-lab"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "name": "How it is built",
+      "groups": [
+        {
+          "id": "page",
+          "name": "Page",
+          "areas": [
+            "page-model",
+            "page-rendering"
+          ]
+        },
+        {
+          "id": "rendering",
+          "name": "Rendering",
+          "areas": [
+            "motion-engine",
+            "metal-renderer",
+            "theme-assets"
+          ]
+        },
+        {
+          "id": "host",
+          "name": "Host",
+          "areas": [
+            "app-host"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "development",
+      "name": "Building and checking",
+      "groups": [
+        {
+          "id": "tooling",
+          "name": "Tooling",
+          "areas": [
+            "dev-tooling"
+          ]
+        },
+        {
+          "id": "tests",
+          "name": "Tests",
+          "areas": [
+            "tests"
+          ]
+        }
+      ]
+    }
+  ],
+  "ignore": [
+    ".gitignore",
+    ".diffkit/**",
+    ".github/**",
+    "AGENTS.md"
+  ],
+  "outside": [],
+  "tour": [
+    {
+      "title": "Open the workspace",
+      "text": "Launch the app and the page builds its invoice model from the seed data.",
+      "areas": [
+        "app-host",
+        "page-model"
+      ]
+    },
+    {
+      "title": "Pick a period",
+      "text": "The period bar switches between weeks and months while the tables regroup beneath it.",
+      "areas": [
+        "period-bar",
+        "invoice-tables"
+      ]
+    },
+    {
+      "title": "Read the heat map",
+      "text": "The hero shows which days had invoice activity and lets you scrub through years.",
+      "areas": [
+        "heat-map"
+      ]
+    },
+    {
+      "title": "Work the table",
+      "text": "Sort a column, show more rows, tick invoices and act from the selection bar.",
+      "areas": [
+        "invoice-tables",
+        "selection"
+      ]
+    },
+    {
+      "title": "See how it moves",
+      "text": "Every resize, morph and scroll runs on the ported Motion solvers and scroll model.",
+      "areas": [
+        "motion-engine",
+        "page-rendering"
+      ]
+    },
+    {
+      "title": "How it is drawn",
+      "text": "ZeroKit's compositor draws the scene with Metal and the app host presents the canvas.",
+      "areas": [
+        "metal-renderer",
+        "app-host",
+        "theme-assets"
+      ]
+    },
+    {
+      "title": "Check the work",
+      "text": "Agents inspect the page headless, compare against the web reference and run the tests.",
+      "areas": [
+        "dev-tooling",
+        "tests"
+      ]
+    }
+  ]
+}
