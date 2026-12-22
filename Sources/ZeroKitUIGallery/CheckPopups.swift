@@ -147,7 +147,7 @@ extension CheckRun {
     try frames()
 
     try press(.tab)
-    equal("Tab goes on to what follows its trigger", focused, "tip/trigger:bold")
+    equal("Tab goes on to what follows its trigger", focused, "bold/trigger")
     expect("which closes it", !page.filters.api.isOpen)
     equal("it stays while it leaves", page.filters.state.phase, .leaving)
     try frames(0.2)
@@ -179,49 +179,48 @@ extension CheckRun {
   }
 
   private func checkTooltip() throws {
-    let page = page.popups
+    let page = page.popups, bold = page.bold.api, italic = page.italic.api
     let away = CGPoint(x: 500, y: 400)
     about("tooltip")
-    equal("it names a trigger without a label", element("tip/trigger:bold")?.accessibilityLabel(), "Bold")
-    equal("and describes one that has one", element("tip/trigger:italic")?.accessibilityHelp(), "Slants the text")
-    try move(center("tip/trigger:bold"))
+    equal("it names a trigger without a label", element("bold/trigger")?.accessibilityLabel(), "Bold")
+    equal("and describes one that has one", element("italic/trigger")?.accessibilityHelp(), "Slants the text")
+    try move(center("bold/trigger"))
     try frames(0.5)
-    expect("resting the pointer opens nothing at first", !page.tip.api.isOpen)
+    expect("resting the pointer opens nothing at first", !bold.isOpen)
     try frames(0.15)
-    equal("then it opens", page.tip.api.text, "Bold")
-    expect("above its trigger", page.tip.api.isOpen && frame("tip/content").maxY < frame("tip/trigger:bold").minY)
-    try move(center("tip/trigger:italic"))
-    equal("the next opens at once while one is warm", page.tip.state.trigger, "italic")
-    expect("which its state says", page.tip.api.isOpen)
+    expect("then it opens, above its trigger", bold.isOpen && frame("bold/content").maxY < frame("bold/trigger").minY)
+    expect("after a delay, so not instantly", !page.bold.state.isInstant)
+    equal("exported", element("bold/content")?.accessibilityLabel(), "Bold")
+    try move(center("italic/trigger"))
+    expect("the next takes its place at once", !bold.isOpen && italic.isOpen && page.italic.state.isInstant)
     try move(away)
-    expect("leaving closes it", !page.tip.api.isOpen)
+    expect("leaving closes it", !italic.isOpen)
     try frames(0.1)
-    try move(center("tip/trigger:bold"))
-    expect("a moment later it's still warm", page.tip.api.isOpen && page.tip.state.isInstant)
+    try move(center("bold/trigger"))
+    expect("a moment later it's still warm", bold.isOpen)
     try move(away)
     try frames(0.6)
-    try move(center("tip/trigger:bold"))
-    expect("and then no longer", !page.tip.api.isOpen)
+    try move(center("bold/trigger"))
+    expect("and then no longer", !bold.isOpen)
     try frames(0.7)
+    expect("so it waits again", bold.isOpen && !page.bold.state.isInstant)
     try press(.escape)
-    expect("Escape closes it under the pointer", !page.tip.api.isOpen)
+    expect("Escape closes it under the pointer", !bold.isOpen)
     try move(away)
     try frames(0.6)
-    try move(center("tip/trigger:bold"))
+    try move(center("bold/trigger"))
     try frames(0.7)
-    try click("tip/trigger:bold")
-    expect("a press closes it, and presses", !page.tip.api.isOpen && page.presses.last == "bold")
+    try click("bold/trigger")
+    expect("a press closes it, and presses", !bold.isOpen && page.presses.last == "bold")
     try move(away)
     try frames(0.6)
-    try click("plain")
-    try press(.tab)
     element("filters/trigger")?.setAccessibilityFocused(true)
     try press(.tab)
-    equal("keyboard focus opens it", [focused, page.tip.api.isOpen ? page.tip.state.trigger : nil], ["tip/trigger:bold", "bold"])
+    expect("keyboard focus opens it", focused == "bold/trigger" && bold.isOpen)
     try press(.tab)
-    equal("and takes it along", page.tip.api.isOpen ? page.tip.state.trigger : nil, "italic")
+    expect("and leaves it for the next", !bold.isOpen && italic.isOpen)
     try press(.escape)
-    equal("Escape closes it, and focus stays", [focused, "\(page.tip.api.isOpen)"], ["tip/trigger:italic", "false"])
+    expect("Escape closes it, and focus stays", focused == "italic/trigger" && !italic.isOpen)
   }
 
   private func checkHoverCard() throws {
@@ -234,6 +233,7 @@ extension CheckRun {
     expect("it waits", !page.card.api.isOpen)
     try frames(0.2)
     expect("then opens", page.card.api.isOpen)
+    equal("what's in it is exposed", value("area/text:card-name"), "Ada Lovelace")
     try move(CGPoint(x: frame("card/trigger").midX, y: frame("card/trigger").maxY + 4))
     try frames(0.5)
     expect("it stays while the pointer crosses the gap", page.card.api.isOpen)
@@ -245,7 +245,7 @@ extension CheckRun {
     expect("leaving closes it, not at once", page.card.api.isOpen)
     try frames(0.2)
     expect("but soon", !page.card.api.isOpen)
-    element("tip/trigger:italic")?.setAccessibilityFocused(true)
+    element("italic/trigger")?.setAccessibilityFocused(true)
     try press(.tab)
     try frames(0.7)
     expect("keyboard focus opens it", page.card.api.isOpen)
@@ -293,13 +293,12 @@ extension CheckRun {
 
     try click("area/button:notify")
     let last = page.toaster.toasts[0].id, from = CGPoint(x: frame("toasts/toast:\(last)").minX + 40, y: frame("toasts/toast:\(last)").midY)
-    try drag(from, by: [CGVector(dx: 6, dy: 0), CGVector(dx: 30, dy: 0)]) {
+    // Held still at the end, so it isn't a throw.
+    try drag(from, by: [CGVector(dx: 6, dy: 0)] + Array(repeating: CGVector(dx: 30, dy: 0), count: 20)) {
       equal("a toast follows a drag", frame("toasts/toast:\(last)").minX, from.x - 40 + 30)
     }
-    try frames(0.3)
-    let isBack = page.toaster.toasts.isEmpty || frame("toasts/toast:\(last)").minX == from.x - 40
-    expect("a short slow one lets it back or throws it", isBack)
-    if !page.toaster.toasts.isEmpty { try drag(from, by: [CGVector(dx: 40, dy: 0), CGVector(dx: 160, dy: 0)]) }
+    equal("a short one lets it back", frame("toasts/toast:\(last)").minX, from.x - 40)
+    try drag(from, by: [CGVector(dx: 40, dy: 0), CGVector(dx: 160, dy: 0)])
     try frames(0.3)
     expect("a long one dismisses it", page.toaster.toasts.isEmpty && page.toasts.state.items.isEmpty)
   }
@@ -313,11 +312,11 @@ extension CheckRun {
     }
     try click("area/button:notify")
     try click("filters/trigger")
-    try move(center("tip/trigger:bold"))
+    try move(center("bold/trigger"))
     try frames(0.7)
-    expect("a tooltip and a popover are open", page.tip.api.isOpen && page.filters.api.isOpen)
+    expect("a tooltip and a popover are open", page.bold.api.isOpen && page.filters.api.isOpen)
     try window(isKey: false)
-    expect("losing the window closes the tooltip, not the popover", !page.tip.api.isOpen && page.filters.api.isOpen)
+    expect("losing the window closes the tooltip, not the popover", !page.bold.api.isOpen && page.filters.api.isOpen)
     let toast = page.toaster.toasts[0].id, left = page.toasts.api.remaining(toast)
     try frames(6)
     equal("toasts wait", page.toasts.api.remaining(toast), left)
@@ -334,7 +333,7 @@ extension CheckRun {
     let page = page.popups
     about("at rest")
     try frames(1)
-    let open = [page.dialog.api.isOpen, page.alert.api.isOpen, page.filters.api.isOpen, page.rename.api.isOpen, page.tip.api.isOpen, page.card.api.isOpen]
+    let open = [page.dialog.api.isOpen, page.alert.api.isOpen, page.filters.api.isOpen, page.rename.api.isOpen, page.bold.api.isOpen, page.italic.api.isOpen, page.card.api.isOpen]
     expect("everything is closed", !open.contains(true) && page.toasts.state.items.isEmpty, open)
     equal("no layer is left", runtime.layers.layers.map(\.content.description), [])
     equal("nor a timer", runtime.nextTimer, nil)

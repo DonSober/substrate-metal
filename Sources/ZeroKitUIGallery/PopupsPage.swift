@@ -10,11 +10,12 @@ import ZeroKitUIAdapter
 @MainActor final class PopupsPage {
   typealias DialogInstance = PrimitiveInstance<DialogOptions, DialogState, DialogApi, DialogSlots>
   typealias PopoverInstance = PrimitiveInstance<PopupOptions, PopupState, PopoverApi, PopoverSlots>
+  typealias TooltipInstance = PrimitiveInstance<TooltipOptions, PopupState, TooltipApi, TooltipSlots>
   private let ui: ZeroKitRenderer
   let dialog, alert: DialogInstance
   /// `rename` opens from inside the dialog.
   let filters, rename: PopoverInstance
-  let tip: PrimitiveInstance<TooltipOptions, PopupState, TooltipApi, TooltipSlots>
+  let bold, italic: TooltipInstance
   let card: PrimitiveInstance<PopupOptions, PopupState, HoverCardApi, HoverCardSlots>
   let toasts: PrimitiveInstance<ToastRegionOptions, ToastRegionState, ToastRegionApi, ToastRegionSlots>
   let toaster = Toaster()
@@ -35,8 +36,10 @@ import ZeroKitUIAdapter
     alert = alertDialog.make(id: "alert", host: host, options: .init())
     filters = popover.make(id: "filters", host: host, options: .init(placement: beside, animation: .init(exit: 0.1)))
     rename = popover.make(id: "rename", host: host, options: .init(placement: beside))
-    tip = tooltip.make(id: "tip", host: host, options: .init(popup: .init(placement: PopupPlacement(side: .top, sideOffset: 8))))
-    card = hoverCard.make(id: "card", host: host, options: .init(placement: beside, label: "Ada Lovelace"))
+    let above = TooltipOptions(popup: .init(placement: PopupPlacement(side: .top, sideOffset: 8)))
+    bold = tooltip.make(id: "bold", host: host, options: above)
+    italic = tooltip.make(id: "italic", host: host, options: above)
+    card = hoverCard.make(id: "card", host: host, options: .init(placement: beside))
     toasts = toastRegion.make(id: "toasts", host: host, options: .init(toaster: toaster, isExpanded: true, exit: 0.1))
   }
 
@@ -47,7 +50,7 @@ import ZeroKitUIAdapter
       rename.api.open()
     } else {
       filters.api.open()
-      tip.api.popup.open(PopupOpenRequest(trigger: "bold"))
+      bold.api.open()
       card.api.open()
       notify(isError: true)
     }
@@ -75,10 +78,10 @@ import ZeroKitUIAdapter
     draw.string("Popover", x: 300, y: 92, muted: true)
     ui.part(filters.part(\.trigger, "", .init()), frame: CGRect(300 + shift, 108, 110, 28)) { draw.button($0, "Filters") }
 
-    draw.string("Tooltips", x: 540, y: 172, muted: true)
+    draw.string("Tooltips", x: 540, y: 230, muted: true)
     // The first is named by its tooltip, the second described by it.
-    renderTip(draw, "bold", "B", TooltipTriggerProps("Bold", trigger: .init(onPress: { [unowned self] _ in presses.append("bold") })), x: 540)
-    renderTip(draw, "italic", "I", TooltipTriggerProps("Slants the text", trigger: .init(label: "Italic")), x: 584)
+    renderTip(draw, bold, "B", TooltipTriggerProps("Bold", trigger: .init(onPress: { [unowned self] _ in presses.append("bold") })), x: 540)
+    renderTip(draw, italic, "I", TooltipTriggerProps("Slants the text", trigger: .init(label: "Italic")), x: 584)
 
     draw.string("Hover card", x: 260, y: 290, muted: true)
     ui.part(card.part(\.trigger, "", .init(label: "@ada")), frame: CGRect(260, 304, 80, 20)) { look in
@@ -88,8 +91,8 @@ import ZeroKitUIAdapter
     }
   }
 
-  private func renderTip(_ draw: Draw, _ key: String, _ letter: String, _ props: TooltipTriggerProps, x: CGFloat) {
-    ui.part(tip.part(\.trigger, key, props), frame: CGRect(x, 188, 36, 28)) { draw.box($0, letter, inset: 14) }
+  private func renderTip(_ draw: Draw, _ tip: TooltipInstance, _ letter: String, _ props: TooltipTriggerProps, x: CGFloat) {
+    ui.part(tip.part(\.trigger, "", props), frame: CGRect(x, 188, 36, 28)) { draw.box($0, letter, inset: 14) }
   }
 
   private func renderButton(_ draw: Draw, _ title: String, _ key: String, frame: CGRect, press: @escaping () -> Void) {
@@ -121,7 +124,8 @@ import ZeroKitUIAdapter
     renderCard(draw)
 
     draw.layer = .overlay
-    renderTooltip(draw)
+    renderTooltip(draw, bold)
+    renderTooltip(draw, italic)
   }
 
   private func renderDialog(_ draw: Draw, _ instance: DialogInstance, _ size: CGSize, title: String, description: String,
@@ -159,7 +163,7 @@ import ZeroKitUIAdapter
     }
   }
 
-  private func renderTooltip(_ draw: Draw) {
+  private func renderTooltip(_ draw: Draw, _ tip: TooltipInstance) {
     let text = tip.api.text ?? ""
     let size = CGSize(width: CGFloat(text.count) * 7 + 20, height: 26)
     guard let place = tip.api.position(for: size, arrow: Self.arrow) else { return }
