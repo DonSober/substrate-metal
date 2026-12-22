@@ -229,7 +229,7 @@ private func describe(_ element: ZeroKitAXElement) -> [String: Any] {
   add("valueDescription", element.accessibilityValueDescription())
   add("help", element.accessibilityHelp())
   if !element.isAccessibilityEnabled() { node["enabled"] = false }
-  if element.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.isAccessibilityExpanded)) { node["expanded"] = element.isAccessibilityExpanded() }
+  if element is ZeroKitComponentElement, element.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.isAccessibilityExpanded)) { node["expanded"] = element.isAccessibilityExpanded() }
   if element.isAccessibilityFocused() { node["focused"] = true }
   if element.isAccessibilitySelected() { node["selected"] = true }
   if element.isAccessibilityModal() { node["modal"] = true }

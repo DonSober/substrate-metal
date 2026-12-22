@@ -197,8 +197,12 @@ extension ZeroKitRenderer {
   /// through hit regions in order, and those of parts that take Tab are among them.
   private func tabLeaves(backward: Bool) -> Bool {
     var hasSceneControls = false
+    // A text field's part and the editor drawn in it share an ID.
+    var parts: Set<String> = []
     let stops = (context?.hitRegions ?? []).filter { region in
-      if let ref = refs[region.id] { return runtime.part(ref)?.focusPolicy == .tabStop }
+      if let ref = refs[region.id] {
+        return runtime.part(ref)?.focusPolicy == .tabStop && parts.insert(region.id).inserted
+      }
       guard region.isEnabled, region.role.takesTab else { return false }
       hasSceneControls = true
       return true

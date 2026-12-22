@@ -168,11 +168,11 @@ public final class ZeroKitComponentHost {
             top = project(modal, &seen)
         } else {
             let own = Dictionary(own.map { ($0.regionID, $0) }) { first, _ in first }
-            let roots = Dictionary(runtime.tree.roots.map { ($0.ref.description, $0) }) { first, _ in first }
+            var roots = Dictionary(runtime.tree.roots.map { ($0.ref.description, $0) }) { first, _ in first }
             for region in regions {
                 if let element = own[region.id] {
                     top.append(element)
-                } else if let root = roots[region.id], root.z >= aboveZ ?? .min {
+                } else if let root = roots.removeValue(forKey: region.id), root.z >= aboveZ ?? .min {
                     top += project(root, &seen)
                 }
             }

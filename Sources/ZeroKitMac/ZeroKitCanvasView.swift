@@ -1462,8 +1462,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private func cycleKeyboardFocus(backward: Bool) -> Bool {
         guard let scene = lastScene else { return false }
         let modalTrapped = controller?.isModalOverlayOpen ?? false
+        var parts = Set<String>()
         let focusable = scene.hitRegions.filter { r in
-            if let takesTab = components.takesTab(r.id) { return takesTab }
+            if let takesTab = components.takesTab(r.id) { return takesTab && parts.insert(r.id).inserted }
             guard r.isEnabled else { return false }
             if modalTrapped && r.zOrder < 190 { return false }
             switch r.role {
