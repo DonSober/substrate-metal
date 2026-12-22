@@ -134,6 +134,31 @@ import XCTest
     XCTAssertEqual(commits, [3])
   }
 
+  /// The clear button takes no focus, and a dialog around it would.
+  func testClearingAFieldInADialogDoesNotCommitItsTextFirst() {
+    let host = UIRuntime()
+    var commits: [String] = []
+    let box = dialog.make(id: "d", host: host, options: DialogOptions(popup: PopupOptions(open: Control(initial: true))))
+    let name = input.make(id: "name", host: host, options: InputOptions(
+      Control(initial: "", onCommit: { value, _ in commits.append(value) })))
+    func draw() {
+      let field = CGRect(x: 0, y: 0, width: 100, height: 20), button = CGRect(x: 80, y: 0, width: 20, height: 20)
+      let clear = name.part(\.clear).isPresent ? [ComponentNode(part: name.part(\.clear), frame: button)] : []
+      host.commit([ComponentNode(part: box.part(\.content), frame: CGRect(x: 0, y: 0, width: 200, height: 200), children: [
+        ComponentNode(part: name.part(\.root), frame: field, children: [ComponentNode(part: name.part(\.control), frame: field)] + clear),
+      ])])
+      host.advance(by: 0)
+    }
+    draw()
+    name.api.setText("Ada")
+    draw()
+    XCTAssertEqual(host.focused, PartRef("name", "control"))
+    for phase in [PointerInput.Phase.down, .up] { host.pointer(PointerInput(phase, at: CGPoint(x: 90, y: 10))) }
+    XCTAssertEqual(name.api.value, "")
+    XCTAssertEqual(host.focused, PartRef("name", "control"))
+    XCTAssertEqual(commits, [])
+  }
+
   func testAParentCheckboxKeepsDisabledOnesAndDropsStrangers() {
     let items = ["b", "c"].map { CheckboxGroupItem($0) } + [CheckboxGroupItem("locked", isDisabled: true)]
     let group = checkboxGroup.make(id: "g", host: UIRuntime(), options: CheckboxGroupOptions(

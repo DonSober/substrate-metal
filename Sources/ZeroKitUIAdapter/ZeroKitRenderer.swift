@@ -33,6 +33,8 @@ import ZeroKitUI
   /// The pointer, or nil while it's off the canvas.
   public internal(set) var pointer: CGPoint?
   var pointerModifiers: Modifiers = []
+  /// The button of the press under way: 1 for the right one or a Control-click.
+  var pointerButton = 0
   /// The text editors on screen, by the ID of the part each is in.
   var editors: [String: Editor] = [:]
   /// The parts moved since the pointer was last checked against them.

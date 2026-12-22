@@ -84,6 +84,8 @@ final class CheckRun {
     case .leftMouseDragged: canvas.mouseDragged(with: event)
     case .leftMouseUp: canvas.mouseUp(with: event)
     case .rightMouseDown: canvas.rightMouseDown(with: event)
+    case .rightMouseDragged: canvas.rightMouseDragged(with: event)
+    case .rightMouseUp: canvas.rightMouseUp(with: event)
     default: canvas.mouseMoved(with: event)
     }
   }

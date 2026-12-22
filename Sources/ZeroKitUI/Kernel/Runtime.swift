@@ -199,7 +199,9 @@ import Foundation
       lastInput = event.source
       let path = hover(input)
       if layers.press(event, target: path.first, host: self) { return true }
-      let onto = path.first { part($0)?.focusPolicy != FocusPolicy.none }
+      // One that's pressed but takes no focus, like a field's clear button, leaves focus where it is.
+      let onto = path.prefix { part($0).map { !$0.hasPress || $0.focusPolicy != .none } ?? true }
+        .first { part($0)?.focusPolicy != FocusPolicy.none }
       if let onto { focus(onto, source: event.source) } else if path.isEmpty { focus(nil, source: event.source) }
       for ref in path {
         guard let part = part(ref) else { continue }
@@ -301,12 +303,14 @@ import Foundation
     return false
   }
 
-  /// What assistive technology asks. A press moves focus to the part first, as a click does.
+  /// What assistive technology asks. A press moves focus to the part first, as a click does. A menu
+  /// may belong to a part around the one it's asked of, like a row's, as with a secondary press.
   @discardableResult public func accessibility(_ action: AccessibilityAction, on ref: PartRef) -> Bool {
     guard isInScope(tree.path(from: ref)) else { return false }
     lastInput = .virtual
     if action == .press { focus(ref) }
-    return part(ref)?.action(action) ?? false
+    let path = action == .showMenu ? tree.path(from: ref) : [ref]
+    return path.contains { part($0)?.action(action) == true }
   }
 
   /// The window lost its key state: ends the drag or press under way.

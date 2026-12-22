@@ -161,6 +161,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var lastVideoDrawTime: CFTimeInterval = 0
     private var recentFrameTimestamps: [CFTimeInterval] = []
     private var isPointerDragging: Bool = false
+    /// The right button is down, on a part that took it.
+    private var isSecondaryDragging = false
     private var lastScrollTime: CFTimeInterval = 0
     /// Which axis a trackpad gesture has committed to: decided on its first deltas, kept through
     /// its momentum.
@@ -1203,9 +1205,27 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             updateLayer()
             NSMenu.popUpContextMenu(finalMenu, with: event, for: self)
             requestRender()
+        } else if !isPointerDragging, controller?.componentRuntime?.captured != nil {
+            isSecondaryDragging = true
         } else {
             super.rightMouseDown(with: event)
         }
+    }
+
+    /// A part that took the right button's press hears the rest of it like any drag.
+    public override func rightMouseDragged(with event: NSEvent) {
+        guard isSecondaryDragging else { return super.rightMouseDragged(with: event) }
+        let pt = convert(event.locationInWindow, from: nil)
+        pointerPt = pt
+        controller?.handlePointerDrag(pointPt: pt)
+        requestRender()
+    }
+
+    public override func rightMouseUp(with event: NSEvent) {
+        guard isSecondaryDragging else { return super.rightMouseUp(with: event) }
+        isSecondaryDragging = false
+        controller?.handlePointerUp(pointPt: convert(event.locationInWindow, from: nil))
+        requestRender()
     }
 
     public override func quickLook(with event: NSEvent) {

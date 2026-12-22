@@ -450,6 +450,7 @@ extension CheckRun {
     about("secondary press")
     let menu = center("area/surface:menu")
     mouse(.rightMouseDown, menu)
+    mouse(.rightMouseUp, menu)
     try frames()
     equal("a right-click opens the part's own menu", page.isMenuOpen, true)
     equal("and keeps nothing captured", runtime.captured, nil)

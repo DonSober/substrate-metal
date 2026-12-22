@@ -67,6 +67,7 @@ extension PopupKind {
   /// opens the menu on. Presses inside go to the parts there as always.
   public let area = Slot<MenuState, ContextMenuApi, ContextMenuAreaProps>(
     "area",
+    semantics: { part in Semantics { $0.hasPopup = part.props.isDisabled ? nil : .menu } },
     onKey: { part, input in
       let opens = input.key == .function(10) && input.modifiers == .shift || input.key == .enter && input.modifiers == .control
       guard opens, !part.props.isDisabled else { return false }

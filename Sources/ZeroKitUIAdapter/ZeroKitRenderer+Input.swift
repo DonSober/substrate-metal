@@ -12,6 +12,9 @@ import ZeroKitUI
 ///     }
 ///     func handlePointerDrag(pointPt: CGPoint) { ui.pointerDragged(to: pointPt) }
 ///     func handlePointerUp(pointPt: CGPoint) { ui.pointerUp(at: pointPt) }
+///     func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
+///       ui.secondaryDown(at: pointPt) ? nil : defaultMenu
+///     }
 ///     func handleHover(id: String?, pointerPt: CGPoint?) { ui.pointerMoved(to: pointerPt) }
 ///     func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
 ///     func handleAction(id: String, …) { ui.press(id) }
@@ -77,9 +80,10 @@ extension ZeroKitRenderer {
     sync()
     pointer = point
     pointerModifiers = Modifiers(modifiers)
+    pointerButton = modifiers.contains(.control) ? 1 : 0
     let owner = owner(at: point)
     let taken = runtime.pointer(PointerInput(
-      .down, at: owner == .scene ? Self.nowhere : point, button: modifiers.contains(.control) ? 1 : 0,
+      .down, at: owner == .scene ? Self.nowhere : point, button: pointerButton,
       clickCount: clickCount, modifiers: pointerModifiers, time: time))
     return taken || owner == .part
   }
@@ -87,13 +91,13 @@ extension ZeroKitRenderer {
   public func pointerDragged(to point: CGPoint) {
     sync()
     pointer = point
-    runtime.pointer(PointerInput(.move, at: point, modifiers: pointerModifiers, time: time))
+    runtime.pointer(PointerInput(.move, at: point, button: pointerButton, modifiers: pointerModifiers, time: time))
   }
 
   public func pointerUp(at point: CGPoint) {
     sync()
     pointer = point
-    runtime.pointer(PointerInput(.up, at: point, modifiers: pointerModifiers, time: time))
+    runtime.pointer(PointerInput(.up, at: point, button: pointerButton, modifiers: pointerModifiers, time: time))
   }
 
   /// The pointer moved with no button down, or left the canvas (nil).
@@ -105,16 +109,18 @@ extension ZeroKitRenderer {
     if let point { hover(.move, at: point) } else { runtime.pointer(PointerInput(.leave, at: Self.nowhere, time: time)) }
   }
 
-  /// A right click, from the controller's `contextMenu(at:hit:defaultMenu:)`. When this returns true a
-  /// part shows its own menu, so return nil there.
-  public func secondaryPress(at point: CGPoint) -> Bool {
+  /// The right button went down, from the controller's `contextMenu(at:hit:defaultMenu:)`. When this
+  /// returns true a part shows its own menu, so return nil there. The canvas then sends the rest of the
+  /// press as any drag and release, so a menu can be opened, dragged through and chosen from in one.
+  public func secondaryDown(at point: CGPoint) -> Bool {
     sync()
+    // A second button during a drag is no press of its own.
+    guard runtime.captured == nil, runtime.pressed == nil else { return true }
     pointer = point
-    let location = owner(at: point) == .scene ? Self.nowhere : point
-    runtime.pointer(PointerInput(.down, at: location, button: 1, time: time))
-    let taken = runtime.captured != nil
-    runtime.pointer(PointerInput(.up, at: location, button: 1, time: time))
-    return taken
+    pointerButton = 1
+    pointerModifiers = []
+    runtime.pointer(PointerInput(.down, at: owner(at: point) == .scene ? Self.nowhere : point, button: 1, time: time))
+    return runtime.captured != nil
   }
 
   /// `phase` is `.move`, or `.enter` when it's the parts that moved.

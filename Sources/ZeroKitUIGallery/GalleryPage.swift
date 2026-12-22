@@ -107,7 +107,7 @@ final class GalleryPage: ZeroKitPageController {
     if id == "plain" { controls.plainPresses += 1 } else { ui.press(id) }
   }
   func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
-    ui.secondaryPress(at: pointPt) ? nil : defaultMenu
+    ui.secondaryDown(at: pointPt) ? nil : defaultMenu
   }
   func cancelActiveGestures() { ui.runtime.cancelInput() }
 
