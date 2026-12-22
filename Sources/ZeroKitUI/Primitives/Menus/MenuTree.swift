@@ -336,7 +336,8 @@ import Foundation
   }
   private func moveFocus(_ focus: Focus, in level: Level) { highlight(target(focus, in: level), in: level, scrolls: true) }
   private func preferredFocus(in level: Level) -> PartRef? {
-    let key = target(level.pendingFocus, in: level)
+    // Code can open a submenu before the menu has shown.
+    let key = openSubmenu(of: level)?.key ?? target(level.pendingFocus, in: level)
     level.pendingFocus = .first
     if let key { host.reveal(item(key)) }
     return key.map(item) ?? level.popup.content

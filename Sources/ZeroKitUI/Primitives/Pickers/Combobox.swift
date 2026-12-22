@@ -98,9 +98,9 @@ public struct ComboboxState: PopupStateProviding {
   public let label = Parts.label()
 
   /// The text field, where focus stays. The adapter's editor shows `api.text` and sends edits to
-  /// `api.setText`. It's a text field that has a popup, since the adapter gives those an editor.
+  /// `api.setText`.
   public let input = Part(
-    "input", role: { _ in .textField }, focus: { $0.state.isDisabled ? .none : .tabStop },
+    "input", role: { _ in .combobox }, focus: { $0.state.isDisabled ? .none : .tabStop },
     semantics: { part in Semantics { part.api.describe(&$0) } },
     onKey: { $0.api.key($1) },
     // The press goes on to the editor, for the caret.

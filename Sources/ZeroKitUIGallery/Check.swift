@@ -40,6 +40,7 @@ final class CheckRun {
     try checkLists()
     try checkSurfaces()
     try checkPopups()
+    try checkMenus()
     try checkIdle()
     let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]
@@ -84,6 +85,8 @@ final class CheckRun {
     case .leftMouseDragged: canvas.mouseDragged(with: event)
     case .leftMouseUp: canvas.mouseUp(with: event)
     case .rightMouseDown: canvas.rightMouseDown(with: event)
+    case .rightMouseDragged: canvas.rightMouseDragged(with: event)
+    case .rightMouseUp: canvas.rightMouseUp(with: event)
     default: canvas.mouseMoved(with: event)
     }
   }
@@ -155,6 +158,12 @@ final class CheckRun {
   }
   func type(_ text: String) throws { for character in text { try press(0, String(character)) } }
 
+  /// As AppKit says the window became key or stopped being it.
+  func window(isKey: Bool) throws {
+    NotificationCenter.default.post(name: isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, object: window)
+    try frames()
+  }
+
   // MARK: The tree, as an accessibility client walks it
 
   func all(_ from: [Any]? = nil) -> [ZeroKitAXElement] {
@@ -178,6 +187,12 @@ final class CheckRun {
     defer { try? frames() }
     return element(id)?.accessibilityPerformPress() ?? false
   }
+  func voiceEscape(_ id: String) throws -> Bool {
+    defer { try? frames() }
+    return element(id)?.accessibilityPerformCancel() ?? false
+  }
+  /// The parts right under the canvas, as VoiceOver finds them.
+  var exposed: [String] { (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(\.regionID) }
   /// What clients were told since the last call.
   func posted() -> [String] {
     canvas.components.reportChanges()
@@ -209,6 +224,18 @@ final class CheckRun {
     trees[name] = (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(describe)
     let ids = all().map(\.regionID)
     equal("nothing on the \(name) page is exposed twice", Set(ids).count, ids.count)
+  }
+
+  /// With nothing open or moving, no timer or frame callback is left, and the canvas stops.
+  func expectRest() {
+    equal("no layer is left", runtime.layers.layers.map(\.content.description), [])
+    equal("nor a timer", runtime.nextTimer, nil)
+    expect("nor a frame callback", !runtime.needsFrames)
+    canvas.renderNowSynchronously(settleIdle: true)
+    let rendered = canvas.renderedFrameCount
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+    expect("the canvas renders nothing more", canvas.isIdleSuspended && canvas.renderedFrameCount == rendered,
+           "\(canvas.renderedFrameCount - rendered) frames")
   }
 
   /// Opens a page with its tab.

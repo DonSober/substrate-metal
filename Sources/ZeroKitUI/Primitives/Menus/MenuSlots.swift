@@ -28,8 +28,11 @@ extension MenuTreeApi {
   public func failure(_ item: String) -> PopupActionFailure? { tree.state.failures[item] }
   /// Runs an item as a press on it does, whether the menu is open or not.
   public func activate(_ item: String, event: InputEvent? = nil) { tree.activate(item, event: event) }
+  /// Opens a submenu of an open menu, with its item highlighted, as Right does there.
   @discardableResult public func openSubmenu(_ key: String) -> Bool {
-    tree.open(key, focus: .first, reason: .imperative, event: nil)
+    guard let level = tree.row(key).flatMap({ tree.level($0.level) }), level.popup.isOpen else { return false }
+    tree.highlight(key, in: level)
+    return tree.open(key, focus: .first, reason: .imperative, event: nil)
   }
 }
 

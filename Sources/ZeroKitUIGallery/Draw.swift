@@ -21,10 +21,15 @@ import ZeroKitUIAdapter
     guard isShown else { return }
     ctx.addRect(frame.insetBy(dx: -3, dy: -3), radiusPt: radius, fill: .zero, border: colors.accent, borderWidthPt: 2, layer: layer)
   }
-  /// Centered on `y`.
-  func string(_ string: String, x: CGFloat, y: CGFloat, muted: Bool = false, size: CGFloat = 13, width: CGFloat? = nil) {
-    ctx.drawText(string, xPt: Float(x), yPt: Float(y - size * 0.62), sizePt: size, color: muted ? colors.textMuted : colors.textPrimary,
-                 maxWidthPt: width, layer: layer)
+  /// Centered on `y`. `isTrailing` ends it at `x`.
+  func string(_ string: String, x: CGFloat, y: CGFloat, muted: Bool = false, size: CGFloat = 13, width: CGFloat? = nil,
+              color: SIMD4<Float>? = nil, font: FontRole = .regular, isTrailing: Bool = false) {
+    let x = isTrailing ? x - self.width(string, font: font, size: size) : x
+    ctx.drawText(string, xPt: Float(x), yPt: Float(y - size * 0.62), role: font, sizePt: size,
+                 color: color ?? (muted ? colors.textMuted : colors.textPrimary), maxWidthPt: width, layer: layer)
+  }
+  func width(_ string: String, font: FontRole = .regular, size: CGFloat = 13) -> CGFloat {
+    ctx.atlas.measureWidth(text: string, role: font, sizePt: size)
   }
   /// Text that VoiceOver reads, by a key of its own.
   func text(_ string: String, _ key: String, at point: CGPoint, width: CGFloat = 200, muted: Bool = false, size: CGFloat = 13) {
@@ -57,6 +62,17 @@ import ZeroKitUIAdapter
   /// What a popup is drawn on.
   func panel(_ frame: CGRect) {
     ctx.addRect(frame, radiusPt: 10, fill: colors.surfaceElevated, border: colors.borderStrong, borderWidthPt: 1, layer: layer)
+  }
+  /// A dialog in the middle of the page, over its backdrop.
+  func dialog(_ instance: PrimitiveInstance<DialogOptions, DialogState, DialogApi, DialogSlots>, _ size: CGSize,
+              title: String, description: String, content: (CGRect) -> Void) {
+    ui.part(instance.part(\.backdrop), frame: CGRect(origin: .zero, size: size), z: 100) { fill($0.frame, SIMD4(0, 0, 0, 0.3)) }
+    ui.part(instance.part(\.content), frame: CGRect((size.width - 300) / 2, 140, 300, 190), z: 101) { look in
+      panel(look.frame)
+      text(instance.part(\.title), title, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 28), width: 260)
+      text(instance.part(\.description), description, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 50), width: 260, muted: true)
+      content(look.frame)
+    }
   }
   /// A checkbox's or a radio's box and mark.
   func mark(_ frame: CGRect, _ checked: CheckedState, round: Bool = false, muted: Bool = false) {

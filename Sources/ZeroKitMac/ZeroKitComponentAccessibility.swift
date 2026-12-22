@@ -22,6 +22,8 @@ public final class ZeroKitComponentHost {
     private var hasFocusNotice = false
 
     private var ids: [String: PartRef] = [:]
+    /// The hit regions that are text editors.
+    private var editors: Set<String> = []
     private var windowNotices: [NSObjectProtocol] = []
     private var idsGeneration: UInt64?
     private var elements: [PartRef: ZeroKitComponentElement] = [:]
@@ -182,6 +184,7 @@ public final class ZeroKitComponentHost {
     /// While a modal layer is open there's nothing but its content and the layers above it.
     func merged(with own: [ZeroKitAXElement], regions: [HitRegion], aboveZ: Int?) -> [ZeroKitAXElement] {
         guard let canvas, let runtime else { return own }
+        editors = Set(regions.filter { $0.role == .textField || $0.role == .searchField || $0.role == .textArea }.map(\.id))
         var seen: Set<PartRef> = []
         var top: [ZeroKitAXElement] = []
         if let scope = runtime.layers.scope, scope.contains(where: { runtime.tree[$0] != nil }) {
@@ -228,7 +231,7 @@ public final class ZeroKitComponentHost {
         seen.insert(node.ref)
         let element = elements[node.ref] ?? ZeroKitComponentElement(ref: node.ref, canvas: canvas, host: self)
         elements[node.ref] = element
-        element.update(node: node, role: role, name: name, semantics: semantics,
+        element.update(node: node, role: role, name: name, semantics: semantics, isText: editors.contains(node.ref.description),
                        help: semantics.describedBy.flatMap { runtime?.tree[$0] }.flatMap(text), children: children)
         return [element]
     }
@@ -336,6 +339,14 @@ public final class ZeroKitComponentHost {
         syncClock()
         runtime.key(KeyPress(isOpen == (runtime.layoutDirection == .leftToRight) ? .right : .left))
         canvas?.requestRender()
+    }
+
+    /// Whether a part or one around it has a menu to show.
+    fileprivate func hasMenu(_ ref: PartRef) -> Bool {
+        runtime?.tree.path(from: ref).contains {
+            guard let semantics = runtime?.part($0)?.semantics else { return false }
+            return semantics.hasPopup == .menu && !semantics.isDisabled
+        } ?? false
     }
 
     fileprivate func isInLayer(_ ref: PartRef) -> Bool {
@@ -468,7 +479,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
 
     fileprivate var part: AnyPart? { node?.part }
     private var editor: TextEditorState? { canvas?.controller?.textEditorContext(forRegionID: regionID)?.state }
-    fileprivate var isText: Bool { role?.isText == true || editor != nil }
+    /// The part is drawn as a text editor, focused or not.
+    fileprivate private(set) var isText = false
     fileprivate var isOperable: Bool {
         guard let part else { return false }
         return part.hasPress || part.focusPolicy != .none || !semantics.customActions.isEmpty
@@ -496,16 +508,17 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
 
     // MARK: Projection
 
-    fileprivate func update(node: ComponentNode, role: Role?, name: String?, semantics: Semantics, help: String?,
+    fileprivate func update(node: ComponentNode, role: Role?, name: String?, semantics: Semantics, isText: Bool, help: String?,
                             children: [ZeroKitComponentElement]) {
         self.node = node
         self.role = role
         self.name = name
         self.semantics = semantics
+        self.isText = isText
         let native = (role ?? .group).native(for: semantics, isText: isText)
         // The bridge's text protocol reads the region, by role. Everything else is set below.
         update(from: HitRegion(id: regionID, rectPt: node.frame, clipRectPt: node.clip, zOrder: node.z,
-                               role: isText ? (role?.isText == true ? role!.textRole : .textField) : .group,
+                               role: isText ? role?.textRole ?? .textField : .group,
                                label: name ?? "", value: isText ? editor?.text ?? semantics.value : nil),
                parent: canvas)
         setAccessibilityRole(native.role)
@@ -551,8 +564,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
             content.append(item)
         }
         if semantics.isInvalid { add("Validity", "invalid data") }
-        // AppKit's own menus show a mark, which has no attribute here.
-        if role == .menuItemCheckbox || role == .menuItemRadio, let checked = semantics.checked, checked != .off {
+        // A menu item's mark has no attribute here, and an option's value is its text.
+        if role == .menuItemCheckbox || role == .menuItemRadio || role == .option, let checked = semantics.checked, checked != .off {
             add("State", checked == .mixed ? "mixed" : "checked")
         }
         if semantics.isBusy { add("Status", "busy") }
@@ -571,12 +584,12 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         if isText { return editor?.text ?? semantics.value ?? "" }
         if let number = semantics.numericValue { return NSNumber(value: number) }
         if role == .heading { return semantics.level.map { NSNumber(value: $0) } }
-        if role == .text { return semantics.value ?? name }
+        // Options export as text, whose value is what's read.
+        if role == .text || role == .option { return semantics.value ?? name }
         if let checked = semantics.checked { return NSNumber(value: checked == .mixed ? 2 : checked == .on ? 1 : 0) }
         if let isPressed = semantics.isPressed { return NSNumber(value: isPressed ? 1 : 0) }
         if role == .tab || role == .radio { return NSNumber(value: semantics.isSelected == true ? 1 : 0) }
-        // Options export as text, whose value is what's read.
-        return semantics.value ?? (role == .option ? name : nil)
+        return semantics.value
     }
 
     public override func accessibilityFrame() -> NSRect {
@@ -593,7 +606,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         case #selector(accessibilityPerformConfirm): return isText
         case #selector(accessibilityPerformIncrement), #selector(accessibilityPerformDecrement):
             return isAdjustable && !semantics.isDisabled && !semantics.isReadOnly
-        case #selector(accessibilityPerformShowMenu): return semantics.hasPopup != nil && !semantics.isDisabled
+        case #selector(accessibilityPerformShowMenu):
+            return semantics.hasPopup != nil && !semantics.isDisabled || host?.hasMenu(ref) == true
         case #selector(accessibilityPerformCancel): return host?.isInLayer(ref) ?? false
         case #selector(setAccessibilityFocused(_:)): return part.focusPolicy != .none
         case #selector(setAccessibilityValue(_:)):
@@ -665,7 +679,6 @@ extension NSAccessibility.Notification {
 }
 
 extension Role {
-    var isText: Bool { self == .textField || self == .searchField || self == .textArea }
     fileprivate var textRole: AXRole { self == .textArea ? .textArea : self == .searchField ? .searchField : .textField }
     var isCell: Bool { self == .gridCell || self == .cell || self == .columnHeader || self == .rowHeader }
     /// Holds items that can be selected.
