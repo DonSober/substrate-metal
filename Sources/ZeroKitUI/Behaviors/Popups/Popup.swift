@@ -619,8 +619,9 @@ public struct PopupCloseRequest {
   }
 
   private func focusFirst() {
-    // What only hover and focus open takes no focus, however it was opened.
-    guard isFocusPending, isShowing, isOpen, kind.movesFocus, kind.openers.contains(.press) else { return }
+    // What only hover and focus open takes no focus. A context menu or submenu names no opener, and does.
+    let isHoverOnly = !kind.openers.isEmpty && !kind.openers.contains(.press)
+    guard isFocusPending, isShowing, isOpen, kind.movesFocus, !isHoverOnly else { return }
     isFocusPending = false
     // Something inside took it already.
     if let focused = host.focused, contains(focused), !(triggerRef.map { host.isInside(focused, $0) } ?? false) { return }
