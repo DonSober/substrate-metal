@@ -149,7 +149,7 @@ extension Heatmap {
       let width = style.width(text, measurer)
       ctx.drawText(text, xPt: Float(toPx(body.minX + (13 - width) / 2)),
                    yPt: Float(style.top(centringCapsOn: midY, scale: scale)), role: style.role, sizePt: style.size,
-                   color: Theme.mutedInk, features: style.features)
+                   color: AppTokens.Inks.mapLabels.color, features: style.features)
     }
   }
 
@@ -178,7 +178,7 @@ extension Heatmap {
         let left = viewport.minX + trackX + x
         guard left + width > viewport.minX, left < viewport.maxX else { continue }
         ctx.drawText(month.label, xPt: Float(toPx(left)), yPt: Float(top), role: style.role, sizePt: style.size,
-                     color: Theme.mutedInk, features: style.features)
+                     color: AppTokens.Inks.mapLabels.color, features: style.features)
       }
     }
   }
@@ -301,14 +301,14 @@ extension Heatmap {
         y += Self.tipLine + Self.tipTitleGap
         guard !rows.isEmpty else {
           y += Self.tipGap
-          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.secondaryInk)
+          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: AppTokens.Inks.tipNames.color)
           return
         }
         for (label, value) in rows {
           y += Self.tipGap
-          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.secondaryInk)
+          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: AppTokens.Inks.tipNames.color)
           text(value, Self.tipValue, x: box.maxX - pad.width - Self.tipValue.width(value, measurer), y: y,
-               color: Theme.ink)
+               color: AppTokens.Inks.tipAmounts.color)
           y += Self.tipLine
         }
       }

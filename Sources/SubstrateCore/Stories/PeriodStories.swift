@@ -99,7 +99,8 @@ final class PeriodSelectStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: PeriodControl
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill])
+  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill],
+                    inks: [AppTokens.Inks.periodRow])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -155,7 +156,8 @@ final class PeriodBarStory: ComponentStory {
     pressedNew = id == HitID.newInvoice
     if let action = InputMap.action(forHit: id), !pressedNew { control.apply(action) }
   }
-  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons])
+  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons],
+                    inks: [AppTokens.Inks.periodDates, AppTokens.Inks.periodTo, AppTokens.Inks.periodArrows])
 
   init(_ env: StoryEnvironment) {
     self.env = env

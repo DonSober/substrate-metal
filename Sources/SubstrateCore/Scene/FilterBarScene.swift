@@ -93,7 +93,7 @@ struct FilterBarScene {
     let midY = bar.midY
     let clear = CGRect(x: bar.minX + M.inset, y: bar.minY + M.inset, width: T.clear.cg, height: M.pillHeight)
     ctx.draw(.clearFilters, center: CGPoint(x: clear.midX, y: midY),
-             color: Theme.mix(Theme.mutedInk, red, hover.progress(HitID.filterClear)), opacity: shown, layer: content)
+             color: Theme.mix(AppTokens.Inks.chipClear.color, red, hover.progress(HitID.filterClear)), opacity: shown, layer: content)
 
     let style = AppTokens.Text.chip.value
     for chip in motion.chips {
@@ -103,7 +103,7 @@ struct FilterBarScene {
                opacity: opacity * (0.4 + 0.4 * hover.progress(id)), layer: content)
       ctx.drawText(chip.status.filterLabel, xPt: Float(remove.maxX + T.labelInset.cg),
                    yPt: Float(style.top(centringCapsOn: midY, scale: CGFloat(ctx.scale))), role: style.role, sizePt: style.size,
-                   color: Theme.secondaryInk, opacity: opacity, layer: content, features: style.features)
+                   color: AppTokens.Inks.chipName.color, opacity: opacity, layer: content, features: style.features)
       if !chip.isLeaving, !motion.statuses.isEmpty {
         Chrome.button(ctx, controls, id: id, rect: remove, label: "Remove \(chip.status.filterLabel) filter")
       }

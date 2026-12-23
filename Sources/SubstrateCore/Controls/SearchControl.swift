@@ -26,6 +26,7 @@ final class SearchControl {
       $0.glass = glass.material
       $0.glassShadows = glass.fieldShadows()
       $0.leadingInsetPt = textStart - 12
+      $0.colors = Theme.fieldColors(ctx)
       // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
       $0.focusBorder = (Theme.ink(0.24), Theme.hairlineWidth)
     }

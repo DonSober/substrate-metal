@@ -1,3 +1,4 @@
+import ZeroKitCore
 import simd
 
 /// Colours from the web's `styles.css`. Ink is `oklch(30.92% 0 0)`. The ones the component browser
@@ -7,6 +8,11 @@ public enum Theme {
   public static var canvas: SIMD4<Float> { AppTokens.Palette.canvas.value }
   public static var ink: SIMD4<Float> { AppTokens.Palette.ink.value }
   public static let white = SIMD4<Float>(1, 1, 1, 1)
+
+  /// A text field's words and placeholder in ink, as strong as ZeroKit would draw them.
+  @MainActor static func fieldColors(_ ctx: RenderContext) -> TextEditorColors {
+    TextEditorColors(text: ink(ctx.palette.textPrimary.w), placeholder: ink(ctx.palette.textMuted.w))
+  }
 
   public static func ink(_ alpha: Float) -> SIMD4<Float> {
     let ink = self.ink
@@ -48,7 +54,10 @@ public enum Theme {
   public static var faintInk: SIMD4<Float> { ink(AppTokens.Palette.faint) }
   /// `.new-invoice`: ink, darkening toward the bottom edge.
   public static var darkTray: SIMD4<Float> { ink }
-  public static let darkTrayFoot = SIMD4<Float>(0.141, 0.141, 0.141, 1)
+  public static var darkTrayFoot: SIMD4<Float> {
+    let ink = self.ink
+    return SIMD4(ink.x * 0.75, ink.y * 0.75, ink.z * 0.75, 1)
+  }
   /// `.new-invoice-face`: white at 5%.
   public static let newInvoiceFace = SIMD4<Float>(1, 1, 1, 0.05)
 
@@ -60,27 +69,21 @@ public enum Theme {
   public static var card: SIMD4<Float> { SIMD4(1, 1, 1, AppTokens.Palette.card.value.float) }
   /// Every second row while nothing is selected: ink at 2%.
   public static var stripe: SIMD4<Float> { ink(AppTokens.Palette.stripe) }
-  /// `.doc-row-hover`: ink at 4% with `mix-blend-mode: hard-light`. Ink is under 50% grey, so
-  /// hard light multiplies the backdrop, which over any backdrop is black at some alpha. On paper
-  /// that is 4% × (1 − 2 × 0.188); Chrome's output measures 4% × 0.72, fill and edge alike.
-  static let hardLightInk: Float = 0.72
-  public static var rowHover: SIMD4<Float> { SIMD4(0, 0, 0, AppTokens.Palette.rowHover.value.float * hardLightInk) }
-  /// Its inset hairline: the 12% hairline over the 4% fill (15.5%) blended the same way, drawn
-  /// over the fill.
-  public static var rowHoverEdge: SIMD4<Float> {
-    let fill = AppTokens.Palette.rowHover.value, line = AppTokens.Palette.hairline.value
-    let both = (line + fill - line * fill).float, over = 1 - fill.float * hardLightInk
-    return SIMD4(0, 0, 0, 1 - (1 - both * hardLightInk) / over)
-  }
+  /// `.doc-row-hover`: ink at 4% and its inset hairline. (The web blends both with hard light,
+  /// which only darkens evenly for a grey ink; laid on plainly, they follow any ink.)
+  public static var rowHover: SIMD4<Float> { ink(AppTokens.Palette.rowHover) }
+  public static var rowHoverEdge: SIMD4<Float> { ink(AppTokens.Palette.hairline) }
   /// The header tab's fill, from 10% white at rest (0) to 2% ink under the pointer (1). Motion
   /// hands `oklch()` colours to the browser, which mixes them in Oklab, premultiplied.
   public static func headerTabFill(_ t: Float) -> SIMD4<Float> {
-    let (l0, a0, l1, a1): (Float, Float, Float, Float) = (1, 0.1, 0.3092, 0.02)
-    let alpha = a0 + (a1 - a0) * t
-    let l = (l0 * a0 * (1 - t) + l1 * a1 * t) / alpha
-    let linear = l * l * l
-    let grey = linear <= 0.0031308 ? 12.92 * linear : 1.055 * pow(linear, 1 / 2.4) - 0.055
-    return SIMD4(grey, grey, grey, alpha)
+    let ink = AppTokens.Palette.ink
+    let hue = ink.h.value * .pi / 180
+    let (white, under) = (SIMD3<Double>(1, 0, 0), SIMD3(ink.l.value, ink.c.value * cos(hue), ink.c.value * sin(hue)))
+    let (a0, a1) = (0.1, 0.02)
+    let alpha = a0 + (a1 - a0) * Double(t)
+    let lab = (white * a0 * Double(1 - t) + under * a1 * Double(t)) / alpha
+    let chroma = (lab.y * lab.y + lab.z * lab.z).squareRoot()
+    return DisplayColor.oklch(lab.x, chroma, atan2(lab.z, lab.y) * 180 / .pi, alpha: Float(alpha))
   }
 
   /// The header's column dividers: ink at 10%.
@@ -100,7 +103,7 @@ public enum Theme {
   public static var selectedTint: SIMD4<Float> { AppTokens.Palette.selected.value }
   /// `.client-avatar`: its backdrop and its outer edge (ink 16% at 2x).
   public static let avatarFill = SIMD4<Float>(0.9608, 0.9608, 0.9608, 1)
-  public static let avatarRing = SIMD4<Float>(0, 0, 0, 0.16)
+  public static var avatarRing: SIMD4<Float> { ink(0.16) }
 }
 
 private extension Double {

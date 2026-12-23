@@ -8,9 +8,26 @@ enum PanelHelp {
     if id.hasPrefix("gl.removeShadow.") { return "Takes this shadow away." }
     if id.hasPrefix("gl.shadow."), let knob = ShadowKnob.all.first(where: { id.hasSuffix(".\($0.key)") }) { return knob.help }
     if id.hasPrefix("gl.surface.") { return "Shows the preset this piece of glass is drawn in." }
+    if id.hasPrefix("gl.open.") { return "A colour of the palette's, or one of its own." }
+    if id.hasPrefix("gl.color.") { return "Linked, a change to the colour changes the glass too. Its strength stays here." }
     if id.hasPrefix("gl.assign.") { return "Draws it in this preset, here and in the app." }
     return glass[id]
   }
+
+  static func color(_ id: String) -> String? {
+    if id == "color.behind" { return "What the glass lies on: the window's colour, or a backdrop of your own." }
+    return color[id] ?? glass[id]
+  }
+
+  private static let color: [String: String] = [
+    "color.save": "Writes the colours and ink strengths to component-tokens.json, and the glass links to glass-presets.json.",
+    "color.copy": "Copies the colours and ink strengths as JSON.",
+    "color.reset": "Puts every colour and ink strength back to its built-in value. Glass links stay.",
+    "color.back": "Back to every colour, or to the story whose link brought you here.",
+    "color.folder.colors": "The named colours. A change shows everywhere the colour is used.",
+    "color.folder.inks": "How strongly the ink, or white, shows in each place.",
+    "color.folder.ink": "Which strength each piece of this text takes.",
+  ]
 
   static func motion(_ id: String) -> String? { motion[id] }
 

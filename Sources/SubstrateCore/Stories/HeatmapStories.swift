@@ -95,7 +95,8 @@ final class HeatmapStory: ComponentStory {
   private var status = 0
   private var width: CGFloat = 640
   private lazy var map = makeMap()
-  let swaps = Swaps(glass: [.heatmapTooltip])
+  let swaps = Swaps(glass: [.heatmapTooltip],
+                    inks: [AppTokens.Inks.mapLabels, AppTokens.Inks.tipNames, AppTokens.Inks.tipAmounts])
 
   init(_ env: StoryEnvironment) { self.env = env }
 

@@ -54,6 +54,10 @@
       "summary": "Named glass presets are tuned on the app's own controls, menu and tooltip, over a chosen backdrop."
     },
     {
+      "name": "Color",
+      "summary": "The palette and ink strengths are tuned on the app's own pieces, and linked to glass tints."
+    },
+    {
       "name": "Undo and compare",
       "summary": "Saved values can be undone, redone and held up against tuned ones."
     }
