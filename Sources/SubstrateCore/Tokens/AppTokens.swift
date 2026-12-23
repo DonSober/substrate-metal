@@ -63,8 +63,8 @@ public enum AppTokens {
                                            help: "The Actions button's width.")
     public static let iconButton = Token("selectionBar.iconButton", "Icon button width", 30, 20...56,
                                          help: "The width of the agent and clear buttons.")
-    public static let bottomInset = Token("selectionBar.bottomInset", "Bottom inset", 16, 0...48,
-                                          help: "How far the bar floats above the panel's bottom edge. It shows on the page, not here.")
+    public static let bottomInset = Token("selectionBar.bottomInset", "Under the selection bar", 16, 0...48,
+                                          help: "How far the bar floats above the page's bottom edge.")
     public static let hoverInk = Token("selectionBar.hoverInk", "Hover ink", 0, 0...0.2, step: 0.01, unit: "",
                                        help: "How much a button darkens under the pointer.")
     public static let travel = Token("selectionBar.travel", "Travel", 12, 0...48,
@@ -253,8 +253,8 @@ public enum AppTokens {
                               help: "The corner radius of Show more and Show less under the pointer.")
     public static let moreButtonGap = Token("docTable.moreButtonGap", "Button gap", 3, 0...16,
                               help: "The space between Show less and Show more.")
-    public static let gapBelow = Token("docTable.gapBelow", "Gap below", 32, 0...64,
-                              help: "The space between one table and the next. It shows on the page, not here.")
+    public static let gapBelow = Token("docTable.gapBelow", "Between tables", 32, 0...64,
+                              help: "The space between one table and the next.")
     public static let batch = Token("docTable.batch", "Batch", 5, 1...20, unit: "rows",
                               help: "How many rows Show more adds, and Show less takes away.")
     public static let stagger = Token("docTable.stagger", "Stagger", 200, 0...800, step: 10, unit: "ms",

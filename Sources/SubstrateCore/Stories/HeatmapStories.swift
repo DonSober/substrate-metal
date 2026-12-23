@@ -159,10 +159,18 @@ final class HeatmapStory: ComponentStory {
     }
   }
 
+  /// Between the map and its timeline.
+  private static let gap: CGFloat = 20
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    let w = min(width, stage.width), h = HeatmapGeometry.restingHeight + Self.gap + TimelineGeometry.height
+    return CGRect(x: stage.midX - w / 2, y: stage.midY - h / 2, width: w, height: h)
+  }
+
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     map.reduceMotion = env.reduceMotion()
     let w = min(width, stage.width), h = HeatmapGeometry.restingHeight
-    let gap: CGFloat = 20
+    let gap = Self.gap
     let top = (stage.midY - (h + gap + TimelineGeometry.height) / 2).rounded()
     let x = (stage.midX - w / 2).rounded()
     map.place(body: CGRect(x: x, y: top, width: w, height: h),

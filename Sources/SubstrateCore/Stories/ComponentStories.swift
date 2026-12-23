@@ -156,7 +156,8 @@ final class SelectionBarStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.SelectionBar.all }
+  /// How far it floats above the page's edge takes a page to see, so Shape and space tunes it.
+  var tokens: [Token] { AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset } }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [

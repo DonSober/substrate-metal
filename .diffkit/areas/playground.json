@@ -58,6 +58,10 @@
       "summary": "The palette and ink strengths are tuned on the app's own pieces, and linked to glass tints."
     },
     {
+      "name": "Shape and space",
+      "summary": "Radii, heights and gaps are tuned on two tables and the app's controls, with spacing guides to drag and nested corners to check."
+    },
+    {
       "name": "Type",
       "summary": "Text styles are tuned on a specimen, table rows and a menu, one at a time or all that match."
     },
