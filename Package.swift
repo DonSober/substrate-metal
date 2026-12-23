@@ -50,7 +50,7 @@ let package = Package(
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "SubstrateMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
-                  .copy("Resources/glass-presets.json")]
+                  .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json")]
     ),
     .executableTarget(
       name: "Substrate",

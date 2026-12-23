@@ -48,6 +48,10 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   effect's while the effect is at zero.
 - A toggle's own settings open from the arrow beside it and aren't saved. Keys 1 to 6 flip a toggle, held
   they flip it while held, and Option-click shows one alone.
+- A setup is a named set of toggles, positions and backdrop (`CanvasSetup`), picked from the menu at the end
+  of the toggles. Duplicate keeps the canvas as it is now as one of your own, which Delete removes; the
+  ones a view comes with stay. They're written to `playground-setups.json` at once, by view id, so they're in
+  neither Changes nor undo. A backdrop's image and a toggle's own settings aren't kept.
 - Motion edits the transitions (`AppMotion`) and patterns of your own. The real component that uses the
   picked one plays it (In place), with toggles for its Curve, plain shapes (Lanes), a second transition
   (Compare), a list (Stagger) and Reduce motion. The panel lists transitions by component or by job
@@ -98,7 +102,7 @@ app draws is a `GlassSurface`, drawn in the preset assigned to it.
 - To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
   `Chrome.glassFaces`, and list it in its story's `swaps`.
 
-What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't saved, so undo
+What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't a saved value, so undo
 leaves it alone.
 
 **The Motion view (December 23, 2026).** It replaces the Motion story, and plays each transition on the
@@ -106,7 +110,7 @@ component that uses it. Added the Scroll table story, a long table that scrolls 
 scroll transitions. In a story, a press outside an open menu or the period list now closes it and still lands,
 so the panel stays usable.
 
-To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
+To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the four JSON
 files are read from and saved to that folder.
 
 **4. New components. Done (December 21, 2026).** Stories: FilterMenu, FilterChip, RowMenu and ⌘ Actions,
