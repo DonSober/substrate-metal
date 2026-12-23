@@ -173,6 +173,7 @@ public final class ZeroKitAXElement: NSAccessibilityElement {
         setAccessibilityParent(parent ?? hostView)
         setAccessibilityIdentifier(region.id)
         setAccessibilityLabel(region.label)
+        setAccessibilityHelp(region.help)
         setAccessibilityEnabled(region.isEnabled)
         setAccessibilityRole(Self.mapRole(region.role))
         switch region.role {

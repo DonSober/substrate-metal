@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "product-map": {
+      "commit": "7bc23f3e9dc3bb123fca91204d00eb2e0bb79786",
+      "computedHash": "215e55f57213fffbd00dea9252f6a53ec622202f54d7fb44497f83152f265a4c",
+      "skillPath": "skills/product-map/SKILL.md",
+      "source": "stylessh/diffkit",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

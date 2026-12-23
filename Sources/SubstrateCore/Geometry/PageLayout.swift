@@ -12,31 +12,39 @@ public struct PageLayout: Equatable, Sendable {
   static let columnMaxWidth: CGFloat = 800
   static let columnTop: CGFloat = 24 // below the panel's top edge
   /// The hero: the period bar, the stats row (still to come), the heat map and its timeline.
-  static let heroHeight: CGFloat = 421
+  static var heroHeight: CGFloat { timelineTop + TimelineGeometry.height + 4 }
   /// `.hm-body` (day labels, month row, tiles) from the hero's top: the period bar, 20, the 90 pt
   /// stats row, 20, and the map's 4 pt padding.
   static let heatmapTop: CGFloat = 166
   /// `.hm-timeline` from the hero's top: 20 pt under the map's 170 pt body.
-  static let timelineTop: CGFloat = 356
+  static var timelineTop: CGFloat { heatmapTop + HeatmapGeometry.restingHeight + 20 }
   /// `.toolbar` starts 8 pt under the hero and holds its controls 24 pt down.
   static let toolbarTop: CGFloat = 8
   static let toolbarControlsInset: CGFloat = 24
   static let controlHeight: CGFloat = 32
   static let controlGap: CGFloat = 8
-  static let viewToggleWidth: CGFloat = 120
-  static let filterWidth: CGFloat = 44
+  static var viewToggleWidth: CGFloat {
+    2 * PeriodBarMetrics.inset + CGFloat(LayoutMode.allCases.count) * ToolbarScene.toggleItemWidth
+  }
+  /// The filter button with no filters on: `.filter-button`.
+  public static let filterButtonWidth: CGFloat = 44
+  /// What the filter chips leave of the search field, at least.
+  static let searchMinWidth: CGFloat = 96
 
   public let viewport: CGSize
   /// How far the panel has scrolled. The period bar, the hero and the list move with it; the
   /// toolbar sticks to the panel's top edge once it gets there.
   public let scrollY: CGFloat
+  /// The filter bar: the button, or the chips it turned into.
+  public let filterWidth: CGFloat
   public let rail: CGRect
   public let panel: CGRect
   /// The centred content column. Its height runs to the panel's bottom; content may scroll past it.
   public let column: CGRect
 
-  public init(viewport: CGSize, scrollY: CGFloat = 0) {
+  public init(viewport: CGSize, scrollY: CGFloat = 0, filterWidth: CGFloat = PageLayout.filterButtonWidth) {
     self.viewport = viewport
+    self.filterWidth = filterWidth
     self.scrollY = scrollY
     let inset = Self.shellInset
     rail = CGRect(x: inset, y: inset, width: Self.railWidth, height: viewport.height - 2 * inset)
@@ -77,7 +85,12 @@ public struct PageLayout: Equatable, Sendable {
 
   /// `.new-invoice`: 40 × 30, right-aligned, 1 pt down so it centres on the 32 pt bar.
   public var newInvoice: CGRect {
-    CGRect(x: column.maxX - 40, y: periodBar.minY + 1, width: 40, height: 30)
+    Self.newInvoice(in: periodBar)
+  }
+
+  static func newInvoice(in bar: CGRect) -> CGRect {
+    let size = PeriodBarMetrics.newInvoice
+    return CGRect(x: bar.maxX - size.width, y: bar.minY + 1, width: size.width, height: size.height)
   }
 
   // MARK: Heat map (`.hm`)
@@ -85,7 +98,7 @@ public struct PageLayout: Equatable, Sendable {
   /// `.hm-body`, scrolled: as wide as the column, as tall as the map.
   public var heatmapBody: CGRect {
     CGRect(x: column.minX, y: column.minY + Self.heatmapTop - scrollY, width: column.width,
-           height: HeatmapGeometry.monthsHeight + 7 * 18 + 6 * 4)
+           height: HeatmapGeometry.restingHeight)
   }
 
   /// `.hm-timeline`, scrolled: the scrubber under the map.
@@ -127,7 +140,9 @@ public struct PageLayout: Equatable, Sendable {
   }
 
   public var filter: CGRect {
-    CGRect(x: viewToggle.maxX + Self.controlGap, y: toolbarControlsY, width: Self.filterWidth, height: Self.controlHeight)
+    let x = viewToggle.maxX + Self.controlGap
+    let room = max(Self.filterButtonWidth, column.maxX - x - Self.controlGap - Self.searchMinWidth)
+    return CGRect(x: x, y: toolbarControlsY, width: min(filterWidth, room), height: Self.controlHeight)
   }
 
   /// `.search-field`: the rest of the row.

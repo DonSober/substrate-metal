@@ -1,0 +1,201 @@
+{
+  "presets" : {
+    "header.fade" : {
+      "durationMs" : 150,
+      "ease" : "easeOut",
+      "type" : "tween"
+    },
+    "header.fillIn" : {
+      "durationMs" : 120,
+      "ease" : "easeOut",
+      "type" : "tween"
+    },
+    "header.fillOut" : {
+      "durationMs" : 300,
+      "ease" : "easeOut",
+      "type" : "tween"
+    },
+    "header.follow" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.2
+    },
+    "periodBar.layoutToggle" : {
+      "durationMs" : 200,
+      "ease" : [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "type" : "tween"
+    },
+    "periodBar.reshape" : {
+      "damping" : 30,
+      "mass" : 1,
+      "stiffness" : 300,
+      "type" : "spring"
+    },
+    "periodSelect.follow" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.22
+    },
+    "periodSelect.icon" : {
+      "durationMs" : 240,
+      "ease" : [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "type" : "tween"
+    },
+    "periodSelect.ink" : {
+      "durationMs" : 180,
+      "ease" : "easeOut",
+      "type" : "tween"
+    },
+    "periodSelect.morph" : {
+      "damping" : 30,
+      "mass" : 1,
+      "stiffness" : 300,
+      "type" : "spring"
+    },
+    "periodSelect.rowIn" : {
+      "durationMs" : 260,
+      "ease" : [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "type" : "tween"
+    },
+    "row.hoverFade" : {
+      "durationMs" : 120,
+      "ease" : [
+        0.25,
+        0.1,
+        0.25,
+        1
+      ],
+      "type" : "tween"
+    },
+    "row.hoverGlide" : {
+      "durationMs" : 180,
+      "ease" : [
+        0.2,
+        0,
+        0,
+        1
+      ],
+      "type" : "tween"
+    },
+    "rowMorph.ringSweep" : {
+      "durationMs" : 600,
+      "ease" : [
+        0.5,
+        0,
+        0.62,
+        1.2
+      ],
+      "type" : "tween"
+    },
+    "rowMorph.statusIn" : {
+      "bounce" : 0.2,
+      "type" : "spring",
+      "visualDuration" : 0.25
+    },
+    "rowMorph.statusOut" : {
+      "durationMs" : 100,
+      "ease" : [
+        0.4,
+        0,
+        1,
+        1
+      ],
+      "type" : "tween"
+    },
+    "scroll.bounceBack" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.45
+    },
+    "scroll.spring" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.4
+    },
+    "selectionBar.enter" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.25
+    },
+    "selectionBar.exit" : {
+      "durationMs" : 150,
+      "ease" : "easeIn",
+      "type" : "tween"
+    },
+    "selectionBar.fade" : {
+      "durationMs" : 150,
+      "ease" : "easeOut",
+      "type" : "tween"
+    },
+    "sort.glyphFade" : {
+      "durationMs" : 150,
+      "ease" : [
+        0.25,
+        0.1,
+        0.25,
+        1
+      ],
+      "type" : "tween"
+    },
+    "sort.quick" : {
+      "durationMs" : 120,
+      "ease" : [
+        0.25,
+        0.1,
+        0.25,
+        1
+      ],
+      "type" : "tween"
+    },
+    "sort.turn" : {
+      "durationMs" : 200,
+      "ease" : [
+        0.25,
+        1,
+        0.5,
+        1
+      ],
+      "type" : "tween"
+    },
+    "table.columnSettle" : {
+      "durationMs" : 300,
+      "ease" : [
+        0.25,
+        1,
+        0.5,
+        1
+      ],
+      "type" : "tween"
+    },
+    "table.columnSettleResize" : {
+      "durationMs" : 250,
+      "ease" : [
+        0.25,
+        1,
+        0.5,
+        1
+      ],
+      "type" : "tween"
+    },
+    "table.fold" : {
+      "bounce" : 0,
+      "type" : "spring",
+      "visualDuration" : 0.35
+    }
+  }
+}

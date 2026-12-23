@@ -11,7 +11,8 @@ import ZeroKitCore
 /// right-aligned (whose start moves when the width changes, so nothing stays still there).
 struct LetterMorph {
   /// The spring every cell's letters rise on: 301 / 24 / 1, played as a sampled curve.
-  static let spring = SampledSpring(stiffness: 301, damping: 24, mass: 1)
+  private static let springs = SpecCache(AppMotion.letters) { SampledSpring($0) }
+  private let spring: SampledSpring
   /// Share of the duration the old text has to leave before the new starts (`MASK_CLEAR`).
   static let clear = 0.1
   /// Delay between letters, as a share of the duration; all of a word's start within a quarter.
@@ -49,6 +50,7 @@ struct LetterMorph {
   init(from: String, to: String, style: TextStyle, boxHeight: CGFloat, rightAligned: Bool, measurer: TextMeasuring) {
     self.from = from
     self.to = to
+    spring = Self.springs.value
     let was = from.map(String.init), now = to.map(String.init)
     var shared = 0
     while shared < was.count, shared < now.count, was[shared] == now[shared] { shared += 1 }
@@ -74,7 +76,7 @@ struct LetterMorph {
     travel = boxHeight + 2 * Self.ink * style.size
   }
 
-  private var duration: Double { Self.spring.durationMs }
+  private var duration: Double { spring.durationMs }
   private var step: Double { min(Self.stagger, Self.staggerSpread / Double(max(1, letters.count - 1))) }
 
   /// The old run's offset (it leaves upward, then stays out of the line).
@@ -88,7 +90,7 @@ struct LetterMorph {
   func letterOffset(_ i: Int) -> CGFloat {
     let delay = (Self.clear + Double(i) * step) * duration
     let p = min(1, max(0, (elapsed - delay) / duration))
-    return travel * CGFloat(1 - Self.spring.ease(p))
+    return travel * CGFloat(1 - spring.ease(p))
   }
 
   var isDone: Bool {

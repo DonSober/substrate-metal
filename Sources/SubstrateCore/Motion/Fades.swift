@@ -4,12 +4,13 @@ import SubstrateMotion
 /// attribute (a row's stripe, a checkbox's opacity and its checked fill). Ids at rest at 0 are
 /// dropped, so a key missing reads as 0.
 struct Fades {
-  let transition: MotionTransition
+  /// Read at each fade, so one tuned in the Motion story is the next one played.
+  private let transition: () -> MotionTransition
   private var values: [String: MotionValue] = [:]
   /// Each id's target, so asking again for the target it already heads to changes nothing.
   private var targets: [String: Bool] = [:]
 
-  init(_ transition: MotionTransition) {
+  init(_ transition: @escaping @autoclosure () -> MotionTransition) {
     self.transition = transition
   }
 
@@ -21,7 +22,7 @@ struct Fades {
     guard values[id] != nil || on, targets[id] != on else { return }
     targets[id] = on
     var value = values[id] ?? MotionValue(0)
-    if reduceMotion { value.snap(to: target) } else { value.animate(to: target, with: transition) }
+    if reduceMotion { value.snap(to: target) } else { value.animate(to: target, with: transition()) }
     values[id] = value
   }
 

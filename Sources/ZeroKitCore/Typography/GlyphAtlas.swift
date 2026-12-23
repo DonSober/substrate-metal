@@ -36,13 +36,21 @@ public enum FontRole: Int, Hashable, Sendable, CaseIterable {
     /// Geist at 450, between regular and medium (the web's `font-weight: 450`). Needs the variable
     /// face (`GeistFonts.loadVariable`); without it, regular.
     case book = 9
+    /// The system face (SF Pro), skipping Geist, for tools that follow the platform's type, such as
+    /// the motion playground's DialKit panel (`system-ui`).
+    case systemRegular = 10
+    case systemMedium = 11
+    case systemSemibold = 12
+
+    /// Draws in the system face even when Geist is loaded.
+    public var isSystemFace: Bool { self == .systemRegular || self == .systemMedium || self == .systemSemibold }
 
     public var weight: CGFloat {
         switch self {
-        case .regular, .italic, .mono: return 0.0
+        case .regular, .italic, .mono, .systemRegular: return 0.0
         case .book: return 0.1
-        case .medium, .monoMedium, .serifMedium: return 0.23
-        case .semibold: return 0.30
+        case .medium, .monoMedium, .serifMedium, .systemMedium: return 0.23
+        case .semibold, .systemSemibold: return 0.30
         case .bold: return 0.40
         case .heavy: return 0.56
         }
@@ -448,7 +456,7 @@ public final class GlyphAtlas {
             fontCache[key] = created
             return created
         }
-        if let geist = GeistFonts.font(postScriptName: Self.geistName(for: role), sizePt: scaledSize) {
+        if !role.isSystemFace, let geist = GeistFonts.font(postScriptName: Self.geistName(for: role), sizePt: scaledSize) {
             created = geist
             fontCache[key] = created
             return created
@@ -494,9 +502,9 @@ public final class GlyphAtlas {
     /// Geist's PostScript name for each role (see `Resources/Fonts`).
     static func geistName(for role: FontRole) -> String {
         switch role {
-        case .regular, .book: "Geist-Regular"
-        case .medium: "Geist-Medium"
-        case .semibold: "Geist-SemiBold"
+        case .regular, .book, .systemRegular: "Geist-Regular"
+        case .medium, .systemMedium: "Geist-Medium"
+        case .semibold, .systemSemibold: "Geist-SemiBold"
         case .bold, .heavy: "Geist-Bold"
         case .italic: "Geist-Italic"
         case .mono: "GeistMono-Regular"

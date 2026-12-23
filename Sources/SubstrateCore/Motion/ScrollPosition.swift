@@ -12,7 +12,7 @@ import SubstrateMotion
 ///   `value = lerp(value, target, 1 − e^(−λ·dt))`, so fast spins accumulate smoothly.
 /// - Programmatic scrolls ride a spring; a new one keeps the current velocity, and any gesture
 ///   interrupts it where it is.
-/// - With `bounces` (off by default), the edges are elastic, as in `NSScrollView`: a finger
+/// - With `bounces` (on by default), the edges are elastic, as in `NSScrollView`: a finger
 ///   dragging past one meets a rubber band, momentum that reaches one carries on past it and
 ///   springs back, and a finger lifting past one springs back. Without it the owner's `clamp`
 ///   holds the offset inside the range.
@@ -22,9 +22,9 @@ public struct ScrollPosition {
   /// Wheel damping λ, per second: about 95% of a notch lands in 120 ms.
   public static let wheelDamping = 25.0
   /// Programmatic scrolls: no bounce, settled in about 0.4 s.
-  public static let spring = MotionTransition.springDuration(visual: 0.4, bounce: 0)
+  public static var spring: MotionTransition { AppMotion.scrollTo.transition }
   /// Back to the edge after an overscroll: no bounce, settled in about 0.45 s.
-  public static let bounceBack = MotionTransition.springDuration(visual: 0.45, bounce: 0)
+  public static var bounceBack: MotionTransition { AppMotion.scrollBounceBack.transition }
   /// The rubber band's stiffness (UIScrollView's 0.55): the stretch shown for a finger `x` past
   /// the edge is `d · (1 − 1 / (x·c/d + 1))`, never reaching `d`, the viewport's height.
   public static let rubberBand = 0.55
@@ -33,7 +33,7 @@ public struct ScrollPosition {
   public static let maxBounceVelocity = 2200.0
 
   /// Elastic edges (see above).
-  public var bounces = false
+  public var bounces = true
   /// The length the rubber band stretches against: the viewport's height, set by the owner.
   public var dimension = 800.0
 

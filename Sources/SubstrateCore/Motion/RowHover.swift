@@ -6,10 +6,10 @@ import SubstrateMotion
 /// stripe goes, its checkbox shows) are row fades the page keeps.
 struct RowHover {
   /// `.doc-row-hover`: `transform 180ms cubic-bezier(0.2, 0, 0, 1)`.
-  static let glide = MotionTransition.tween(durationMs: 180, ease: motionCubicBezier(0.2, 0, 0, 1))
+  static var glide: MotionTransition { AppMotion.rowHoverGlide.transition }
   /// `opacity 120ms ease` on the fill; the row's `background-color 120ms` and the checkbox's
   /// `opacity 120ms` use the same default `ease`.
-  static let fade = MotionTransition.tween(durationMs: 120, ease: HoverFades.cssEase)
+  static var fade: MotionTransition { AppMotion.rowHoverFade.transition }
 
   /// The hovered row's doc id.
   private(set) var row: String?

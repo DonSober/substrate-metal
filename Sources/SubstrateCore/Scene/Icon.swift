@@ -12,6 +12,8 @@ public enum Icon: Sendable {
   case more, check, chevronDownSmall, sortArrow, sortClear
   /// The selection bar's agent and clear buttons.
   case agent, closeSmall
+  /// The toolbar's filter chips: remove one, clear them all, add another.
+  case closeTiny, clearFilters, plus
 
   /// Prefix of the symbol names the host's icon rasterizer answers.
   public static let symbolPrefix = "substrate.icon."
@@ -46,6 +48,9 @@ public enum Icon: Sendable {
     case .sortClear: "SortClear"
     case .agent: "Agent"
     case .closeSmall: "CloseSmall"
+    case .closeTiny: "CloseTiny"
+    case .clearFilters: "ClearFilters"
+    case .plus: "Plus"
     }
   }
 
@@ -71,6 +76,8 @@ public enum Icon: Sendable {
     case .chevronDownSmall: 14
     case .sortArrow: 15
     case .agent, .closeSmall: 16
+    case .closeTiny, .clearFilters: 14
+    case .plus: 12
     }
   }
 

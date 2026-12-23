@@ -67,6 +67,9 @@ public protocol ZeroKitPageController: AnyObject {
 
     /// Non-text keyboard shortcuts (`⌘K`, `⌘1..5`, arrows, Tab, Escape). Returns `true` if handled.
     func handleKeyDown(_ event: KeyEvent) -> Bool
+    /// The release of a key whose press `handleKeyDown` took (outside ⌘ shortcuts). Always arrives
+    /// once per press, even when the window loses focus or ⌘ swallows the real key-up.
+    func handleKeyUp(_ event: KeyEvent)
 
     /// Active pure-Metal text editor hooks for `NSTextInputClient`.
     var activeTextInputContext: ActiveTextInputContext? { get }
@@ -132,6 +135,7 @@ public extension ZeroKitPageController {
     func cancelActiveGestures() {}
     func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {}
     func handleKeyDown(_ event: KeyEvent) -> Bool { false }
+    func handleKeyUp(_ event: KeyEvent) {}
     var activeTextInputContext: ActiveTextInputContext? { nil }
     func readActiveTextEditor() -> TextEditorState? { nil }
     func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) {}
@@ -159,9 +163,9 @@ public enum MacSymbolRasterizer {
     public static let rasterizer: SymbolRasterizer = { name, pointSize, role, scale in
         let weight: NSFont.Weight
         switch role {
-        case .regular, .book, .italic, .mono: weight = .regular
-        case .medium, .monoMedium, .serifMedium: weight = .medium
-        case .semibold: weight = .semibold
+        case .regular, .book, .italic, .mono, .systemRegular: weight = .regular
+        case .medium, .monoMedium, .serifMedium, .systemMedium: weight = .medium
+        case .semibold, .systemSemibold: weight = .semibold
         case .bold: weight = .bold
         case .heavy: weight = .heavy
         }

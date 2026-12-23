@@ -1,12 +1,5 @@
 import Foundation
 
-/// How a value gets from where it is to a target.
-public enum MotionTransition: Sendable {
-  case spring(stiffness: Double, damping: Double, mass: Double)
-  case springDuration(visual: Double, bounce: Double) // seconds
-  case tween(durationMs: Double, ease: @Sendable (Double) -> Double)
-}
-
 /// A number animated the way Motion animates a motion value: starting a new animation takes the
 /// current value as its origin and the current velocity (units per second) as its initial velocity.
 /// Step it with `advance(dtMs:)` each frame; it reports whether it is still moving.
@@ -20,18 +13,13 @@ public enum MotionTransition: Sendable {
 /// state), so copies share it. Keep each value on one actor and don't copy one mid-animation.
 public struct MotionValue {
   public private(set) var value: Double
-  /// Units per second: analytical for springs, frame-to-frame for tweens.
+  /// Units per second: analytical for springs, frame-to-frame otherwise.
   public private(set) var velocity: Double = 0
   public private(set) var isAnimating = false
   /// Where it's headed: the value itself at rest.
   public private(set) var target: Double
 
-  private enum Driver {
-    case none
-    case spring(MotionSpring)
-    case tween(MotionTween)
-  }
-  private var driver: Driver = .none
+  private var track: MotionTrack?
   private var elapsed = 0.0
   /// The next `advance` is the frame the animation starts on: it holds the origin.
   private var isStarting = false
@@ -54,53 +42,102 @@ public struct MotionValue {
     velocity = 0
     isAnimating = false
     isStarting = false
-    driver = .none
+    track = nil
   }
+
+  /// Stops where it is, as Motion's `stop()`.
+  public mutating func stop() { snap(to: value) }
 
   /// Starts animating to `target`. A value already at `target` and at rest stays put; one given a
   /// velocity (`init(_:velocity:)`) carries on past it and comes back, as Motion's spring does.
-  public mutating func animate(to target: Double, with transition: MotionTransition, holdsFirstFrame: Bool = true) {
+  public mutating func animate(
+    to target: Double, with transition: MotionTransition, playback: MotionPlayback = .once, holdsFirstFrame: Bool = true
+  ) {
+    if case .instant = transition {
+      snap(to: target)
+      return
+    }
     if !isAnimating && value == target && velocity == 0 { return }
+    let from = value, v = velocity
+    switch transition {
+    case .inertia(let p):
+      let inertia = p.generator(from: from, velocity: v)
+      start(MotionTrack(playback: playback, first: from, last: inertia.target, endsOnGenerator: true) { mirrored in
+        mirrored ? p.generator(from: from, velocity: -v) : inertia
+      }, target: inertia.target, holdsFirstFrame: holdsFirstFrame)
+    case .tween(let durationMs, let ease):
+      velocity = 0
+      start(MotionTrack(playback: playback, first: from, last: target) { mirrored in
+        MotionTweenGenerator(MotionTween(from: mirrored ? target : from, to: mirrored ? from : target, durationMs: durationMs, ease: ease))
+      }, target: target, holdsFirstFrame: holdsFirstFrame)
+    default:
+      let p = transition.springParameters!
+      start(MotionTrack(playback: playback, first: from, last: target) { mirrored in
+        MotionSpring(mirrored ? p.springOptions(from: target, to: from, velocity: -v) : p.springOptions(from: from, to: target, velocity: v))
+      }, target: target, holdsFirstFrame: holdsFirstFrame)
+    }
+  }
+
+  /// Starts the transition and playback a preset describes.
+  public mutating func animate(to target: Double, spec: MotionSpec, holdsFirstFrame: Bool = true) {
+    animate(to: target, with: spec.transition, playback: spec.playback, holdsFirstFrame: holdsFirstFrame)
+  }
+
+  /// Plays through `keyframes`. A nil keyframe holds the one before it; a nil first keyframe is the
+  /// current value (Motion's wildcard keyframes). `times` are offsets 0…1 (evenly spaced if nil);
+  /// `eases` has one easing per segment (one easing repeats for all).
+  public mutating func animate(
+    keyframes: [Double?], times: [Double]? = nil, eases: [MotionEasingFunction] = [MotionEasings.easeInOut],
+    durationMs: Double = 800, playback: MotionPlayback = .once, holdsFirstFrame: Bool = true
+  ) {
+    guard !keyframes.isEmpty else { return }
+    var values: [Double] = []
+    for (i, k) in keyframes.enumerated() { values.append(k ?? (i == 0 ? value : values[i - 1])) }
+    let segmentEases: [MotionEasingFunction?] = eases.count == 1
+      ? Array(repeating: eases[0], count: max(0, values.count - 1))
+      : eases
+    velocity = 0
+    start(MotionTrack(playback: playback, first: values[0], last: values[values.count - 1]) { mirrored in
+      // Motion's mirror swaps the keyframes but keeps their times and easings.
+      MotionKeyframes(mirrored ? values.reversed() : values, times: times, eases: segmentEases, durationMs: durationMs)
+    }, target: values[values.count - 1], holdsFirstFrame: holdsFirstFrame)
+  }
+
+  /// Plays any track, such as one from a `MotionSequence`. Its first value should be this value.
+  public mutating func play(_ track: MotionTrack, holdsFirstFrame: Bool = true) {
+    start(track, target: track.final, holdsFirstFrame: holdsFirstFrame)
+  }
+
+  private mutating func start(_ track: MotionTrack, target: Double, holdsFirstFrame: Bool) {
+    self.track = track
     self.target = target
     elapsed = 0
     isAnimating = true
     isStarting = holdsFirstFrame
-    switch transition {
-    case .spring(let k, let c, let m):
-      driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, stiffness: k, damping: c, mass: m, velocity: velocity)))
-    case .springDuration(let visual, let bounce):
-      driver = .spring(MotionSpring(MotionSpringOptions(from: value, to: target, bounce: bounce, visualDuration: visual, velocity: velocity)))
-    case .tween(let durationMs, let ease):
-      driver = .tween(MotionTween(from: value, to: target, durationMs: durationMs, ease: ease))
-      velocity = 0
-    }
   }
 
   /// Advances by `dtMs` and returns whether the value is still animating.
   @discardableResult
   public mutating func advance(dtMs: Double) -> Bool {
-    guard isAnimating else { return false }
+    guard isAnimating, let track else { return false }
     if isStarting {
       isStarting = false
       return true
     }
     elapsed += dtMs
     let previous = value
-    switch driver {
-    case .none:
+    let state = track.sample(elapsed)
+    value = state.value
+    if state.done {
+      velocity = 0
       isAnimating = false
-    case .spring(let spring):
-      let state = spring.next(elapsed)
-      value = state.value
-      velocity = state.done ? 0 : spring.velocity(at: elapsed)
-      isAnimating = !state.done
-    case .tween(let tween):
-      let state = tween.next(elapsed)
-      value = state.value
-      velocity = state.done || dtMs <= 0 ? 0 : (value - previous) / dtMs * 1000
-      isAnimating = !state.done
+      target = value
+      self.track = nil
+    } else if let v = track.analyticVelocity(at: elapsed) {
+      velocity = v
+    } else {
+      velocity = dtMs > 0 ? (value - previous) / dtMs * 1000 : 0
     }
-    if !isAnimating { driver = .none }
     return isAnimating
   }
 }

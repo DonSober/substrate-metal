@@ -3,6 +3,7 @@ import ZeroKitCore
 
 /// Draws the toolbar under the hero: layout toggle, filter, and the search field. The search field
 /// is M1's one glass panel and one real text field.
+@MainActor
 struct ToolbarScene {
   let layout: PageLayout
   let selectedLayout: LayoutMode
@@ -10,14 +11,18 @@ struct ToolbarScene {
   let indicatorPosition: CGFloat
   let search: TextEditorState
   let isSearchFocused: Bool
+  let filterBar: FilterBarMotion
+  /// 0 … 1 as the filter menu covers its button.
+  let filterCovered: Float
+  let hover: HoverFades
   let appearance: Appearance
 
   /// `.view-toggle [data-slot="segmented-control-item"]`.
-  static let toggleItemWidth: CGFloat = 38
+  nonisolated static var toggleItemWidth: CGFloat { AppTokens.LayoutToggle.item.cg }
   /// `.search-field`: 10 pt padding, a 14 pt icon, an 8 pt gap, then the input.
-  static let searchPadding: CGFloat = 10
+  static var searchPadding: CGFloat { AppTokens.SearchField.padding.cg }
   static let searchIconWidth: CGFloat = 14
-  static let searchIconGap: CGFloat = 8
+  static var searchIconGap: CGFloat { AppTokens.SearchField.iconGap.cg }
   static let searchPlaceholder = "Search name, email, amount or ID"
 
   private typealias M = PeriodBarMetrics
@@ -29,9 +34,11 @@ struct ToolbarScene {
   /// Returns the search field's text layout, which text input needs for caret and IME geometry.
   func draw(in ctx: RenderContext) -> TextEditorLayout {
     drawBackground(ctx)
-    drawViewToggle(ctx)
-    drawFilter(ctx)
-    return drawSearch(ctx)
+    Self.drawViewToggle(ctx, in: layout.viewToggle, selected: selectedLayout, indicatorPosition: indicatorPosition,
+                        appearance: appearance, layer: Self.layer)
+    FilterBarScene(bar: layout.filter, motion: filterBar, hover: hover, appearance: appearance, layer: Self.layer,
+                   covered: filterCovered).draw(in: ctx)
+    return Self.drawSearch(ctx, field: layout.search, state: search, isFocused: isSearchFocused)
   }
 
   /// `.toolbar`'s fill: solid canvas down to the controls' bottom edge, then fading out over the
@@ -47,49 +54,40 @@ struct ToolbarScene {
                 fill: Theme.canvas, fillBottom: clear, gradientAxis: 0, layer: Self.layer)
   }
 
-  private func drawViewToggle(_ ctx: RenderContext) {
-    let toggle = layout.viewToggle
-    Chrome.tray(ctx, toggle, layer: Self.layer)
+  /// The layout toggle, in `toggle`.
+  static func drawViewToggle(_ ctx: RenderContext, in toggle: CGRect, selected: LayoutMode, indicatorPosition: CGFloat,
+                             appearance: Appearance, layer: RenderLayer) {
+    Chrome.tray(ctx, toggle, layer: layer)
     func item(_ position: CGFloat) -> CGRect {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
-    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, layer: Self.layer)
+    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, layer: layer)
     let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     for mode in LayoutMode.allCases {
       let rect = item(CGFloat(mode.rawValue))
       // `.view-toggle svg`: ink at 50%, 80% when checked.
       ctx.draw(icons[mode] ?? .list, center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
-               opacity: mode == selectedLayout ? 0.8 : 0.5, layer: iconLayer)
+               opacity: Float(mode == selected ? AppTokens.LayoutToggle.selectedInk.value : AppTokens.LayoutToggle.ink.value), layer: iconLayer)
       Chrome.button(ctx, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
-                    isSelected: mode == selectedLayout)
+                    isSelected: mode == selected)
     }
   }
 
-  private func drawFilter(_ ctx: RenderContext) {
-    let filter = layout.filter
-    Chrome.tray(ctx, filter, layer: Self.layer)
-    let face = filter.insetBy(dx: M.inset, dy: M.inset)
-    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, layer: Self.layer)
-    ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink, opacity: 0.8, layer: iconLayer)
-    // The status menu it opens lands with the menus in M2.
-    Chrome.button(ctx, id: HitID.filter, rect: filter, label: "Filter by status")
-  }
-
-  private func drawSearch(_ ctx: RenderContext) -> TextEditorLayout {
-    let field = layout.search
+  /// The search field, in `field`. Returns its text layout.
+  static func drawSearch(_ ctx: RenderContext, field: CGRect, state: TextEditorState, isFocused: Bool) -> TextEditorLayout {
     // ZeroKit pads text 12 pt from the field's edge; the web puts it after the padding, icon and gap.
     let textStart = Self.searchPadding + Self.searchIconWidth + Self.searchIconGap
     let textLayout = ctx.textEditor(
       id: HitID.search,
       rect: field,
-      state: search,
+      state: state,
       placeholder: Self.searchPlaceholder,
       role: .regular,
-      fontSizePt: 12, // `.search-field-input`: 400 12px
+      fontSizePt: AppTokens.SearchField.textSize.cg, // `.search-field-input`: 400 12px
       multiline: false,
-      isFocused: isSearchFocused,
-      useGlass: true,
+      isFocused: isFocused,
+      glass: GlassPreset.house.material,
       axRole: .textField,
       leadingInsetPt: textStart - 12,
       // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.

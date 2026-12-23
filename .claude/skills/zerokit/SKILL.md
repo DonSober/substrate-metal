@@ -19,6 +19,7 @@ Read the source; it is the documentation.
 
 - App: `Sources/Substrate` (window, launch options, snapshots, `--agent-inspect`), `Sources/SubstrateCore`
   (page, scenes, layout, motion, theme), `Sources/SubstrateMotion` (springs, tweens).
+- Component browser stories (`Sources/SubstrateCore/Stories`), how to add one and what comes next: `docs/PLAYGROUND.md`
 - Host view, live resize, events, IME, `performKeyEquivalent`, scroll axis lock: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
 - Controller protocol: `Sources/ZeroKitMac/ZeroKitPageController.swift`
 - Accessibility bridge: `Sources/ZeroKitMac/ZeroKitAccessibilityBridge.swift`
@@ -55,7 +56,7 @@ swift build
               {"op":"click","id":"search"},{"op":"type","text":"inv"}]'
 ```
 
-The ops are `step`, `hover`, `click`, `diagnose_click`, `drag`, `scroll`, `swipe`, `type`, `key`, `change`,
+The ops are `step`, `hover`, `click`, `diagnose_click`, `drag`, `scroll`, `swipe`, `type`, `key`, `keyup`, `change`,
 `resize` and `record`. They're documented at the top of `Sources/Substrate/App/AgentInspect.swift`.
 It also takes the snapshot options `--size`, `--buttons web|glass`, `--scroll`, `--change`,
 `--pointer` and `--at`. The same thing is exposed over MCP as `zerokit_inspect` and `zerokit_diagnose_click` (`tools/zerokit-mcp.py`,
@@ -65,6 +66,15 @@ registered in `.mcp.json`).
 [--pointer x,y] [--click x,y] [--type text]` renders one frame at 2x on the reference clock
 (Dec 20, 2026 12:00), stepped at 1/120 s like the web harness. For refactors, render a set before
 and after and require zero differing pixels.
+
+**Glass follows `isLightMode`, the page doesn't.** Substrate's theme is light only, but every glass
+shader picks its dark or light material from the canvas's `isLightMode`. `makeCanvas`
+(`main.swift`) pins it light for the window, `--snapshot` and `--agent-inspect` alike; the window
+is also `.aqua`. Off screen a canvas has no effective appearance and the flag starts dark, so
+before it was pinned, snapshots drew dark glass over the light page whenever the system was in
+Dark mode (measured: 0.49 vs 0.97 inside the open period select). If glass looks darker in one
+render than another, check that flag before the shader. The window's key/active state doesn't
+reach the glass shaders; only `MacOSControls` reads `isWindowActive`.
 
 ## Invariants
 

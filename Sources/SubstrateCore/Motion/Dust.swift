@@ -15,7 +15,7 @@ struct Dust {
   /// reaching half its thickness past each end.
   static let clearLine: (strokes: [Stroke], width: CGFloat) = ([(-4.25, 0, 4.25, 0)], 1.5)
   /// `sortClearDust`.
-  static let clearDuration: Double = 1000
+  static var clearDuration: Double { AppTokens.TableHeader.dust.value }
 
   /// Parts of the duration: the sweep across the glyph, a scatter on when each speck lets go, and
   /// its life after (the shortest plus up to the spread).

@@ -23,7 +23,7 @@ import tempfile
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 CHANGES = ["week", "month", "next", "prev", "focus", "list", "grid", "timeline"]
-OPS = ["step", "hover", "click", "diagnose_click", "drag", "scroll", "swipe", "type", "key",
+OPS = ["step", "hover", "click", "diagnose_click", "drag", "scroll", "swipe", "pinch", "type", "key", "keyup",
        "change", "resize", "record"]
 
 
@@ -125,7 +125,7 @@ TOOLS = [
         "name": "zerokit_inspect",
         "description": (
             "Render Substrate's page off screen at 2x, run ordered interactions (click/hover by hit-region "
-            "ID or point, drag, scroll, swipe the heat map, type, key, change period or layout, step the "
+            "ID or point, drag, scroll, swipe the heat map, pinch to zoom a story's stage, type, key, change period or layout, step the "
             "clock, resize, record frames), then return every hit region, the NSAccessibility tree, frame "
             "metrics and invariant checks (non-blank frame, AX tree, no ghost clicks, precompiled shaders, "
             "120 Hz encode budget). Set include_image to get the PNG too."
@@ -150,6 +150,7 @@ TOOLS = [
                             "toX": {"type": "number"}, "toY": {"type": "number"},
                             "dy": {"type": "number", "description": "scroll: pt down"},
                             "dx": {"type": "number", "description": "swipe: pt sideways"},
+                            "delta": {"type": "number", "description": "pinch: 1.0 doubles the zoom"},
                             "zone": {"type": "string", "description": "swipe: zone ID (default the heat map)"},
                             "frames": {"type": "integer"},
                             "dt": {"type": "number", "description": "Seconds per frame"},
@@ -157,6 +158,7 @@ TOOLS = [
                             "width": {"type": "number"}, "height": {"type": "number"},
                             "text": {"type": "string"},
                             "key": {"type": "string", "description": "return, escape, tab, backspace, space, arrows, or a letter/digit"},
+                            "hold": {"type": "boolean", "description": "key: leave it down until a keyup"},
                             "cmd": {"type": "boolean"}, "shift": {"type": "boolean"}, "option": {"type": "boolean"},
                             "to": {"type": "string", "enum": CHANGES, "description": "change: what to apply"},
                         },

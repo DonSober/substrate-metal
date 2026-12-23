@@ -37,12 +37,13 @@ let package = Package(
         .linkedFramework("AppKit"), .linkedFramework("Metal"), .linkedFramework("QuartzCore"),
       ]
     ),
-    .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion"),
+    .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")]),
     .target(
       name: "SubstrateCore",
       dependencies: ["ZeroKitCore", "SubstrateMotion"],
       path: "Sources/SubstrateCore",
-      resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json")]
+      resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
+                  .copy("Resources/glass-presets.json")]
     ),
     .executableTarget(
       name: "Substrate",

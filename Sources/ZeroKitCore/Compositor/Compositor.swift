@@ -200,6 +200,7 @@ public final class CompositorSharedResources {
     private var _cardPipeline: MTLRenderPipelineState?
     private var _cardMultiplyPipeline: MTLRenderPipelineState?
     private var _uiPipeline: MTLRenderPipelineState?
+    private var _glassFieldPipeline: MTLRenderPipelineState?
     private var _glyphPipeline: MTLRenderPipelineState?
     private var _glyphDepthPipeline: MTLRenderPipelineState?
     private var _glyphVibrantLighterPipeline: MTLRenderPipelineState?
@@ -234,6 +235,11 @@ public final class CompositorSharedResources {
     }
     public var uiPipeline: MTLRenderPipelineState {
         lazyPipeline(&_uiPipeline, key: "ui", vertex: "uiSurfaceVertex", fragment: "uiSurfaceFragment", blending: true)
+    }
+    /// Liquid Glass (UI mode 10): every glass surface in a `GlassMaterial`.
+    public var glassFieldPipeline: MTLRenderPipelineState {
+        lazyPipeline(&_glassFieldPipeline, key: "glassField", vertex: "uiSurfaceVertex", fragment: "glassSurfaceFragment",
+                     blending: true)
     }
     public var glyphPipeline: MTLRenderPipelineState {
         lazyPipeline(&_glyphPipeline, key: "glyph", vertex: "glyphQuadVertex", fragment: "glyphQuadFragment", blending: true)
@@ -532,6 +538,11 @@ public final class Compositor {
     private var uiBuffers: [MTLBuffer] = []
     private var cardBuffers: [MTLBuffer] = []
     private var glyphBuffers: [MTLBuffer] = []
+    /// Per ring slot: the frame's liquid fields, then (256-byte aligned) its glass materials. One
+    /// buffer, bound at fragment slots 0 and 1 at the two offsets. Grows by doubling; it never
+    /// shrinks, since a busy frame needs only a few KB.
+    private var glassDataBuffers: [MTLBuffer] = []
+    private let minGlassDataBytes = 8 * 1024
     private var uiCaps: [Int] = [128, 128, 128]
     private var cardCaps: [Int] = [32, 32, 32]
     private var glyphCaps: [Int] = [512, 512, 512]
@@ -549,6 +560,11 @@ public final class Compositor {
     private var arDepthTex: MTLTexture?
     private var glassMipTex: MTLTexture?
     private var glassMipViews: [MTLTexture] = []
+    // What raised glass samples: the same pair again, with the glass beneath it drawn in. Only the
+    // region around raised glass is kept current. Allocated on the first frame that has any.
+    private var raisedSceneTex: MTLTexture?
+    private var raisedMipTex: MTLTexture?
+    private var raisedMipViews: [MTLTexture] = []
     private var cachedOffscreenDstTex: MTLTexture?
 
     private let displayP3 = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
@@ -557,6 +573,7 @@ public final class Compositor {
         uiBuffers.reduce(0) { $0 + $1.length }
             + cardBuffers.reduce(0) { $0 + $1.length }
             + glyphBuffers.reduce(0) { $0 + $1.length }
+            + glassDataBuffers.reduce(0) { $0 + $1.length }
     }
 
     public init(device: MTLDevice, symbolRasterizer: SymbolRasterizer? = nil) throws {
@@ -565,7 +582,14 @@ public final class Compositor {
             uiBuffers.append(device.makeBuffer(length: uiCaps[i] * MemoryLayout<UIInstanceGPU>.stride, options: .storageModeShared)!)
             cardBuffers.append(device.makeBuffer(length: cardCaps[i] * MemoryLayout<CardInstanceGPU>.stride, options: .storageModeShared)!)
             glyphBuffers.append(device.makeBuffer(length: glyphCaps[i] * MemoryLayout<GlyphInstanceGPU>.stride, options: .storageModeShared)!)
+            glassDataBuffers.append(device.makeBuffer(length: minGlassDataBytes, options: .storageModeShared)!)
         }
+    }
+
+    private func releaseRaisedTargets() {
+        raisedSceneTex = nil
+        raisedMipTex = nil
+        raisedMipViews.removeAll(keepingCapacity: false)
     }
 
     public func releaseOffscreenTargets() {
@@ -573,6 +597,7 @@ public final class Compositor {
         arDepthTex = nil
         glassMipTex = nil
         glassMipViews.removeAll(keepingCapacity: false)
+        releaseRaisedTargets()
         cachedOffscreenDstTex = nil
         bucketSizePx = (0, 0)
         offscreenTargetsVolatile = false
@@ -586,6 +611,9 @@ public final class Compositor {
         if !offscreenTargetsVolatile {
             _ = sceneTex?.setPurgeableState(.volatile)
             _ = glassMipTex?.setPurgeableState(.volatile)
+            // Written from the two above every frame that uses them, so they can simply go.
+            _ = raisedSceneTex?.setPurgeableState(.volatile)
+            _ = raisedMipTex?.setPurgeableState(.volatile)
             offscreenTargetsVolatile = true
         }
         atlas.setIdlePurgeable(true)
@@ -602,6 +630,8 @@ public final class Compositor {
             offscreenTargetsVolatile = false
             let sPrev = sceneTex?.setPurgeableState(.nonVolatile)
             let gPrev = glassMipTex?.setPurgeableState(.nonVolatile)
+            let raisedPrev = [raisedSceneTex?.setPurgeableState(.nonVolatile), raisedMipTex?.setPurgeableState(.nonVolatile)]
+            if raisedPrev.contains(.empty) { releaseRaisedTargets() }
             if sPrev == .empty || gPrev == .empty {
                 releaseOffscreenTargets()
             }
@@ -621,18 +651,51 @@ public final class Compositor {
         max(256, ((max(1, px) + 255) / 256) * 256)
     }
 
-    private func ensureOffscreenTargets(pxW: Int, pxH: Int) {
+    /// The blur pyramid's levels: 6, or 9 while glass is drawn under a canvas zoom, whose blurs reach
+    /// up to three levels further (`withZoom`, up to 8x).
+    private func glassMipLevels(zoom: Float) -> Int { zoom > 1 ? 9 : 6 }
+
+    /// A render target per level of `texture`.
+    private func levelViews(_ texture: MTLTexture) -> [MTLTexture] {
+        (0..<texture.mipmapLevelCount).compactMap {
+            texture.makeTextureView(pixelFormat: texture.pixelFormat, textureType: .type2D, levels: $0..<($0 + 1), slices: 0..<1)
+        }
+    }
+
+    private func ensureRaisedTargets(like scene: MTLTexture, _ mip: MTLTexture) {
+        if let s = raisedSceneTex, let m = raisedMipTex, s.width == scene.width, s.height == scene.height,
+           m.mipmapLevelCount == mip.mipmapLevelCount { return }
+        func twin(_ t: MTLTexture) -> MTLTexture? {
+            let d = MTLTextureDescriptor()
+            d.pixelFormat = t.pixelFormat
+            d.width = t.width
+            d.height = t.height
+            d.mipmapLevelCount = t.mipmapLevelCount
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .private
+            return device.makeTexture(descriptor: d)
+        }
+        raisedSceneTex = twin(scene)
+        raisedMipTex = twin(mip)
+        raisedMipViews = raisedMipTex.map(levelViews) ?? []
+        targetAllocationCount += 1
+    }
+
+    private func ensureOffscreenTargets(pxW: Int, pxH: Int, mipLevels: Int) {
         if offscreenTargetsVolatile {
             offscreenTargetsVolatile = false
             let sPrev = sceneTex?.setPurgeableState(.nonVolatile)
             let gPrev = glassMipTex?.setPurgeableState(.nonVolatile)
+            let raisedPrev = [raisedSceneTex?.setPurgeableState(.nonVolatile), raisedMipTex?.setPurgeableState(.nonVolatile)]
+            if raisedPrev.contains(.empty) { releaseRaisedTargets() }
             if sPrev == .empty || gPrev == .empty {
                 releaseOffscreenTargets()
             }
         }
         let bW = bucketDimension(pxW)
         let bH = bucketDimension(pxH)
-        if sceneTex != nil && glassMipTex != nil && bucketSizePx.0 >= pxW && bucketSizePx.1 >= pxH &&
+        let levels = min(mipLevels, Int(floor(log2(Double(max(16, max(bW, bH) / 4))))) + 1)
+        if sceneTex != nil && glassMipTex?.mipmapLevelCount == levels && bucketSizePx.0 >= pxW && bucketSizePx.1 >= pxH &&
             bucketSizePx.0 - bW <= 512 && bucketSizePx.1 - bH <= 512 {
             return
         }
@@ -655,25 +718,12 @@ public final class Compositor {
             height: mip0H,
             mipmapped: true
         )
-        let maxLevels = Int(floor(log2(Double(max(mip0W, mip0H))))) + 1
-        mDesc.mipmapLevelCount = min(6, max(1, maxLevels))
+        mDesc.mipmapLevelCount = levels
         mDesc.usage = [.renderTarget, .shaderRead]
         mDesc.storageMode = .private
         let mipTex = device.makeTexture(descriptor: mDesc)
         glassMipTex = mipTex
-        glassMipViews.removeAll(keepingCapacity: true)
-        if let mipTex {
-            for lvl in 0..<mipTex.mipmapLevelCount {
-                if let view = mipTex.makeTextureView(
-                    pixelFormat: .rgba16Float,
-                    textureType: .type2D,
-                    levels: lvl..<(lvl + 1),
-                    slices: 0..<1
-                ) {
-                    glassMipViews.append(view)
-                }
-            }
-        }
+        glassMipViews = mipTex.map(levelViews) ?? []
         bucketSizePx = (bW, bH)
         targetAllocationCount += 1
     }
@@ -918,7 +968,7 @@ public final class Compositor {
         }
 
         // Multi-pass optical Liquid Glass path with 256px-bucketed offscreen targets
-        ensureOffscreenTargets(pxW: pxW, pxH: pxH)
+        ensureOffscreenTargets(pxW: pxW, pxH: pxH, mipLevels: glassMipLevels(zoom: scene.glassZoom))
         guard let sTex = sceneTex,
               let gMip = glassMipTex,
               glassMipViews.count == gMip.mipmapLevelCount else {
@@ -1015,6 +1065,14 @@ public final class Compositor {
             viewportPx: SIMD2<Int>(pxW, pxH)
         )
 
+        // Pass 1.5: glass lying on glass samples the page with the glass beneath it drawn in.
+        var raisedTextures: (mip: MTLTexture, scene: MTLTexture)?
+        if let region = scene.raisedGlassPx {
+            drawCalls += encodeRaisedBackdrop(cmdBuf: cmdBuf, region: region, scene: scene, staging: staging, res: res,
+                                              uvScale: uvScale, sceneTex: sTex, mipTex: gMip, viewportPx: SIMD2(pxW, pxH))
+            if let m = raisedMipTex, let s = raisedSceneTex { raisedTextures = (m, s) }
+        }
+
         // Pass 2: Blit crisp sceneTex -> dstTex + composite glassChrome / promotedCard / overlay
         let pass2 = makeRenderPass(texture: dstTex, clear: nil)
         if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: pass2) {
@@ -1069,7 +1127,8 @@ public final class Compositor {
                     res: res,
                     uvScale: uvScale,
                     glassMipTex: gMip,
-                    sceneTex: sTex
+                    sceneTex: sTex,
+                    raised: raisedTextures
                 )
             }
             enc.endEncoding()
@@ -1095,6 +1154,53 @@ public final class Compositor {
         return 1
     }
 
+    /// Brings `raisedSceneTex` and `raisedMipTex` up to date around raised glass: the page copied,
+    /// the glass beneath drawn over it, and the pyramid's texels there blurred again. Elsewhere the
+    /// pyramid is the page's own, so a level's kernel always reads valid texels.
+    private func encodeRaisedBackdrop(
+        cmdBuf: MTLCommandBuffer, region: SIMD4<Float>, scene: RenderScene, staging: StagingLayout, res: SIMD2<Float>,
+        uvScale: SIMD2<Float>, sceneTex: MTLTexture, mipTex: MTLTexture, viewportPx: SIMD2<Int>
+    ) -> Int {
+        ensureRaisedTargets(like: sceneTex, mipTex)
+        guard let rScene = raisedSceneTex, let rMip = raisedMipTex, raisedMipViews.count == rMip.mipmapLevelCount else { return 0 }
+        // Whole mip-0 texels (4 px), inside the canvas.
+        let x0 = max(0, Int(floorf(region.x / 4)) * 4), y0 = max(0, Int(floorf(region.y / 4)) * 4)
+        let x1 = min(viewportPx.x, Int(ceilf((region.x + region.z) / 4)) * 4)
+        let y1 = min(viewportPx.y, Int(ceilf((region.y + region.w) / 4)) * 4)
+        guard x1 - x0 > 8, y1 - y0 > 8, let blit = cmdBuf.makeBlitCommandEncoder() else { return 0 }
+        let origin = MTLOrigin(x: x0, y: y0, z: 0)
+        blit.copy(from: sceneTex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin,
+                  sourceSize: MTLSize(width: x1 - x0, height: y1 - y0, depth: 1),
+                  to: rScene, destinationSlice: 0, destinationLevel: 0, destinationOrigin: origin)
+        blit.copy(from: mipTex, to: rMip)
+        blit.endEncoding()
+
+        var draws = 0
+        let load = makeRenderPass(texture: rScene, clear: nil)
+        load.colorAttachments[0].loadAction = .load
+        if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: load) {
+            enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(viewportPx.x), height: Double(viewportPx.y), znear: 0, zfar: 1))
+            enc.setScissorRect(MTLScissorRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0))
+            var frameU = UIFrameUniformsGPU(resolution: res, uvScale: uvScale,
+                                            aux: SIMD4<Float>(0, scene.isLightMode ? 1.0 : 0.0, scene.scale, 0),
+                                            stage3D0: .zero, stage3D1: .zero)
+            // `.promotedCard` too: a floating panel there, over the chrome's text, can hold raised glass.
+            for layer in [RenderLayer.glassChrome, .promotedCard] {
+                draws += encodeUISurfaces(enc: enc, layerIdx: layer.rawValue, scene: scene, staging: staging,
+                                          frame: &frameU, glassMipTex: mipTex, sceneTex: sceneTex, raised: nil, drawsRaised: false)
+            }
+            enc.endEncoding()
+        }
+        // A level 0 texel reads 2 px around itself, so it stays that far inside the copied region
+        // (except at the canvas's own edge, where the shader clamps).
+        let area = SIMD4<Int>(x0 == 0 ? 0 : x0 + 4, y0 == 0 ? 0 : y0 + 4,
+                              x1 == viewportPx.x ? x1 : x1 - 4, y1 == viewportPx.y ? y1 : y1 - 4)
+        return draws + encodeAppleBlurPyramid(cmdBuf: cmdBuf, sceneTex: rScene, glassMipTex: rMip, mipViews: raisedMipViews,
+                                              maxUV: uvScale, glassBandsPx: [], viewportPx: viewportPx, updating: area)
+    }
+
+    /// `updating`: only the texels over these canvas pixels (x0, y0, x1, y1) and as far as their
+    /// blur spreads at each level, over a pyramid that's already valid. nil fills every level.
     private func encodeAppleBlurPyramid(
         cmdBuf: MTLCommandBuffer,
         sceneTex: MTLTexture,
@@ -1102,9 +1208,17 @@ public final class Compositor {
         mipViews: [MTLTexture],
         maxUV: SIMD2<Float>,
         glassBandsPx: [SIMD4<Float>],
-        viewportPx: SIMD2<Int>
+        viewportPx: SIMD2<Int>,
+        updating: SIMD4<Int>? = nil
     ) -> Int {
         var draws = 0
+        // The changed texels of the level last written, grown by the kernel's reach at each level.
+        var dirty = updating.map { SIMD4<Int>($0.x / 4, $0.y / 4, ($0.z + 3) / 4, ($0.w + 3) / 4) }
+        func scissor(_ enc: MTLRenderCommandEncoder, _ w: Int, _ h: Int) {
+            guard let d = dirty else { return }
+            let x0 = min(max(0, d.x), w - 1), y0 = min(max(0, d.y), h - 1)
+            enc.setScissorRect(MTLScissorRect(x: x0, y: y0, width: max(1, min(w, d.z) - x0), height: max(1, min(h, d.w) - y0)))
+        }
         let mipCount = glassMipTex.mipmapLevelCount
         guard mipCount >= 1, mipViews.count == mipCount else { return 0 }
         _ = glassBandsPx
@@ -1116,11 +1230,12 @@ public final class Compositor {
         do {
             let desc = MTLRenderPassDescriptor()
             desc.colorAttachments[0].texture = mipViews[0]
-            desc.colorAttachments[0].loadAction = .dontCare
+            desc.colorAttachments[0].loadAction = updating == nil ? .dontCare : .load
             desc.colorAttachments[0].storeAction = .store
             if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: desc) {
                 enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(glassMipTex.width), height: Double(glassMipTex.height), znear: 0, zfar: 1))
                 enc.setRenderPipelineState(resources.appleBlurCopyPipeline)
+                scissor(enc, glassMipTex.width, glassMipTex.height)
                 var u = BlurUniformsGPU(
                     texelSize: SIMD2<Float>(1.0 / Float(sceneTex.width), 1.0 / Float(sceneTex.height)),
                     maxUV: maxUV,
@@ -1142,11 +1257,14 @@ public final class Compositor {
             let dstH = max(1, glassMipTex.height >> dstMip)
             let desc = MTLRenderPassDescriptor()
             desc.colorAttachments[0].texture = mipViews[dstMip]
-            desc.colorAttachments[0].loadAction = .dontCare
+            desc.colorAttachments[0].loadAction = updating == nil ? .dontCare : .load
+            // The 13 taps reach 4 source texels (5 with filtering), 3 of these.
+            if let d = dirty { dirty = SIMD4(d.x / 2 - 3, d.y / 2 - 3, (d.z + 1) / 2 + 3, (d.w + 1) / 2 + 3) }
             desc.colorAttachments[0].storeAction = .store
             if let enc = cmdBuf.makeRenderCommandEncoder(descriptor: desc) {
                 enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(dstW), height: Double(dstH), znear: 0, zfar: 1))
                 enc.setRenderPipelineState(resources.appleBlurDownsamplePipeline)
+                scissor(enc, dstW, dstH)
                 var u = BlurUniformsGPU(
                     texelSize: SIMD2<Float>(1.0 / Float(srcW), 1.0 / Float(srcH)),
                     maxUV: maxUV,
@@ -1163,6 +1281,54 @@ public final class Compositor {
         return draws
     }
 
+    /// A layer's UI surfaces: one instanced draw per run of instances sharing a pipeline (plain UI,
+    /// glass rects, liquid fields) and a backdrop, in the layer's order. Raised glass samples
+    /// `raised`; without `drawsRaised` it's left out.
+    private func encodeUISurfaces(
+        enc: MTLRenderCommandEncoder, layerIdx: Int, scene: RenderScene, staging: StagingLayout,
+        frame: inout UIFrameUniformsGPU, glassMipTex: MTLTexture, sceneTex: MTLTexture,
+        raised: (mip: MTLTexture, scene: MTLTexture)?, drawsRaised: Bool
+    ) -> Int {
+        let uiRange = staging.uiRanges[layerIdx]
+        guard uiRange.count > 0 else { return 0 }
+        var draws = 0
+        enc.setVertexBytes(&frame, length: MemoryLayout<UIFrameUniformsGPU>.stride, index: 1)
+        // The frame's liquid fields and glass materials (each at least one entry, so both
+        // slots are always bound); a glass instance picks its own of each by index.
+        enc.setFragmentBuffer(staging.glassDataBuffer, offset: 0, index: 0)
+        enc.setFragmentBuffer(staging.glassDataBuffer, offset: staging.glassMaterialsOffset, index: 1)
+        enc.setFragmentTexture(glassMipTex, index: 0)
+        enc.setFragmentTexture(sceneTex, index: 1)
+        let instances = scene.layerUI[layerIdx]
+        func run(_ i: Int) -> (kind: UISurfaceKind, raised: Bool) {
+            let kind = UISurfaceKind(mode: instances[i].params0.z)
+            return (kind, kind == .glassField && instances[i].params2.z > 0.5)
+        }
+        var runStart = 0
+        var bindsRaised = false
+        while runStart < instances.count {
+            let current = run(runStart)
+            var runEnd = runStart + 1
+            while runEnd < instances.count, run(runEnd) == current { runEnd += 1 }
+            defer { runStart = runEnd }
+            if current.raised && !drawsRaised { continue }
+            if let raised, current.raised != bindsRaised {
+                bindsRaised = current.raised
+                enc.setFragmentTexture(bindsRaised ? raised.mip : glassMipTex, index: 0)
+                enc.setFragmentTexture(bindsRaised ? raised.scene : sceneTex, index: 1)
+            }
+            switch current.kind {
+            case .plain: enc.setRenderPipelineState(resources.uiPipeline)
+            case .glassField: enc.setRenderPipelineState(resources.glassFieldPipeline)
+            }
+            let byteOffset = (uiRange.start + runStart) * MemoryLayout<UIInstanceGPU>.stride
+            enc.setVertexBuffer(staging.uiBuffer, offset: byteOffset, index: 0)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: runEnd - runStart)
+            draws += 1
+        }
+        return draws
+    }
+
     private func encodeLayer(
         enc: MTLRenderCommandEncoder,
         layerIdx: Int,
@@ -1171,7 +1337,8 @@ public final class Compositor {
         res: SIMD2<Float>,
         uvScale: SIMD2<Float>,
         glassMipTex: MTLTexture,
-        sceneTex: MTLTexture
+        sceneTex: MTLTexture,
+        raised: (mip: MTLTexture, scene: MTLTexture)? = nil
     ) -> Int {
         var draws = 0
 
@@ -1191,24 +1358,9 @@ public final class Compositor {
             stage3D1: s3d1
         )
 
-        // 1. UI Surfaces (1 instanced draw call for entire layer)
-        let uiRange = staging.uiRanges[layerIdx]
-        if uiRange.count > 0 {
-            enc.setRenderPipelineState(resources.uiPipeline)
-            let byteOffset = uiRange.start * MemoryLayout<UIInstanceGPU>.stride
-            enc.setVertexBuffer(staging.uiBuffer, offset: byteOffset, index: 0)
-            enc.setVertexBytes(&layerFrameU, length: MemoryLayout<UIFrameUniformsGPU>.stride, index: 1)
-            // Every field the frame has (at least one, so the slot is always bound); a mode-10
-            // instance picks its own by index.
-            var fields = scene.liquidFields.isEmpty ? [LiquidFieldUniformsGPU.empty] : scene.liquidFields
-            fields.withUnsafeMutableBytes { bytes in
-                enc.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 0)
-            }
-            enc.setFragmentTexture(glassMipTex, index: 0)
-            enc.setFragmentTexture(sceneTex, index: 1)
-            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: uiRange.count)
-            draws += 1
-        }
+        // 1. UI Surfaces
+        draws += encodeUISurfaces(enc: enc, layerIdx: layerIdx, scene: scene, staging: staging, frame: &layerFrameU,
+                                  glassMipTex: glassMipTex, sceneTex: sceneTex, raised: raised, drawsRaised: true)
 
         // 2. 3D Media Cards (batched when consecutive cards share textures)
         let cards = scene.layerCards[layerIdx]
@@ -1338,6 +1490,12 @@ public final class Compositor {
         return d
     }
 
+    /// Which pipeline draws a UI instance, from its mode (`params0.z`).
+    private enum UISurfaceKind: Equatable {
+        case plain, glassField
+        init(mode: Float) { self = mode > 9.5 ? .glassField : .plain }
+    }
+
     // MARK: - Dynamically-Growing + Post-Burst Shrinking Ring Buffer Upload
 
     private struct StagingRange {
@@ -1354,6 +1512,8 @@ public final class Compositor {
         let uiBuffer: MTLBuffer
         let cardBuffer: MTLBuffer
         let glyphBuffer: MTLBuffer
+        let glassDataBuffer: MTLBuffer
+        let glassMaterialsOffset: Int
         let uiRanges: [StagingRange]
         let cardStarts: [Int]
         let glyphRanges: [[GlyphBatchRange]]
@@ -1408,6 +1568,8 @@ public final class Compositor {
             glyphLowStreak[slot] = 0
         }
 
+        let glassMaterialsOffset = uploadGlassData(scene: scene, slot: slot)
+
         let uiPtr = uiBuffers[slot].contents().assumingMemoryBound(to: UIInstanceGPU.self)
         var uiCursor = 0
         var uiRanges: [StagingRange] = []
@@ -1457,10 +1619,44 @@ public final class Compositor {
             uiBuffer: uiBuffers[slot],
             cardBuffer: cardBuffers[slot],
             glyphBuffer: glyphBuffers[slot],
+            glassDataBuffer: glassDataBuffers[slot],
+            glassMaterialsOffset: glassMaterialsOffset,
             uiRanges: uiRanges,
             cardStarts: cardStarts,
             glyphRanges: glyphRanges
         )
+    }
+
+    /// Writes the frame's liquid fields and glass materials into the slot's glass buffer (an
+    /// empty list writes one placeholder, so the shader's slots always point at something) and
+    /// returns where the materials start.
+    private func uploadGlassData(scene: RenderScene, slot: Int) -> Int {
+        let fieldStride = MemoryLayout<LiquidFieldUniformsGPU>.stride
+        let materialStride = MemoryLayout<GlassMaterial>.stride
+        let fieldCount = max(1, scene.liquidFields.count)
+        let materialCount = max(1, scene.glassMaterials.count)
+        // Constant-buffer offsets must be 256-byte aligned on some Mac GPUs.
+        let materialsOffset = (fieldCount * fieldStride + 255) & ~255
+        let needed = materialsOffset + materialCount * materialStride
+        if needed > glassDataBuffers[slot].length {
+            var newLength = glassDataBuffers[slot].length
+            while newLength < needed { newLength *= 2 }
+            glassDataBuffers[slot] = device.makeBuffer(length: newLength, options: .storageModeShared)!
+        }
+        let base = glassDataBuffers[slot].contents()
+        let fieldPtr = base.assumingMemoryBound(to: LiquidFieldUniformsGPU.self)
+        if scene.liquidFields.isEmpty {
+            fieldPtr.pointee = .empty
+        } else {
+            scene.liquidFields.withUnsafeBufferPointer { fieldPtr.update(from: $0.baseAddress!, count: $0.count) }
+        }
+        let materialPtr = (base + materialsOffset).assumingMemoryBound(to: GlassMaterial.self)
+        if scene.glassMaterials.isEmpty {
+            materialPtr.pointee = .liquidField(frost: 0)
+        } else {
+            scene.glassMaterials.withUnsafeBufferPointer { materialPtr.update(from: $0.baseAddress!, count: $0.count) }
+        }
+        return materialsOffset
     }
 
     private func collectRetainedRefs(_ scene: RenderScene) -> [AnyObject] {

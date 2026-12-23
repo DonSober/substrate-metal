@@ -47,11 +47,11 @@ struct HeaderMotion {
   enum Glyph { case ascending, descending, clear }
 
   /// CSS `ease`, 120 ms: the labels', dividers' and glyph box's transitions.
-  static let quick = MotionTransition.tween(durationMs: 120, ease: HoverFades.cssEase)
+  static var quick: MotionTransition { AppMotion.sortQuick.transition }
   /// The arrow's turn and the glyphs' scale: 200 ms `cubic-bezier(0.25, 1, 0.5, 1)`.
-  static let turn = MotionTransition.tween(durationMs: 200, ease: motionCubicBezier(0.25, 1, 0.5, 1))
+  static var turn: MotionTransition { AppMotion.sortTurn.transition }
   /// The glyphs' fade: 150 ms CSS `ease`.
-  static let glyphFade = MotionTransition.tween(durationMs: 150, ease: HoverFades.cssEase)
+  static var glyphFade: MotionTransition { AppMotion.sortGlyphFade.transition }
   /// The glyph going out blurs this far (`filter: blur(2px)`, on the fade's curve).
   static let glyphBlur: CGFloat = 2
   /// A hidden box's glyph changes wait out its fade, then take no time (`all 0s 120ms`).

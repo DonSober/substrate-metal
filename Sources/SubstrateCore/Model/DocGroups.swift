@@ -17,8 +17,8 @@ public struct DocGroup: Equatable, Identifiable, Sendable {
   public let range: DayRange?
   /// In the group's own order (by due date); a column sort reorders a copy.
   public let docs: [Doc]
-  /// How many rows show before "Show more": 3 in the first group, 5 in the rest. Search results
-  /// show everything they match.
+  /// How many rows show before "Show more": 3 in the first group, 5 in the rest. A search or a
+  /// status filter shows everything it matches.
   public let limit: Int?
   /// The table it fills: its place in the list.
   public let slot: TableSlot
@@ -31,9 +31,10 @@ public enum DocGrouping {
   public static let lookbackDays = 30
   public static let lookaheadDays = 21
 
-  public static func groups(_ docs: [Doc], period: PeriodKind, anchor: Date, search: String, days: Days) -> [DocGroup] {
+  public static func groups(_ docs: [Doc], period: PeriodKind, anchor: Date, search: String, statuses: [Doc.Status] = [],
+                            days: Days) -> [DocGroup] {
     let query = search.trimmingCharacters(in: .whitespaces)
-    let byDue = docs.filter { matches($0, query) }.enumerated().sorted { a, b in
+    let byDue = docs.filter { (statuses.isEmpty || statuses.contains($0.status)) && matches($0, query) }.enumerated().sorted { a, b in
       a.element.dueAt != b.element.dueAt ? a.element.dueAt < b.element.dueAt : a.offset < b.offset
     }.map(\.element)
 
@@ -59,7 +60,7 @@ public enum DocGrouping {
     var groups: [DocGroup] = []
     for (id, title, subtitle, range, list) in candidates where !list.isEmpty {
       groups.append(DocGroup(id: id, title: title, subtitle: subtitle, range: range, docs: list,
-                             limit: groups.isEmpty ? 3 : 5, slot: groups.count))
+                             limit: statuses.isEmpty ? (groups.isEmpty ? 3 : 5) : nil, slot: groups.count))
     }
     return groups
   }
