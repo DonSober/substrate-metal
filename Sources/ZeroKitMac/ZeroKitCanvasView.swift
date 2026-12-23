@@ -64,6 +64,13 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     }
 
     public private(set) var reduceMotion: Bool = false
+    /// Stands in for the system's Reduce Motion setting, so a check runs the same on every Mac.
+    public var reduceMotionOverride: Bool? {
+        didSet {
+            refreshSystemAccessibilityPreferences(notifyController: true)
+            requestRender()
+        }
+    }
     public private(set) var reduceTransparency: Bool = false
     public private(set) var increaseContrast: Bool = false
 
@@ -291,7 +298,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     }
 
     private func refreshSystemAccessibilityPreferences(notifyController: Bool) {
-        reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        reduceMotion = reduceMotionOverride ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         if notifyController {

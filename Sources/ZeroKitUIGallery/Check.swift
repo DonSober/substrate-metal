@@ -23,6 +23,8 @@ final class CheckRun {
   init() throws {
     (window, canvas, page) = try makeGallery()
     page.scrollModifiers = { [] }
+    // The checks time fades, which Reduce Motion skips, and GitHub's Macs have it on.
+    canvas.reduceMotionOverride = false
     canvas.components.onNotification = { [unowned self] in notifications.append("\($0 ?? "canvas") \($1.rawValue)") }
     let announce = runtime.onAnnounce
     runtime.onAnnounce = { [unowned self] in

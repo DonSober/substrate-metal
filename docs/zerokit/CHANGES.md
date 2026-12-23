@@ -277,3 +277,5 @@ blur on small groups.
     `ButtonOptions.isSelected`, for a button that is one row of a list; `ui.textEditor` takes a `clip`, and
     `ui.moveCaretToEnd(in:)` is new. Parts rendered inside `RenderContext.withZoom` are now measured where
     they show on the canvas, so they take presses at any zoom (`RenderContext.zoomed` is public).
+62. **`ZeroKitCanvasView.reduceMotionOverride`** stands in for the system's Reduce Motion setting. The
+    gallery's check turns it off, since it times fades and GitHub's Macs have the setting on.
