@@ -99,7 +99,7 @@ final class PeriodSelectStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: PeriodControl
   private var backdrop = StoryBackdrop.invoices
-  let glassSurfaces: [GlassSurface] = [.periodPanel, .periodList, .periodPill]
+  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -155,7 +155,7 @@ final class PeriodBarStory: ComponentStory {
     pressedNew = id == HitID.newInvoice
     if let action = InputMap.action(forHit: id), !pressedNew { control.apply(action) }
   }
-  let glassSurfaces: [GlassSurface] = [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons]
+  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -196,6 +196,11 @@ final class PeriodBarStory: ComponentStory {
     }
   }
 
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    let w = min(width, stage.width), h = PeriodBarMetrics.height
+    return CGRect(x: stage.midX - w / 2, y: stage.midY - h / 2, width: w, height: h)
+  }
+
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let w = min(width, stage.width), h = PeriodBarMetrics.height
     bar = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
@@ -226,7 +231,7 @@ final class LayoutToggleStory: ComponentStory {
   private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
     if let mode = LayoutMode.allCases.first(where: { HitID.layout($0) == id }) { set("layout", to: Double(mode.rawValue)) }
   }
-  let glassSurfaces: [GlassSurface] = [.layoutTray, .layoutIndicator]
+  let swaps = Swaps(glass: [.layoutTray, .layoutIndicator])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -252,6 +257,11 @@ final class LayoutToggleStory: ComponentStory {
     guard key == "layout", let next = LayoutMode(rawValue: Int(value)), next != mode else { return }
     mode = next
     motion.moveLayoutIndicator(to: next)
+  }
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    let w = PageLayout.viewToggleWidth, h = PageLayout.controlHeight
+    return CGRect(x: stage.midX - w / 2, y: stage.midY - h / 2, width: w, height: h)
   }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {

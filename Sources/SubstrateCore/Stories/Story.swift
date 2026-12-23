@@ -117,9 +117,10 @@ extension StoryEnvironment {
   }
 }
 
-/// One component on its own, drawn by the app's own code. A story declares its controls, tokens and
-/// transitions; `ComponentBrowser` builds the panel from them, saves the tokens, zooms the stage and
-/// sets its playback speed. Points are in the stage's own space (as at 100% zoom).
+/// A page of the component browser: usually one component on its own, drawn by the app's own code.
+/// Such a story declares its controls, tokens and transitions, and its panel and stage come from
+/// them (`StoryPanel.swift`); one that lays itself out is a `LaidOutStory`. Points are in the stage's
+/// own space (as at 100% zoom), except in the `canvas…` calls.
 ///
 /// To add one: write it in `Stories/`, list it in `ComponentBrowser.init`, and put its design values
 /// in `AppTokens` (see docs/PLAYGROUND.md). List any other scene it shows in its info's `covers`.
@@ -137,8 +138,36 @@ protocol ComponentStory: AnyObject {
   var motions: [MotionPreset] { get }
   /// A quiet line under the stage.
   var note: String? { get }
-  /// The pieces of glass it draws, whose presets its panel picks.
-  var glassSurfaces: [GlassSurface] { get }
+  /// What it chooses among named things.
+  var swaps: Swaps { get }
+  /// The part of a stage it draws in, for a canvas to place it and take hold of it.
+  func contentBounds(in stage: CGRect) -> CGRect?
+
+  // The browser's side. A component on a stage takes all of these from `StoryPanel.swift`.
+
+  /// Which scroll position its panel keeps.
+  var panelID: String { get }
+  var followsPlaybackSpeed: Bool { get }
+  /// The panel's control held down, for one that keeps its own.
+  var pressedControl: String? { get }
+  /// What of it is being edited, so undo can go back there.
+  var selection: String? { get }
+  var hasUnsaved: Bool { get }
+  func restore(selection: String, _ host: StoryHost)
+  /// It was just picked.
+  func shown()
+  func endTextEditing()
+  /// Option held: returns whether the press took hold of something to move.
+  func beginMove(at point: CGPoint, zoom: StageZoom) -> Bool
+  /// Draws everything but the panel. Returns what there is to press.
+  func drawStage(_ ctx: RenderContext, _ frame: StoryFrame, _ host: StoryHost) -> [DialHit]
+  func canvasPointerMoved(to point: CGPoint?, overSidebar: Bool, zoom: StageZoom)
+  func canvasPress(at point: CGPoint, in area: CGRect, zoom: StageZoom, hits: [DialHit]) -> Bool
+  func canvasDragged(to point: CGPoint, held: Bool, zoom: StageZoom, hits: [DialHit])
+  func canvasReleased(at point: CGPoint, held: Bool)
+  func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection]
+  func help(_ id: String, _ host: StoryHost) -> String?
+  func handle(_ event: PanelEvent, _ host: StoryHost)
 
   /// A control changed: a slider's value, or a choice's index.
   func set(_ key: String, to value: Double)
@@ -173,7 +202,8 @@ extension ComponentStory {
   var allTokens: [Token] { tokens + paints.flatMap(\.tokens) + styles.flatMap(\.parts) }
   var motions: [MotionPreset] { [] }
   var note: String? { nil }
-  var glassSurfaces: [GlassSurface] { [] }
+  var swaps: Swaps { Swaps() }
+  func contentBounds(in stage: CGRect) -> CGRect? { nil }
   func pointerMoved(to point: CGPoint?) {}
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}

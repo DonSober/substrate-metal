@@ -8,23 +8,17 @@ final class GlassCanvasItem {
   let id: String
   let name: String
   let story: any ComponentStory
-  /// What Option-drag takes hold of, centred on `center`.
-  let size: CGSize
-  /// The story's stage is centred this far from `center`, for a story that doesn't draw in the middle.
-  private let stageOffset: CGSize
   /// From the canvas's top-left (pt). Until first drawn, fractions of the canvas.
   var center: CGPoint
   let home: CGPoint
   var isPlaced = false
   private var isHidden = false
 
-  init(_ story: any ComponentStory, named: String? = nil, size: CGSize, at home: CGPoint, stageOffset: CGSize = .zero) {
+  init(_ story: any ComponentStory, named: String? = nil, at home: CGPoint) {
     id = story.info.id
     name = named ?? story.info.name
     self.story = story
-    self.size = size
     self.home = home
-    self.stageOffset = stageOffset
     center = home
   }
 
@@ -46,14 +40,23 @@ final class GlassCanvasItem {
     center = CGPoint(x: (home.x * canvas.width).rounded(), y: (home.y * canvas.height).rounded())
   }
 
-  func bounds(in canvas: CGRect) -> CGRect {
-    CGRect(x: canvas.minX + center.x - size.width / 2, y: canvas.minY + center.y - size.height / 2,
-           width: size.width, height: size.height)
+  /// Where the story draws on a stage the size of the canvas.
+  private func content(in canvas: CGRect) -> CGRect {
+    story.contentBounds(in: canvas) ?? canvas
   }
 
+  /// What Option-drag takes hold of, centred on `center`.
+  func bounds(in canvas: CGRect) -> CGRect {
+    let size = content(in: canvas).size
+    return CGRect(x: canvas.minX + center.x - size.width / 2, y: canvas.minY + center.y - size.height / 2,
+                  width: size.width, height: size.height)
+  }
+
+  /// A stage the size of the canvas, placed so the story draws at `center`.
   func stage(in canvas: CGRect) -> CGRect {
-    canvas.offsetBy(dx: center.x - canvas.width / 2 + stageOffset.width,
-                    dy: center.y - canvas.height / 2 + stageOffset.height)
+    let content = content(in: canvas)
+    return canvas.offsetBy(dx: center.x - canvas.width / 2 - (content.midX - canvas.midX),
+                           dy: center.y - canvas.height / 2 - (content.midY - canvas.midY))
   }
 
   /// Every control and button the app draws in glass, and its search field.
@@ -65,18 +68,12 @@ final class GlassCanvasItem {
     filter.set("behind", to: Double(StoryBackdrop.canvas.rawValue))
     selection.set("behind", to: Double(StoryBackdrop.canvas.rawValue))
     selection.keepsSelection = true
-    // That story stands its bar this far under its stage's middle.
-    let barDrop = 200 - SelectionBarLayout.bottomInset - SelectionBarLayout.height / 2
     return [
-      GlassCanvasItem(period, size: CGSize(width: 560, height: PeriodBarMetrics.height), at: CGPoint(x: 0.5, y: 0.16)),
-      GlassCanvasItem(search, size: CGSize(width: 320, height: PeriodBarMetrics.height), at: CGPoint(x: 0.64, y: 0.34)),
-      GlassCanvasItem(layout, size: CGSize(width: PageLayout.viewToggleWidth, height: PageLayout.controlHeight),
-                      at: CGPoint(x: 0.16, y: 0.34)),
-      // The filter story draws its button left of and above its stage's middle.
-      GlassCanvasItem(filter, size: CGSize(width: 90, height: PageLayout.controlHeight), at: CGPoint(x: 0.16, y: 0.50),
-                      stageOffset: CGSize(width: 140, height: 199)),
-      GlassCanvasItem(selection, named: "Selection bar", size: CGSize(width: 340, height: SelectionBarLayout.height),
-                      at: CGPoint(x: 0.5, y: 0.86), stageOffset: CGSize(width: 0, height: -barDrop)),
+      GlassCanvasItem(period, at: CGPoint(x: 0.5, y: 0.16)),
+      GlassCanvasItem(search, at: CGPoint(x: 0.64, y: 0.34)),
+      GlassCanvasItem(layout, at: CGPoint(x: 0.16, y: 0.34)),
+      GlassCanvasItem(filter, at: CGPoint(x: 0.16, y: 0.50)),
+      GlassCanvasItem(selection, named: "Selection bar", at: CGPoint(x: 0.5, y: 0.86)),
     ]
   }
 }

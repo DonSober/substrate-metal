@@ -38,6 +38,11 @@ final class StageZoom {
     return CGPoint(x: (p.x - offset.x) / factor, y: (p.y - offset.y) / factor)
   }
 
+  /// A canvas point in the stage's own space, if it's on the stage.
+  func stagePoint(_ point: CGPoint?) -> CGPoint? {
+    point.flatMap { isOnStage($0) ? content($0) : nil }
+  }
+
   // MARK: Changes. Each returns whether anything moved.
 
   /// Zooms to `target` keeping what's under `anchor` in place.

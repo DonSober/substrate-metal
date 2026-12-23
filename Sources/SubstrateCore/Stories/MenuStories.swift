@@ -115,7 +115,7 @@ final class FilterMenuStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
-  let glassSurfaces: [GlassSurface] = [.filterTray, .filterButtons, .menuPanel, .menuHighlight]
+  let swaps = Swaps(glass: [.filterTray, .filterButtons, .menuPanel, .menuHighlight])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -149,6 +149,11 @@ final class FilterMenuStory: ComponentStory {
     }
   }
 
+  /// The filter button, with a little room round it.
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    CGRect(x: stage.midX - 185, y: stage.midY - 215, width: 90, height: PageLayout.controlHeight)
+  }
+
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
     drawFilterBar(ctx, control, hover: hover, at: CGPoint(x: (stage.midX - 180).rounded(), y: (stage.midY - 215).rounded()), stage: stage)
@@ -175,7 +180,7 @@ final class FilterChipStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.canvas
-  let glassSurfaces: [GlassSurface] = [.filterTray, .filterButtons]
+  let swaps = Swaps(glass: [.filterTray, .filterButtons])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -237,7 +242,7 @@ final class RowMenuStory: ComponentStory {
   private let control: MenuControl
   private var status = Doc.Status.unpaid
   private var row: CGRect = .zero
-  let glassSurfaces: [GlassSurface] = [.menuPanel, .menuHighlight]
+  let swaps = Swaps(glass: [.menuPanel, .menuHighlight])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -302,7 +307,7 @@ final class CommandsStory: ComponentStory {
   private var layout: SelectionBarLayout?
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
-  let glassSurfaces: [GlassSurface] = [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight]
+  let swaps = Swaps(glass: [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight])
   /// × and Clear selection leave the bar where it is (on the Liquid Glass canvas, which is there
   /// to look at it).
   var keepsSelection: Bool {
@@ -324,6 +329,12 @@ final class CommandsStory: ComponentStory {
       control.allWorkControl,
       StoryBackdrop.control(backdrop),
     ]
+  }
+
+  /// The selection bar, which stands near the foot of the stage.
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    let h = SelectionBarLayout.height
+    return CGRect(x: stage.midX - 170, y: stage.midY + 200 - SelectionBarLayout.bottomInset - h, width: 340, height: h)
   }
 
   var tokens: [Token] { AppTokens.Commands.all + AppTokens.Menu.all }

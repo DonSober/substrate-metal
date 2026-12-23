@@ -49,7 +49,7 @@ final class TuningTests: XCTestCase {
     return own
   }
 
-  private var place: TuningHistory.Place { .init(story: "docRow", motion: "", glass: "house") }
+  private var place: TuningHistory.Place { .init(story: "docRow") }
 
   func testUndoAndRedoPutEveryLibraryBack() throws {
     let history = TuningHistory()
