@@ -310,6 +310,31 @@ final class TypeView: SystemView {
   }
 }
 
+// MARK: - The finder
+
+extension TypeView {
+  var values: [FoundValue] {
+    AppTokens.Text.all.map {
+      FoundValue(name: $0.name, label: $0.label, row: "ty.pick.\($0.name)", folder: "ty.folder.styles")
+    }
+  }
+
+  /// The specimen shows every style, so here the style is also put to work.
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    dropGuest()
+    piece = nil
+    chosen = name
+    if !live.contains(where: { uses($0).contains(name) }) {
+      if let shows = [("row", table), ("menu", menu)].first(where: { uses($0.1).contains(name) }) {
+        strip.state.flip(shows.0)
+      } else if let story {
+        show(name, from: story)
+      }
+    }
+    cameFrom = nil
+  }
+}
+
 /// A line for each different look, with the styles that share it to the right. Pressing a name
 /// picks the style.
 @MainActor

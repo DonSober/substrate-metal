@@ -400,3 +400,25 @@ final class ColorView: SystemView {
     }
   }
 }
+
+// MARK: - The finder
+
+extension ColorView {
+  var values: [FoundValue] {
+    AppTokens.namedColors.map {
+      FoundValue(name: $0.name, label: $0.label, row: "color.pick.\($0.name)", folder: "color.folder.colors")
+    } + AppTokens.strengths.map { FoundValue($0, row: "color.pick.", folder: "color.folder.inks") }
+  }
+
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    dropGuest()
+    piece = nil
+    if let story, !pieces.contains(where: { uses($0).contains(name) }) {
+      show(name, from: story)
+    } else {
+      chosen = ""
+      choose(name)
+    }
+    cameFrom = nil
+  }
+}

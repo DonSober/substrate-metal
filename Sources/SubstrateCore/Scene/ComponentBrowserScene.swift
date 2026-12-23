@@ -72,6 +72,8 @@ final class ComponentBrowser {
   private static let listID = "cb.list"
   /// The story whose sidebar row the next frame scrolls to.
   private var revealing: String?
+  /// The panel row a found value opened at, until the panel has scrolled to it and drawn it there.
+  private var seeking: (row: String, hasScrolled: Bool, isLastTry: Bool)?
   private var lastArea: CGRect = .zero
 
   init(_ env: StoryEnvironment) {
@@ -245,14 +247,16 @@ final class ComponentBrowser {
                           top: clip.minY - offset, clip: clip, hovered: hovered, panel: panel)
       let start = b.y
       ctx.withClip(clip) {
-        let marked = find.isFocused ? find.highlight ?? storyID : storyID
-        for (tier, stories) in sections {
-          b.caption(tier.rawValue)
-          for s in stories {
-            b.listRow("cb.story.\(s.id)", s.name, detail: "", selected: s.id == marked, modified: unsaved.contains(s.id))
+        let marked = (find.isFocused ? find.highlight : nil) ?? "cb.story.\(storyID)"
+        let sections = sections
+        for (title, rows) in sections {
+          b.caption(title)
+          for row in rows {
+            b.listRow(row.id, row.label, detail: "", selected: row.id == marked,
+                      modified: row.value == nil && unsaved.contains(row.story))
           }
         }
-        if sections.isEmpty { b.note("No components match.") }
+        if sections.isEmpty { b.note("Nothing matches.") }
         if find.words.isEmpty, !missing.isEmpty {
           b.caption("Not in the playground yet")
           for name in missing { b.dimmedRow(name) }
@@ -279,11 +283,31 @@ final class ComponentBrowser {
     }
   }
 
-  /// The list: the stories found, by tier.
-  private var sections: [(tier: StoryTier, stories: [StoryInfo])] {
-    StoryTier.allCases.compactMap { tier in
-      let stories = infos.filter { $0.tier == tier && find.matches($0) }
-      return stories.isEmpty ? nil : (tier, stories)
+  /// The list: the stories found, by tier, and then the values, by the story that's their home.
+  private var sections: [(title: String, rows: [FindRow])] {
+    let words = find.words
+    let tiers = StoryTier.allCases.map { tier in
+      (title: tier.rawValue, rows: infos.filter { $0.tier == tier && find.matches($0) }.map { FindRow($0) })
+    }
+    let homes = words.isEmpty ? [] : infos.map { info in
+      (title: "In \(info.name)", rows: (stories[info.id]?.values ?? []).filter { $0.matches(words, in: info.name) }
+        .map { FindRow($0, in: info) })
+    }
+    return (tiers + homes).filter { !$0.rows.isEmpty }
+  }
+
+  /// Scrolls the panel to the value just found, and puts the keyboard on it if it's a slider. Waits
+  /// while the panel is still finding its height, which it scrolls within.
+  private func reveal(_ found: CGRect?, in clip: CGRect, isSettled: Bool) {
+    guard let sought = seeking, isSettled else { return }
+    seeking = nil
+    guard let found else { return }
+    // A picked row has its sliders under it, so it takes a place near the top.
+    if !sought.hasScrolled, found.minY < clip.minY + 8 || found.maxY > clip.maxY - 160 {
+      panel.scroll(panelID, to: max(0, panel.offset(panelID) + found.minY - clip.minY - 80))
+      seeking = (sought.row, true, false)
+    } else if !panel.focusSlider(sought.row), !sought.isLastTry {
+      seeking = (sought.row, true, true)
     }
   }
 
@@ -292,16 +316,16 @@ final class ComponentBrowser {
     guard let id = revealing else { return }
     revealing = nil
     var top: CGFloat = 0
-    for (_, stories) in sections {
+    for (_, rows) in sections {
       top += DialBuilder.captionStep
-      if let i = stories.firstIndex(where: { $0.id == id }) {
+      if let i = rows.firstIndex(where: { $0.id == id }) {
         top += CGFloat(i) * DialBuilder.listStep
-        // Its tier's heading comes along with the first row.
+        // Its section's heading comes along with the first row.
         panel.scroll(Self.listID, to: min(max(panel.offset(Self.listID), top + DialBuilder.listStep + 4 - height),
                                           i == 0 ? top - DialBuilder.captionStep : top))
         return
       }
-      top += CGFloat(stories.count) * DialBuilder.listStep
+      top += CGFloat(rows.count) * DialBuilder.listStep
     }
   }
 
@@ -340,11 +364,14 @@ final class ComponentBrowser {
     let sections = showsChanges ? changeSections() : story.sections(ctx, host)
     var rows: [DialHit] = []
     var drawn: [DialControl] = []
+    var found: CGRect?
+    let height = panel.contentHeight(panelID)
     panel.scroll(ctx, panelID, box: clip) { offset in
       let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
                           top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panel,
                           pressed: story.pressedControl, entry: entry,
                           help: { [host] id in id.hasPrefix("changes.") ? PanelHelp.changes(id) : story.help(id, host) })
+      b.sought = seeking?.row
       let start = b.y
       ctx.withClip(clip) {
         for section in sections {
@@ -358,8 +385,10 @@ final class ComponentBrowser {
       }
       rows = b.hits
       drawn = b.controls
+      found = b.foundRow
       return b.y - start + 6
     }
+    reveal(found, in: clip, isSettled: panel.contentHeight(panelID) == height)
     help.draw(ctx, panel: rect, controls: drawn, outside: story.stripControls, pointer: pointer,
               pressed: story.pressedControl != nil || panel.isDragging)
     hits.append(contentsOf: rows)
@@ -594,7 +623,7 @@ final class ComponentBrowser {
     return story.key(event)
   }
 
-  // MARK: Finding a story
+  // MARK: Finding a story or a value
 
   private func focusFind() {
     if entry.isEditing { finishEntry() }
@@ -605,24 +634,24 @@ final class ComponentBrowser {
   /// What's typed filters the list from its top, and Return opens the first match.
   private func findChanged() {
     panel.scroll(Self.listID, to: 0)
-    find.highlight = find.words.isEmpty ? nil : sections.first?.stories.first?.id
+    find.highlight = find.words.isEmpty ? nil : sections.first?.rows.first?.id
   }
 
   /// Keys while searching; the rest go to the text system.
   private func findKey(_ event: KeyEvent) -> Bool {
     guard event.modifiers.isEmpty else { return false }
-    let found = sections.flatMap(\.stories).map(\.id)
+    let found = sections.flatMap(\.rows).map(\.id)
     switch event.keyCode {
     case InputMap.upKeyCode, InputMap.downKeyCode:
-      let now = found.firstIndex(of: find.highlight ?? storyID)
+      let now = found.firstIndex(of: find.highlight ?? "cb.story.\(storyID)")
       let next = now.map { $0 + (event.keyCode == InputMap.downKeyCode ? 1 : -1) } ?? 0
       if found.indices.contains(next) {
         find.highlight = found[next]
         revealing = found[next]
       }
     case InputMap.returnKeyCode, InputMap.enterKeyCode:
-      guard !event.isRepeat, let id = find.highlight ?? (find.words.isEmpty ? storyID : nil) else { return true }
-      endFind(at: id)
+      guard !event.isRepeat, let id = find.highlight ?? (find.words.isEmpty ? "cb.story.\(storyID)" : nil) else { return true }
+      open(row: id)
     case InputMap.escapeKeyCode: endFind(at: storyID)
     case InputMap.tabKeyCode: find.blur()
     default: return false
@@ -635,7 +664,25 @@ final class ComponentBrowser {
     showsChanges = false
     find.end()
     show(id)
-    revealing = id
+    revealing = "cb.story.\(id)"
+  }
+
+  /// Opens a row of the list: a story, or a value in its home.
+  private func open(row id: String) {
+    guard let row = sections.flatMap(\.rows).first(where: { $0.id == id }) else { return }
+    endFind(at: row.story)
+    guard let value = row.value else { return }
+    story.open(value: value.name, usedBy: user(of: value.name), host)
+    if let folder = value.folder { openFolders.insert(folder) }
+    seeking = (value.row, false, false)
+  }
+
+  /// A component that draws in a colour, an ink strength or a text style.
+  private func user(of name: String) -> String? {
+    (Self.playerOrder + infos.map(\.id)).first { id in
+      guard let story = stories[id], !(story is any SystemView) else { return false }
+      return (story.paints.map(\.name) + story.swaps.inks.map(\.picked) + story.styles.map(\.name)).contains(name)
+    }
   }
 
   // MARK: The stage
@@ -708,14 +755,15 @@ final class ComponentBrowser {
     story.leave()
     zoom.reset()
     storyID = id
-    revealing = id
+    revealing = "cb.story.\(id)"
+    seeking = nil
     panel.scroll("cb.panel", to: 0)
     host.status = nil
     story.shown()
   }
 
   private func press(_ id: String) {
-    if id.hasPrefix("cb.story.") { return endFind(at: String(id.dropFirst("cb.story.".count))) }
+    if id.hasPrefix("cb.story.") || id.hasPrefix("cb.value.") { return open(row: id) }
     if id.contains(".folder.") {
       openFolders.formSymmetricDifference([id])
       return

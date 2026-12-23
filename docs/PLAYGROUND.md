@@ -54,6 +54,11 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   (`AppMotion.job(of:)`: give a new one a job); ⌘-click the component to list only what it plays. Tune
   together moves every transition set exactly as the picked one is. `StoryOwnershipTests` checks that each
   transition has a job and a component with a `demo()` for it.
+- The finder (⌘K) lists values under the components, by home: "hairline" opens Color with it picked and something
+  that uses it on the canvas; a size opens its component with its slider focused. A story lists what it's home to
+  in `values`, and a view opens one in `open(value:)` (`Dial/ValueFind.swift`). Views build theirs from
+  `AppTokens` and `AppMotion`, and a component's come from its `tokens`, so a new value needs nothing more.
+  What a component swaps (which ink or preset it takes) isn't listed.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).
 
@@ -124,7 +129,7 @@ all connected in the app. StatsRow, DocCard and DocPage were dropped, so the gri
 
 **5. Shell. Done (December 21, 2026), but for dark mode, which waits for a dark theme.**
 - ⌘K (or a click) searches the list from the field above it, by name, tier and `covers`. Arrow keys and Return
-  open a component, Escape puts the whole list back. It is a field, not a floating palette, because a story's own
+  open a component, Escape puts the whole list back. It finds values too (below). It is a field, not a floating palette, because a story's own
   glass and text would draw over one.
 - "Not in the playground yet", at the list's end, names each `struct …Scene` in `Scene/` that no story is named
   after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.

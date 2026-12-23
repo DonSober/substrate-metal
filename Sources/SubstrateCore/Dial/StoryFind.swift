@@ -5,22 +5,22 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 /// The search field over the component browser's list of stories (⌘K). Typing keeps the stories whose
-/// name, tier or scenes hold every word; `ComponentBrowser` routes the keys, and moves
-/// the highlight.
+/// name, tier or scenes hold every word, and lists the values that do under them; `ComponentBrowser`
+/// routes the keys, and moves the highlight.
 @MainActor
 final class StoryFind {
   static let id = "cb.find"
 
   private(set) var isFocused = false
   private(set) var text = ""
-  /// The story Return opens, once there is something typed or an arrow key was pressed.
+  /// The row Return opens, once there is something typed or an arrow key was pressed.
   var highlight: String?
   /// What was typed, or cleared, has changed.
   var changed: () -> Void = {}
   private let ui: ZeroKitRenderer
   private lazy var field: FieldControl = {
     let field = FieldControl(
-      ui: ui, id: Self.id, label: "Find a component", placeholder: "Find a component", isSearch: true,
+      ui: ui, id: Self.id, label: "Find a component or value", placeholder: "Find by name", isSearch: true,
       text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in
         text = new
         changed()

@@ -4,7 +4,7 @@ import ZeroKitUIAdapter
 @testable import SubstrateCore
 
 /// Guards the playground against what would go wrong without a sound: a size no panel can tune, or
-/// one that two of them do, a "Made of" link that goes nowhere, and a piece of glass no view can show.
+/// one that two of them do, a value the finder misses, a "Made of" link that goes nowhere, and a piece of glass no view can show.
 @MainActor
 final class StoryOwnershipTests: XCTestCase {
   private final class Measurer: TextMeasuring {
@@ -57,6 +57,19 @@ final class StoryOwnershipTests: XCTestCase {
         XCTAssertFalse(all[id]?.demo(preset.name).isEmpty ?? true, "\(id) has no run for \(preset.name)")
       }
       XCTAssertNotNil(AppMotion.job(of: preset.name), "\(preset.name) has no job")
+    }
+  }
+
+  /// The finder's index comes from the stories, so a value none of them lists can't be searched for.
+  func testEveryValueCanBeFound() {
+    let found = Set(stories.flatMap { $0.values.map(\.name) })
+    for token in AppTokens.all {
+      // A colour's or a text style's parts are found by its own name.
+      let whole = token.name.split(separator: ".").dropLast().joined(separator: ".")
+      XCTAssertTrue(found.contains(token.name) || found.contains(whole), "The finder can't find \(token.name)")
+    }
+    for preset in AppMotion.all {
+      XCTAssertTrue(found.contains(preset.name), "The finder can't find \(preset.name)")
     }
   }
 

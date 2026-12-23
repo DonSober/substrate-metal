@@ -174,6 +174,14 @@ final class PanelControls {
     if let number, number.intersects(clip) { button(ctx, "\(id).type", label: "Type \(label)", frame: number, clip: clip, z: 12) }
   }
 
+  /// Puts the keyboard on a slider, so its ring marks it and the arrow keys move it. Returns false for
+  /// one drawn for the first time in this frame, which can take it from the next.
+  func focusSlider(_ id: String) -> Bool {
+    guard let slider = sliders[id]?.instance, !slider.api.focus() else { return true }
+    ui.runtime.onInvalidate()
+    return false
+  }
+
   /// Whether a control is being pressed or dragged.
   func isActive(_ id: String) -> Bool {
     if let slider = sliders[id]?.instance, slider.state.active != nil { return true }

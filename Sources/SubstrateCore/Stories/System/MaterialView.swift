@@ -519,3 +519,62 @@ final class MaterialView: SystemView {
     }
   }
 }
+
+// MARK: - The finder
+
+extension MaterialView {
+  /// The presets, then every effect that changes something in one of them.
+  var values: [FoundValue] {
+    var values = library.presets.map {
+      FoundValue(name: "gl.select.\($0.id)", label: $0.name, row: "gl.select.\($0.id)", folder: "gl.folder.presets",
+                 words: "preset")
+    }
+    values.append(FoundValue(name: "gl.frostMacro", label: "Frost", row: "gl.frostMacro", words: "glass"))
+    for stage in MaterialStage.all {
+      for knob in stage.knobs where home(of: knob.id) != nil {
+        values.append(FoundValue(name: knob.id, label: "\(knob.label) · \(stage.title)", row: knob.id,
+                                 folder: "gl.folder.\(stage.key)", words: "glass"))
+      }
+    }
+    for (id, label, folder) in [("gl.fringes", "Fringes · Refraction", "refraction"),
+                                ("gl.lightAngle", "Light from · Bevel", "bevel"), ("gl.merge", "Merge distance", "merge")]
+    where home(of: id) != nil {
+      values.append(FoundValue(name: id, label: label, row: id, folder: "gl.folder.\(folder)", words: "glass"))
+    }
+    if home(of: "gl.folder.shadows") != nil {
+      values.append(FoundValue(name: "gl.folder.shadows", label: "Drop shadows", row: "gl.folder.shadows",
+                               folder: "gl.folder.shadows", words: "glass " + ShadowKnob.all.map(\.label).joined(separator: " ")))
+    }
+    return values
+  }
+
+  /// The preset to show an effect in: the one open, if it has a control for it there, or else the
+  /// first that does.
+  private func home(of id: String) -> GlassPreset? {
+    func shows(_ preset: GlassPreset) -> Bool {
+      let style = preset.style
+      switch id {
+      case "gl.fringes": return style.material.innerRefraction.w > 0
+      case "gl.folder.shadows": return !style.shadows.isEmpty
+      case "gl.m.tR", "gl.m.tG", "gl.m.tB":
+        // Linked, they are the colour's.
+        if AppTokens.color(named: style.tintColor) != nil { return false }
+      default: break
+      }
+      return MaterialStage.knobs[id]?.changes(style.material) ?? true
+    }
+    return ([library.preset(editing)].compactMap { $0 } + library.presets).first(where: shows)
+  }
+
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    endTextEditing()
+    cameFrom = nil
+    picked = nil
+    if name.hasPrefix("gl.select.") {
+      editing = String(name.dropFirst("gl.select.".count))
+    } else if let preset = home(of: name) {
+      editing = preset.id
+    }
+    mark(editing)
+  }
+}
