@@ -238,7 +238,7 @@ swift run ZeroKitUIGallery --check              # input and VoiceOver through a 
 swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas|popups|menus` picks the page a window or snapshot shows. In a
+`--page controls|navigation|lists|canvas|popups|menus|actions` picks the page a window or snapshot shows. In a
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
 `--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
 `--open menu|context|menubar|select|search|combobox|dialog`.

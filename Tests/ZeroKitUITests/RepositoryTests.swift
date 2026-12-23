@@ -5,9 +5,7 @@ import XCTest
 /// they need no window and no GPU. A failure says what to do.
 final class RepositoryTests: XCTestCase {
   /// Primitives no gallery page draws yet. Only ever take names out.
-  private let undrawn: Set<String> = [
-    "button", "checkbox", "pagination", "stepper", "toggle",
-  ]
+  private let undrawn: Set<String> = []
 
   func testTheIndexNamesEveryPrimitive() throws {
     let index = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
