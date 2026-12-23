@@ -284,7 +284,9 @@ stay.
 `tools/glass-baseline.py capture <dir>` renders nine scenes through `--agent-inspect` at 2x with
 invariants asserted: the page at rest, the period select opening (mid-animation), open and
 hovered, the pager hovered, the search field focused, the selection bar, the heat-map tooltip and
-the glass lab. Each is rendered 5 times (`--runs`); the script checks every run drew identical
+the glass lab. (It has since gained the playground's panels, and the page states that draw the
+colors, inks, shapes and motions being made tunable: hovers, focus, filter chips, sorting, and
+motions caught part way. `scenes()` lists them all.) Each is rendered 5 times (`--runs`); the script checks every run drew identical
 pixels (the clock is fixed, so they must), keeps the PNG, and writes `<name>.json` with the median
 `gpuExecMs` (the command buffer's GPU start to end), every run's time and the frame's metrics.
 
