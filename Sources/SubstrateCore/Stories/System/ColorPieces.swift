@@ -133,7 +133,8 @@ final class TintPiece: DrawnPiece {
 }
 
 /// Tray, card, stripe, hover and selected, stacked as a table stacks them, and under them the white
-/// a row's menu button, Show more and a selection bar button take under the pointer.
+/// a row's menu button, Show more and a selection bar button take under the pointer. Beside
+/// the tray's name, the focused search field's edge and a paid ring.
 @MainActor
 final class FillsPiece: DrawnPiece {
   let info = StoryInfo(id: "fillsPiece", name: "Fills", tier: .system, description: "A table's fills, stacked.")
@@ -142,13 +143,17 @@ final class FillsPiece: DrawnPiece {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
             .strength(P.stripe), .strength(P.rowHover), .strength(P.hairline), .strength(P.rowButton),
-            .strength(P.moreHover), .strength(P.buttonHover)]
+            .strength(P.moreHover), .strength(P.buttonHover), .strength(P.searchEdge), .strength(P.ringTrack), .color(P.overdue)]
   }
 
   func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?) {
     ctx.addRect(box, radiusPt: 15, fill: Theme.canvas)
     ctx.addRect(box, radiusPt: 15, fill: Theme.tray, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     caption(ctx, "Tray", x: box.minX + 12, midY: box.minY + 14)
+    let search = CGRect(x: box.minX + 92, y: box.minY + 4, width: 114, height: 20)
+    ctx.addRect(search, radiusPt: 10, fill: .zero, border: Theme.searchEdge, borderWidthPt: Theme.hairlineWidth)
+    caption(ctx, "Search, focused", x: search.minX + 12, midY: search.midY, color: Theme.secondaryInk)
+    RowParts.ring(ctx, center: CGPoint(x: box.maxX - 17, y: box.minY + 14), fraction: 0.35)
     let card = CGRect(x: box.minX + 3, y: box.minY + 28, width: box.width - 6, height: box.height - 70)
     ctx.addRect(card, radiusPt: 12, fill: Theme.card, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     let rows: [(String, SIMD4<Float>)] = [("Card", .zero), ("Stripe", Theme.stripe), ("Hover", Theme.rowHover),
@@ -181,10 +186,13 @@ final class RailPiece: DrawnPiece {
   let info = StoryInfo(id: "railPiece", name: "Rail", tier: .system, description: "The rail and the avatars.")
   let size = CGSize(width: 52, height: 180)
   private let env: StoryEnvironment
+  /// The rail is no story of its own, so its icons' ink is picked here.
+  let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.avatarStart), .color(P.avatarEnd), .color(P.avatarFill),
-            .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline)]
+            .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline), .strength(P.railHover),
+            .strength(P.railIconHover)]
   }
 
   init(_ env: StoryEnvironment) { self.env = env }

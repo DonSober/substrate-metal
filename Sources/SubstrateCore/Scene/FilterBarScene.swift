@@ -16,8 +16,12 @@ struct FilterBarScene {
   /// 0 … 1 as its menu covers the button that opened it.
   var covered: Float = 0
   var controls: PageControls?
+  /// Buttons drawn as if the pointer were on them, for the stories.
+  var held: Set<String> = []
   /// The filter menu's button. Open, the menu draws it as its first row.
   var menuButton: ((CGRect, String) -> Void)?
+
+  private func lit(_ id: String) -> Float { held.contains(id) ? 1 : hover.progress(id) }
 
   /// The house the menu grows out of: the whole button, or the bar's end with +.
   static func menuOrigin(_ bar: CGRect, filtering: Bool) -> CGRect {
@@ -56,7 +60,7 @@ struct FilterBarScene {
     let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, glass: .filterButtons,
                                      opacity: opacity, layer: layer)
     ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink,
-             opacity: (0.8 + 0.2 * hover.progress(HitID.filter)) * opacity * (1 - covered), layer: iconLayer)
+             opacity: AppTokens.Inks.menuButtonIcon.alpha(hover: lit(HitID.filter), by: AppTokens.FilterMenu.buttonHoverInk) * opacity * (1 - covered), layer: iconLayer)
     if motion.statuses.isEmpty { filter(ctx, bar, "Filter by status") }
   }
 
@@ -100,7 +104,7 @@ struct FilterBarScene {
       let rect = face(chip), id = HitID.filterRemove(chip.status), opacity = shown * chip.opacity
       let remove = CGRect(x: rect.minX, y: rect.minY, width: T.padding.cg + T.remove.cg, height: rect.height)
       ctx.draw(.closeTiny, center: CGPoint(x: rect.minX + T.padding.cg + T.remove.cg / 2 + 0.5, y: midY), color: Theme.ink,
-               opacity: opacity * (0.4 + 0.4 * hover.progress(id)), layer: content)
+               opacity: opacity * AppTokens.Inks.chipRemove.alpha(hover: lit(id), by: T.removeHoverInk), layer: content)
       ctx.drawText(chip.status.filterLabel, xPt: Float(remove.maxX + T.labelInset.cg),
                    yPt: Float(style.top(centringCapsOn: midY, scale: CGFloat(ctx.scale))), role: style.role, sizePt: style.size,
                    color: AppTokens.Inks.chipName.color, opacity: opacity, layer: content, features: style.features)
@@ -113,7 +117,7 @@ struct FilterBarScene {
     Chrome.button(ctx, controls, id: HitID.filterClear, rect: clear, label: "Clear all filters")
     let add = CGRect(x: bar.maxX - M.inset - FilterBarMotion.addWidth, y: bar.minY + M.inset, width: FilterBarMotion.addWidth, height: M.pillHeight)
     ctx.draw(.plus, center: CGPoint(x: add.midX, y: midY), color: Theme.ink,
-             opacity: motion.addShown * shown * (1 - covered) * (0.5 + 0.3 * hover.progress(HitID.filter)), layer: content)
+             opacity: motion.addShown * shown * (1 - covered) * AppTokens.Inks.chipAdd.alpha(hover: lit(HitID.filter), by: T.addHoverInk), layer: content)
     if motion.statuses.count < Doc.Status.filterable.count {
       filter(ctx, add, "Add status filter")
     }

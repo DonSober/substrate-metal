@@ -28,12 +28,12 @@ final class SearchControl {
       $0.leadingInsetPt = textStart - 12
       $0.colors = Theme.fieldColors(ctx)
       // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
-      $0.focusBorder = (Theme.ink(0.24), Theme.hairlineWidth)
+      $0.focusBorder = (Theme.searchEdge, Theme.hairlineWidth)
     }
     field.draw(frame: frame, style: style, layer: .glassChrome)
     // Drawn after the glass, on its layer, so the icon sits on the panel rather than under it.
     ctx.draw(.search, center: CGPoint(x: frame.minX + ToolbarScene.searchPadding + ToolbarScene.searchIconWidth / 2,
                                       y: frame.midY),
-             color: Theme.ink, opacity: 0.5, layer: .glassChrome)
+             color: Theme.ink, opacity: AppTokens.Inks.searchIcon.alpha, layer: .glassChrome)
   }
 }

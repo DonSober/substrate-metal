@@ -142,7 +142,7 @@ struct DocTableScene {
     let titleWidth = width(label.title, M.sectionTitle)
     show(.title, at: x, end: x + titleWidth, color: AppTokens.Inks.headingTitle.color)
     x += titleWidth + M.titleGap
-    text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.ink(0.2))
+    text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.headingDivider)
     x += width("|", M.sectionTitle) + M.titleGap
     show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: AppTokens.Inks.headingSubtitle.color)
     // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped. Dates on their
@@ -336,7 +336,8 @@ struct DocTableScene {
     let menuID = HitID.rowMenu(group.slot, doc.id)
     let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
     if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: Theme.rowButton, opacity: face, clipPt: clip) }
-    ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink, opacity: 0.5 + 0.25 * lit, clip: clip)
+    ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink,
+             opacity: AppTokens.Inks.rowMore.alpha(hover: lit, by: AppTokens.DocRow.moreHoverInk), clip: clip)
     controls?.rowMenu(ctx, slot: group.slot, doc: doc.id, frame: menu, label: "More actions for \(doc.name)", clip: clip)
   }
 
@@ -439,7 +440,8 @@ struct DocTableScene {
       // "Show less" points up (`scaleY(-1)`).
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),
-                     pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
+                     pointSize: Icon.chevronDownSmall.size, color: Theme.ink,
+                     opacity: AppTokens.Inks.moreChevron.alpha, clipPt: clip)
       controls?.button(ctx, id: button.id, frame: box, label: button.label, clip: clip)
     }
   }

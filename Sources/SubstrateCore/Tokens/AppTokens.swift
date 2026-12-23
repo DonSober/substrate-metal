@@ -31,12 +31,14 @@ public enum AppTokens {
     public static let moreInset = Token("docRow.moreInset", "Menu inset", 14, 0...32,
                                     help: "How far the row's menu button sits from its end.")
 
+    public static let moreHoverInk = hoverInk("docRow.moreHoverInk", "Menu hover ink", 0.25, max: 0.5, "the “…”")
+
     public static let all: [Token] = [
       height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusIcon, statusGap,
-      checkbox, checkboxRadius, moreInset,
+      checkbox, checkboxRadius, moreInset, moreHoverInk,
     ]
     /// The row's own. The rest are its parts', each tuned in that part's story.
-    static let own: [Token] = [height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset]
+    static let own: [Token] = [height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset, moreHoverInk]
   }
 
   /// `SelectionBarLayout` (`.selection-bar*`).
@@ -115,6 +117,14 @@ public enum AppTokens {
     static let rowOnly: [Token] = [offset, disabled]
   }
 
+  /// What the filter menu's button adds to a menu.
+  public enum FilterMenu {
+    public static let buttonHoverInk = hoverInk("filterMenu.buttonHoverInk", "Button hover ink", 0.2, max: 0.6,
+                                                "the filter button's icon")
+
+    public static let all: [Token] = [buttonHoverInk]
+  }
+
   /// What the ⌘ Actions palette adds to a menu.
   public enum Commands {
     public static let width = Token("commands.width", "Width", 360, 240...640, help: "The palette's width.")
@@ -137,7 +147,10 @@ public enum AppTokens {
     public static let wash = Token("filterChip.wash", "Red wash", 0.06, 0...0.3, step: 0.01, unit: "",
                               help: "How strong the red behind Clear all is.")
 
-    public static let all: [Token] = [padding, remove, labelInset, gap, clear, wash]
+    public static let removeHoverInk = hoverInk("filterChip.removeHoverInk", "× hover ink", 0.4, max: 0.6, "a chip's ×")
+    public static let addHoverInk = hoverInk("filterChip.addHoverInk", "+ hover ink", 0.3, max: 0.5, "the +")
+
+    public static let all: [Token] = [padding, remove, labelInset, gap, clear, wash, removeHoverInk, addHoverInk]
   }
 
   /// The period bar (`period-bar.tsx`), around the select.
@@ -326,10 +339,17 @@ public enum AppTokens {
     public static let rowButton = strength("color.rowButton", "Row button white", 0.251, "How white a row's menu button is, under the pointer or with its menu open.")
     public static let moreHover = strength("color.moreHover", "Show more white", 0.2, "How white Show more gets under the pointer.")
 
+    public static let ringTrack = strength("color.ringTrack", "Ring track", 0.1, max: 0.5, "How dark the ring behind the paid share is.")
+    public static let headingDivider = strength("color.headingDivider", "Heading divider", 0.2, "How dark the line between a heading's title and subtitle is.")
+    public static let searchEdge = strength("color.searchEdge", "Search focus edge", 0.24, "How dark the line round the search field is while you type in it.")
+    public static let railHover = strength("color.railHover", "Rail hover", 0.04, max: 0.3, "How dark the rail's current section is, and one under the pointer.")
+    public static let railIconHover = strength("color.railIconHover", "Rail icon hover", 0.5, max: 0.5, "How much darker a section's icon gets when it's current or under the pointer. Full ink is the darkest.")
+
     static let colors = [ink, canvas, overdue, paid, checked, selected, clear, checkBorder, checkedBorder, tick,
                          avatarStart, avatarEnd, avatarFill]
     static let strengths = [label, secondary, muted, faint, hairline, group, tray, card, stripe, rowHover, divider,
-                            unchecked, avatarEdge, avatarRing, buttonHover, rowButton, moreHover]
+                            unchecked, avatarEdge, avatarRing, buttonHover, rowButton, moreHover, ringTrack,
+                            headingDivider, searchEdge, railHover, railIconHover]
     /// The strengths of white; the rest are ink's.
     static let whites = [card, buttonHover, rowButton, moreHover]
   }
@@ -361,6 +381,12 @@ public enum AppTokens {
   /// How strongly the ink (or white) shows.
   private static func strength(_ name: String, _ label: String, _ fallback: Double, max: Double = 1, _ help: String) -> Token {
     Token(name, label, fallback, 0...max, step: 0.01, unit: "", help: help)
+  }
+
+  /// How much darker an icon gets under the pointer, on top of the ink it rests in.
+  private static func hoverInk(_ name: String, _ label: String, _ fallback: Double, max: Double, _ what: String) -> Token {
+    Token(name, label, fallback, 0...max, step: 0.05, unit: "",
+          help: "How much darker \(what) gets under the pointer. Full ink is the darkest.")
   }
 
   /// Text styles. Sizes and weights that measure into a layout (a column's width) move it.
@@ -444,9 +470,19 @@ public enum AppTokens {
     public static let tipAmounts = use("heatmap.tipAmounts", "Tooltip amounts", nil, "The amounts in the tooltip.")
     public static let tableMore = use("docTable.more", "Show more", Palette.secondary, "Show more and Show less.")
 
+    // Icons at rest. Under the pointer each adds its own hover ink (`InkUse.alpha(hover:by:)`).
+    public static let railIcon = use("rail.icon", "Rail icons", Palette.muted, "The rail's sections, but for the current one.")
+    public static let rowMore = use("docRow.more", "Menu button", Palette.muted, "The “…” at a row's end.")
+    public static let menuButtonIcon = use("filterMenu.buttonIcon", "Button icon", Palette.label, "The filter button's icon, on the toolbar and in the open menu.")
+    public static let chipRemove = use("filterChip.remove", "×", Palette.faint, "The × on a filter chip.")
+    public static let chipAdd = use("filterChip.add", "+", Palette.muted, "The + after the chips.")
+    public static let searchIcon = use("searchField.icon", "Icon", Palette.muted, "The magnifying glass.")
+    public static let moreChevron = use("docTable.moreChevron", "Show more arrow", Palette.muted, "The arrow beside Show more and Show less.")
+
     static let all = [statusQuiet, rowFirst, rowSecond, rowPaid, barCount, barButton, periodRow, periodDates, periodTo,
                       periodArrows, headingTitle, headingSubtitle, headingDates, menuRow, menuRowEnd, menuButton,
-                      chipName, chipClear, commandsHeading, mapLabels, tipNames, tipAmounts, tableMore]
+                      chipName, chipClear, commandsHeading, mapLabels, tipNames, tipAmounts, tableMore,
+                      railIcon, rowMore, menuButtonIcon, chipRemove, chipAdd, searchIcon, moreChevron]
 
     private static func use(_ name: String, _ label: String, _ strength: Token?, _ help: String) -> InkUse {
       InkUse(name: name, label: label, fallback: strength?.name ?? "color.ink", help: help)
@@ -454,7 +490,7 @@ public enum AppTokens {
   }
 
   static let sizes: [Token] = DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
-    + Menu.all + Commands.all + FilterChip.all
+    + Menu.all + FilterMenu.all + Commands.all + FilterChip.all
     + PeriodBar.all + LayoutToggle.all + SectionHeader.all + TableHeader.all + DocTable.all + Heatmap.all + Timeline.all
   private static let colors: [Token] = (Palette.colors + HeatPalette.colors).flatMap(\.parts)
     + Palette.strengths + HeatPalette.strengths

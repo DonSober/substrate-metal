@@ -588,7 +588,8 @@ public final class Page {
                                    selected: state.selected, isSelecting: state.selecting, fills: fills)
     var scene = DocTableScene(
       group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
-      more: DocTableScene.MoreButtons(less: false, more: false), batch: nil, buttonHover: { _ in 0 }, days: days,
+      more: DocTableScene.MoreButtons(less: false, more: false), batch: nil,
+      buttonHover: { $0 == state.menuHovered.map { HitID.rowMenu(group.slot, $0) } ? 1 : 0 }, days: days,
       avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: [], labelMorph: nil,
       clip: stage)
     scene.controls = controls

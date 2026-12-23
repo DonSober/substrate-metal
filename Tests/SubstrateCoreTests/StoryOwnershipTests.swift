@@ -29,13 +29,14 @@ final class StoryOwnershipTests: XCTestCase {
   }
 
   /// The plan's "Every component's panel" table: the values each panel edits. SelectionBar's bottom
-  /// inset and DocTable's gap below stay until Shape and space takes them.
+  /// inset and DocTable's gap below stay until Shape and space takes them. Icons' inks and hover steps, which
+  /// the plan makes tunable later, are counted too.
   func testEveryComponentPanelEditsOnlyItsOwn() {
     let expected = [
-      "icons": 0, "statusIcon": 3, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 10, "selectionBar": 13,
-      "searchField": 4, "periodSelect": 8, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
-      "timelineScrubber": 9, "filterMenu": 14, "filterChip": 10, "rowMenu": 2, "commands": 5, "heatmap": 11,
-      "docTable": 13, "morphingTable": 0, "scrollTable": 0,
+      "icons": 0, "statusIcon": 3, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 12, "selectionBar": 13,
+      "searchField": 5, "periodSelect": 8, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
+      "timelineScrubber": 9, "filterMenu": 16, "filterChip": 14, "rowMenu": 2, "commands": 5, "heatmap": 11,
+      "docTable": 14, "morphingTable": 0, "scrollTable": 0,
     ]
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
     for (id, count) in expected {

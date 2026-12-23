@@ -34,7 +34,8 @@ struct ShellScene {
     if lit > 0.002 {
       ctx.addRect(rect, radiusPt: 10, fill: Theme.wash, opacity: lit)
     }
-    ctx.draw(.nav(item), center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink, opacity: 0.5 + 0.5 * lit)
+    ctx.draw(.nav(item), center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
+             opacity: AppTokens.Inks.railIcon.alpha(hover: lit, by: AppTokens.Palette.railIconHover))
   }
 
   /// Your avatar. `linear-gradient(45deg, …)`: the deeper violet at the bottom-left, the lighter at
