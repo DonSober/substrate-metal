@@ -259,5 +259,5 @@ blur on small groups.
     controlled owner (`PrimitiveContext.latest`), as UI SDK does since `8485a13` (#2373).
 56. **Text in ZeroKitUI's fields.** `ui.textEditor` takes a `TextEditorStyle` and a `background`, shows a
     caret (a steady one), and selects with the pointer. In `ZeroKitCore`, `textEditor(colors:)` takes
-    `TextEditorColors`, and `textEditorTextRect` says where a field's text goes. A field a page draws with
-    `textEditor` itself is unchanged.
+    `TextEditorColors`, and `textEditorTextRect` says where a field's text goes. A focused `textEditor` now
+    shows its caret unless `showSolidCaret` is false; before, nothing passed it, so no field had one.

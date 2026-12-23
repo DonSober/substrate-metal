@@ -192,7 +192,7 @@ public extension RenderContext {
         axRole: AXRole = .textArea,
         groupID: String? = nil,
         searchHighlightQuery: String? = nil,
-        showSolidCaret: Bool = false,
+        showSolidCaret: Bool? = nil,
         trailingInsetPt: CGFloat = 0,
         leadingInsetPt: CGFloat = 0,
         focusBorderOverride: (color: SIMD4<Float>, widthPt: Float)? = nil,
@@ -354,8 +354,8 @@ public extension RenderContext {
             }
         }
 
-        // 4. Blinking Retina Caret when focused (driven by ZeroKitCanvasView's 0.56s caretBlinkTimer; solid while typing)
-        if isFocused && showSolidCaret {
+        // 4. The caret, steady: a focused field shows it while nothing is selected, unless the caller says.
+        if isFocused && showSolidCaret ?? state.selectionUTF16.isEmpty {
             let caret = layout.caretPoint(forUTF16: state.caretUTF16, atlas: atlas)
             let cx = Float(innerRect.minX) + caret.xPt - state.scrollX
             let cy = Float(innerRect.minY) + caret.yPt - state.scrollY

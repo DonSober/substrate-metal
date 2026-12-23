@@ -73,8 +73,6 @@ extension ZeroKitRenderer {
         fontSizePt: style.fontSizePt, multiline: isMultiline, isFocused: look.isFocused, glass: style.glass,
         drawsField: style.drawsField,
         axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
-        // The canvas's blink doesn't reach a page, so the caret stays lit.
-        showSolidCaret: state.selectionUTF16.isEmpty,
         trailingInsetPt: trailingInsetPt, leadingInsetPt: style.leadingInsetPt, focusBorderOverride: style.focusBorder,
         layer: layer, zOrder: context.hitRegions.last { $0.id == id }?.zOrder ?? 0, colors: style.colors)
       let textFrame = RenderContext.textEditorTextRect(
