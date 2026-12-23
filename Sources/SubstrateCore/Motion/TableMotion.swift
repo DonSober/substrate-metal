@@ -145,7 +145,7 @@ struct TableMotion {
   // MARK: Hit testing
 
   /// Each laid-out column's header box, from the row's start, in order.
-  private func headerSpots(_ frame: GroupFrame) -> [(column: DocColumn, spot: HeaderTab.Spot)] {
+  func headerSpots(_ frame: GroupFrame) -> [(column: DocColumn, spot: HeaderTab.Spot)] {
     guard let layout = columns.applied else { return [] }
     let row = frame.headerRow
     let tracks = layout.tracks(from: frame.tracksX)

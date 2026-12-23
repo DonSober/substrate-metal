@@ -88,7 +88,10 @@ final class MenuControls {
                            isThis: @escaping (OpenMenu) -> Bool) -> MenuOptions {
     let owner = owner
     let entries = items.map { MenuEntry.item(ZeroKitUI.MenuItem($0.id, label: $0.title, isDisabled: !$0.isEnabled)) }
+    let isModal = isModal
     return MenuOptions(entries) { options in
+      // In a story the panel stays usable: a press on it closes the menu and still lands.
+      if !isModal { options.popup.modality = PopupModality.none }
       options.popup.label = label
       options.popup.open = open
       options.onAction = { key, _ in owner.send(.chooseMenuItem(key)) }

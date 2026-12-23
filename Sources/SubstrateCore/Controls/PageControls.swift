@@ -21,9 +21,14 @@ final class PageControls {
   private typealias ButtonInstance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
   private typealias CheckboxInstance = PrimitiveInstance<CheckboxOptions, CheckboxState, CheckboxApi, CheckboxSlots>
 
-  init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "") {
+  /// Whether the period list keeps a press outside it from landing. Not in a story, whose panel
+  /// stays usable.
+  private let isModal: Bool
+
+  init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "", isModal: Bool = true) {
     self.ui = ui
     self.prefix = prefix
+    self.isModal = isModal
   }
 
   private var buttons: [String: ButtonInstance] = [:]
@@ -53,8 +58,10 @@ final class PageControls {
       guard let kind = keys.first.flatMap(Self.periodKind) else { return }
       self?.periodAction(.choosePeriod(kind))
     })
+    let isModal = isModal
     return SelectOptions(items, value: value) { options in
       options.label = "Period"
+      if !isModal { options.popup.modality = PopupModality.none }
       options.popup.open = Control(value: self.periodShown.open, onChange: { [weak self] open, _ in
         guard let self, open != periodShown.open else { return }
         periodAction(open ? .togglePeriodMenu : .closePeriodMenu)

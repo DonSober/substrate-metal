@@ -86,4 +86,21 @@ public enum AppMotion {
     selectionEnter, selectionExit, selectionFade,
     tilePop, tileRest, tipLift, tipIn, tipOut, tipGlide, brushGrip, scrollTo, scrollBounceBack,
   ]
+
+  /// What a transition does, whichever component it's for. Ones with the same job should feel alike.
+  public enum Job: String, CaseIterable, Sendable {
+    case follow = "Follow", morph = "Morph", enter = "Enter", exit = "Exit", fade = "Fade", settle = "Settle"
+  }
+
+  public static func job(of name: String) -> Job? {
+    let jobs: [(Job, [MotionPreset])] = [
+      (.follow, [selectFollow, menuFollow, headerFollow, rowHoverGlide, tipGlide]),
+      (.morph, [reshape, layoutToggle, selectMorph, menuMorph, selectIcon, statusIn, letters, sortTurn, ringSweep, filterReshape, barLabels, barRange, selectInk, sortQuick]),
+      (.enter, [selectRowIn, menuRowIn, selectionEnter, tipIn, headerFillIn, tilePop, tipLift, brushGrip]),
+      (.exit, [selectionExit, tipOut, headerFillOut, statusOut, tileRest]),
+      (.fade, [menuPillFade, menuFade, filterFade, headerFade, sortGlyphFade, rowHoverFade, selectionFade]),
+      (.settle, [rowBatch, sectionFold, columnSettle, columnSettleResize, scrollTo, scrollBounceBack]),
+    ]
+    return jobs.first { $0.1.contains { $0.name == name } }?.0
+  }
 }

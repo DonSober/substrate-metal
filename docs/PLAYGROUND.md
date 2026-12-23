@@ -9,16 +9,18 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
 1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`,
    `tokens`, `motions` and `swaps`; its panel and stage come from them (`StoryPanel.swift`), and
    `ComponentBrowser` handles undo, zoom, help and which folders are open. A page that lays itself
-   out, as Motion and the system views do, is a `LaidOutStory`: it draws its own stage, lists its
+   out, as the system views do, is a `LaidOutStory`: it draws its own stage, lists its
    panel's `sections` and takes their events in `handle`. To go on a view's canvas a story also gives
-   `contentBounds`, the part of its stage it draws in.
+   `contentBounds`, the part of its stage it draws in. A story with `motions` also writes `demo()`, the
+   timed steps that make it play each one, which Motion runs.
 2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as
    `RowParts` was) rather than copying it.
 3. Turn its constants into `AppTokens`, each with its help line, and list its `paints` and `styles`.
    A size is in exactly one story's `tokens`: the component that owns it. A story with components
    inside it lists their stories in `parts`, which its panel shows as links under Made of. Renders of the app before and after
    must be pixel-identical (`tools/glass-baseline.py`).
-4. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`.
+4. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`. If it plays
+   transitions, add it to `ComponentBrowser.playerOrder` too: when several play one, Motion takes the first there.
 
 A component that isn't in the app yet starts here, as a Prototype, and moves into the app once its
 look is settled. Ask which reference to follow (SolidJS or AppKit) before building one.
@@ -26,7 +28,7 @@ look is settled. Ask which reference to follow (SolidJS or AppKit) before buildi
 ## System views
 
 A view shows one family of values on a live canvas (`Canvas/`), with toggles above it that bring pieces
-on (`Stories/System/`). There are three: Color, Material and Type.
+on (`Stories/System/`). There are four: Color, Material, Type and Motion.
 
 - **The panel shows what's focused, never what's toggled on.** With nothing picked it shows the view's own
   values. ⌘-click a piece for that piece's; ⌘-click the bare canvas or Esc goes back. Flipping a toggle
@@ -46,6 +48,12 @@ on (`Stories/System/`). There are three: Color, Material and Type.
   effect's while the effect is at zero.
 - A toggle's own settings open from the arrow beside it and aren't saved. Keys 1 to 6 flip a toggle, held
   they flip it while held, and Option-click shows one alone.
+- Motion edits the transitions (`AppMotion`) and patterns of your own. The real component that uses the
+  picked one plays it (In place), with toggles for its Curve, plain shapes (Lanes), a second transition
+  (Compare), a list (Stagger) and Reduce motion. The panel lists transitions by component or by job
+  (`AppMotion.job(of:)`: give a new one a job); ⌘-click the component to list only what it plays. Tune
+  together moves every transition set exactly as the picked one is. `StoryOwnershipTests` checks that each
+  transition has a job and a component with a `demo()` for it.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).
 
@@ -92,6 +100,11 @@ app draws is a `GlassSurface`, drawn in the preset assigned to it.
 
 What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't saved, so undo
 leaves it alone.
+
+**The Motion view (December 23, 2026).** It replaces the Motion story, and plays each transition on the
+component that uses it. Added the Scroll table story, a long table that scrolls as the page does, for the two
+scroll transitions. In a story, a press outside an open menu or the period list now closes it and still lands,
+so the panel stays usable.
 
 To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
 files are read from and saved to that folder.
