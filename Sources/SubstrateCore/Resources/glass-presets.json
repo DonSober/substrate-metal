@@ -1,5 +1,7 @@
 {
-  "assignments" : {},
+  "assignments" : {
+    "menuPanel" : "house"
+  },
   "presets" : [
     {
       "id" : "house",
@@ -257,14 +259,24 @@
       "name" : "Floating",
       "shadows" : [
         {
-          "blur" : 24,
+          "blur" : 1,
           "chroma" : 0,
           "color" : "color.ink",
           "hue" : 0,
-          "lightness" : 0.3092,
-          "opacity" : 0.12,
+          "lightness" : 0,
+          "opacity" : 0.2,
           "x" : 0,
-          "y" : 8
+          "y" : 0
+        },
+        {
+          "blur" : 8,
+          "chroma" : 0,
+          "color" : "color.ink",
+          "hue" : 0,
+          "lightness" : 0,
+          "opacity" : 0.05,
+          "x" : 2,
+          "y" : 5
         }
       ]
     },
