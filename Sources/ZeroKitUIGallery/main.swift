@@ -10,7 +10,7 @@ import ZeroKitMac
 //     ZeroKitUIGallery --check             plays input through a real canvas; prints JSON; exit 1 on failure
 //     ZeroKitUIGallery --snapshot out.png  renders a frame at 2x
 //
-// `--page controls|navigation|lists|canvas|popups|menus|actions` picks the page the first and last show. In a
+// `--page controls|navigation|lists|canvas|popups|menus|actions|pickers` picks the page the first and last show. In a
 // snapshot, `--open` opens the collapsible or the popups beside something, and `--dialog` the dialog and
 // a popover from it. On the Menus page, `--open menu|context|menubar|select|search|combobox|dialog` opens one.
 
@@ -43,6 +43,9 @@ func snapshot(to path: String, page name: String?, open: Bool, dialog: Bool, men
   if name == "popups", open || dialog {
     page.popups.show(dialog: dialog)
     _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+  }
+  if name == "pickers", open || dialog {
+    page.pickers.show(drawer: dialog)
   }
   if let menu {
     page.menus.show(menu)

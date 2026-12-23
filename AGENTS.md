@@ -64,19 +64,24 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Put menus in a menu bar | `menubar` | Menus/Menubar | MenusPage |
 | Choose one from a menu | `select` | Pickers/Select | MenusPage |
 | Type to filter and choose | `combobox` | Pickers/Combobox | MenusPage |
+| Type anything, with suggestions | `autocomplete` | Pickers/Autocomplete | PickersPage |
+| Choose a date or a range, in view | `calendar` | Controls/Calendar | PickersPage |
+| Choose a date from a button | `datePicker` | Pickers/DatePicker | PickersPage |
 | Search and run a command | `command` | Pickers/Command | MenusPage |
 | Confirm before an action | `alertDialog` | Popups/Dialog | PopupsPage, `docs/ui/dialog.md` |
 | Do a focused task over the page | `dialog` | Popups/Dialog | MenusPage, PopupsPage, `docs/ui/dialog.md` |
 | Edit something beside its trigger | `popover` | Popups/Popover | PopupsPage |
+| Slide a sheet in from an edge | `drawer` | Popups/Drawer | PickersPage |
+| Show a person's picture, or a stand-in | `avatar` | Controls/Avatar | PickersPage |
+| Divide content | `separator` | Controls/Separator | PickersPage |
 | Name a control or add a hint | `tooltip` | Popups/Tooltip | PopupsPage |
 | Preview a link | `hoverCard` | Popups/HoverCard | PopupsPage |
 | Notify | `toastRegion`, with `Toaster` | Popups/ToastRegion | PopupsPage |
 
 The gallery's own `modal` only stands in for `dialog`. Don't copy it.
 
-**Not ported:** autocomplete, drawer, calendar, date input, date picker, color picker, file,
-password and one-time-code inputs, token input, trigger menu, navigation menu, carousel, image cropper,
-avatar, label, separator, timeline, waterfall.
+**Not ported:** date input (typing a date), color picker, file, password and one-time-code inputs, token
+input, trigger menu, navigation menu, carousel, image cropper, label, timeline, waterfall.
 
 For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, use a behavior from
 `Sources/ZeroKitUI/Behaviors` before writing your own.

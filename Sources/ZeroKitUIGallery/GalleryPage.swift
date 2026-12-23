@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitUIPage {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions", "pickers"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
   let controls: ControlsPage
@@ -19,6 +19,7 @@ final class GalleryPage: ZeroKitUIPage {
   let popups: PopupsPage
   let menus: MenusPage
   let actions: ActionsPage
+  let pickers: PickersPage
   private let area: Area
 
   init() {
@@ -34,6 +35,7 @@ final class GalleryPage: ZeroKitUIPage {
     popups = PopupsPage(ui: ui)
     menus = MenusPage(ui: ui)
     actions = ActionsPage(ui: ui)
+    pickers = PickersPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -47,7 +49,7 @@ final class GalleryPage: ZeroKitUIPage {
       let gap: CGFloat = 4, width = (644 - gap * CGFloat(Self.names.count - 1)) / CGFloat(Self.names.count)
       for (index, name) in Self.names.enumerated() {
         ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * (width + gap), 16, width, 28)) {
-          draw.box($0, name.capitalized, on: pages.state.value == name)
+          draw.box($0, name.capitalized, on: pages.state.value == name, inset: 8)
         }
       }
     }
@@ -62,6 +64,7 @@ final class GalleryPage: ZeroKitUIPage {
         case "canvas": canvas.render(draw)
         case "menus": menus.render(draw)
         case "actions": actions.render(draw)
+        case "pickers": pickers.render(draw)
         default:
           controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
           popups.render(draw)
@@ -70,6 +73,7 @@ final class GalleryPage: ZeroKitUIPage {
     }
     if pages.state.value == "popups" { popups.renderPopups(draw, viewportPt) }
     if pages.state.value == "menus" { menus.renderPopups(draw, viewportPt) }
+    if pages.state.value == "pickers" { pickers.renderPopups(draw, viewportPt) }
     popups.renderToasts(draw, viewportPt)
     ui.end()
   }

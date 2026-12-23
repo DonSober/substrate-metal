@@ -319,6 +319,40 @@ screen.
 VoiceOver presses, increments, sets values, moves focus and runs custom actions through
 `UIRuntime.accessibility(_:on:)`, so handlers see them as `.accessibility` events, source `.virtual`.
 
+### Autocomplete
+
+`api.value` is the text, which needn't be a suggestion. Its editor also selects what inline completion
+filled in: `ui.textEditor(..., text: api.text, selection: api.completion) { api.setText($0) }`.
+
+### Calendar and date picker
+
+Dates are `PlainDate`s, with no time or time zone, and a value is a list: one date, or a range's two.
+Render a `weekday` part per column of `api.weekdays` and a `day` part per date in `api.weeks`, keyed
+by `date.description`, and draw each by `api.day(date)`. A date picker's calendar is
+`picker.api.calendar`; render its parts inside the picker's `content`.
+
+It shows one month at a time. There's no typing a date, month or year select, several dates, or limit
+on a range's length.
+
+### Drawer
+
+A `drawer` is a dialog with `DrawerOptions.sheet`: its edge and snap points. Each frame it's mounted,
+ask where the content goes and draw it there, with a backdrop dimmed by `api.progress`:
+
+```swift
+let frame = details.api.layout(size: CGSize(width: viewport.width, height: 280), in: CGRect(origin: .zero, size: viewport))
+ui.part(details.part(\.content), frame: frame, z: 101) { look in … }  // with a `handle` part in it
+```
+
+A drag on the handle or the content's empty space moves it, and a fling or a drag past its smallest
+snap point dismisses it. A drag over a scroll area inside doesn't hand over to the drawer, and there's
+no `modalAbove` or pushing back a drawer beneath.
+
+### Avatar
+
+`AvatarOptions.load` fetches and keeps the picture, and throws when it can't. The `image` part is
+there once it has; drawing it is yours.
+
 ## What differs from UI SDK
 
 - `UIHost` stands in for the DOM. There's no markup, CSS, SSR, hydration or form posting.

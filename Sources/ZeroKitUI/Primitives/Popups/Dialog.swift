@@ -15,6 +15,8 @@ public struct DialogOptions: PopupOptionsProviding {
   public var usable: @MainActor () -> [PartRef]
   /// What VoiceOver says once a Close part's action has run for a second. Empty says nothing.
   public var pendingAnnouncement: String
+  /// How `drawer` presents it. A dialog ignores it.
+  public var sheet = SheetOptions()
 
   public init(popup: PopupOptions = PopupOptions(), closesOnOutsidePress: Bool? = nil,
               usable: @escaping @MainActor () -> [PartRef] = { [] }, pendingAnnouncement: String = "Loading") {
@@ -27,6 +29,8 @@ public struct DialogOptions: PopupOptionsProviding {
 
 public struct DialogState: PopupStateProviding {
   public var popup: PopupState
+  /// Where a `drawer` is. A dialog leaves it alone.
+  public internal(set) var sheet = SheetState()
   /// The key of the Close part whose action is running.
   public internal(set) var pending: String?
   /// Why Close parts' actions failed, by key, until pressed again or the dialog opens again.

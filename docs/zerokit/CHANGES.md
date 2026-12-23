@@ -270,3 +270,6 @@ blur on small groups.
 59. **`scrollArea` in ZeroKitUI** (`Primitives/Controls/ScrollArea.swift`): scrolling with its own
     scrollbars, keys, focus reveal and follow-to-end. `HostObserver` gains `reveal`, so a primitive hears
     what `host.reveal` asks for.
+60. **More of ZeroKitUI.** `autocomplete`, `calendar`, `datePicker`, `drawer`, `avatar` and `separator`,
+    drawn on the gallery's new Pickers page. `DialogOptions` and `DialogState` gain `sheet`,
+    `PopupRules` gains `exitDuration`, and `ui.textEditor` takes a `selection`.

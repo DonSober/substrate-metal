@@ -50,6 +50,8 @@ extension ZeroKitRenderer {
   /// Renders a part as a text editor that shows `text`.
   ///
   /// - Parameters:
+  ///   - selection: What to select, in UTF-16, when `text` replaces what the editor has, like an
+  ///     autocomplete's `completion`.
   ///   - trailingInsetPt: Room for a button at its end.
   ///   - style: How it looks.
   ///   - background: Draws what's under the text, like a field of your own with `drawsField` off.
@@ -57,7 +59,8 @@ extension ZeroKitRenderer {
   ///     input method is still composing waits until it's settled.
   /// - Returns: Whether the part is present.
   @discardableResult public func textEditor(
-    _ part: AnyPart, frame: CGRect, text: String, isMultiline: Bool = false, trailingInsetPt: CGFloat = 0,
+    _ part: AnyPart, frame: CGRect, text: String, selection: Range<Int>? = nil, isMultiline: Bool = false,
+    trailingInsetPt: CGFloat = 0,
     layer: RenderLayer = .baseChrome, style: TextEditorStyle = TextEditorStyle(),
     background: (PartVisuals) -> Void = { _ in }, edit: @escaping (String) -> Bool
   ) -> Bool {
@@ -66,7 +69,10 @@ extension ZeroKitRenderer {
       guard let context else { return }
       let id = look.ref.description
       var state = editors[id]?.state ?? TextEditorState(text: text)
-      if state.text != text, !state.hasMarkedText { state.setText(text) }
+      if state.text != text, !state.hasMarkedText {
+        state.setText(text)
+        if let selection { state.setSelection(utf16Range: selection, anchor: selection.lowerBound) }
+      }
       // Its region has the part's ID, so whichever of the two is on top, the part has it.
       let layout = context.textEditor(
         id: id, rect: frame, state: state, placeholder: look.semantics.placeholder ?? "", role: style.font,
