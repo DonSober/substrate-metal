@@ -129,6 +129,7 @@ final class ShapeView: SystemView {
     strip = ToggleStrip(ui: env.ui, prefix: "shape", toggles: toggles)
     canvas.items = pieces
     canvas.live = { [unowned self] in live }
+    strip.setups.willApply = { [unowned self] in dropGuest() }
     tablesPiece.picked = { [unowned self] in chosen }
     tablesPiece.guided = { [unowned self] in strip.state.isOn("guides") }
     tablesPiece.isBarCovered = { [unowned self] in
@@ -477,4 +478,17 @@ final class ShapeView: SystemView {
       break
     }
   }
+}
+
+// MARK: - The finder
+
+extension ShapeView {
+  /// The sizes tuned only here. A component's are found in the component.
+  var values: [FoundValue] {
+    tokens.map { token in
+      FoundValue(token, row: "sh.token.", folder: "sh.folder.\(ShapeKind(token)?.rawValue ?? "")")
+    }
+  }
+
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) { show(name) }
 }

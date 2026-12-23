@@ -138,8 +138,13 @@ final class DialBuilder {
 
   private func isActive(_ id: String) -> Bool { pressed == id || panel.isActive(id) }
 
+  /// The control being looked for, and where its row turned out to be, even scrolled out of view.
+  var sought: String?
+  private(set) var foundRow: CGRect?
+
   /// Notes a control for the help mode.
   private func explain(_ id: String?, _ rect: CGRect) {
+    if let id, id == sought { foundRow = rect }
     guard let id, isVisible(rect), let text = help(id) else { return }
     controls.append(DialControl(id: id, rect: rect, help: text))
   }

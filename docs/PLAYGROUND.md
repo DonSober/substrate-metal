@@ -61,6 +61,10 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   effect's while the effect is at zero.
 - A toggle's own settings open from the arrow beside it and aren't saved. Keys 1 to 6 flip a toggle, held
   they flip it while held, and Option-click shows one alone.
+- A setup is a named set of toggles, positions and backdrop (`CanvasSetup`), picked from the menu at the end
+  of the toggles. Duplicate keeps the canvas as it is now as one of your own, which Delete removes; the
+  ones a view comes with stay. They're written to `playground-setups.json` at once, by view id, so they're in
+  neither Changes nor undo. A backdrop's image and a toggle's own settings aren't kept.
 - Motion edits the transitions (`AppMotion`) and patterns of your own. The real component that uses the
   picked one plays it (In place), with toggles for its Curve, plain shapes (Lanes), a second transition
   (Compare), a list (Stagger) and Reduce motion. The panel lists transitions by component or by job
@@ -72,6 +76,13 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   Stagger in PeriodSelect, Letter stagger and spread in DocRow (headings use them too). Play them from the same
   panel: Next invoice in DocRow, Play swap in StatusIcon.
 - The fade behind every small hover (`HoverFades`) is the transition `hover.fade`, apart from Row hover's Fade.
+- The finder (⌘K) lists values under the components, by home: "hairline" opens Color with it picked and something
+  that uses it on the canvas; a size opens its component with its slider focused. A story lists what it's home to
+  in `values`, and a view opens one in `open(value:)` (`Dial/ValueFind.swift`). Views build theirs from
+  `AppTokens` and `AppMotion`, and a component's come from its `tokens`, so a new value needs nothing more.
+  Shape and space lists the sizes components share; a component's own are found in the component. Which ink a
+  text or an icon takes is listed under its component (the rail's, under Color), and opens with its choices
+  showing. Which preset a piece of glass takes isn't listed.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).
 
@@ -116,7 +127,7 @@ app draws is a `GlassSurface`, drawn in the preset assigned to it.
 - To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
   `Chrome.glassFaces`, and list it in its story's `swaps`.
 
-What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't saved, so undo
+What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't a saved value, so undo
 leaves it alone.
 
 **The Motion view (December 23, 2026).** It replaces the Motion story, and plays each transition on the
@@ -124,7 +135,7 @@ component that uses it. Added the Scroll table story, a long table that scrolls 
 scroll transitions. In a story, a press outside an open menu or the period list now closes it and still lands,
 so the panel stays usable.
 
-To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
+To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the four JSON
 files are read from and saved to that folder.
 
 **4. New components. Done (December 21, 2026).** Stories: FilterMenu, FilterChip, RowMenu and ⌘ Actions,
@@ -142,7 +153,7 @@ all connected in the app. StatsRow, DocCard and DocPage were dropped, so the gri
 
 **5. Shell. Done (December 21, 2026), but for dark mode, which waits for a dark theme.**
 - ⌘K (or a click) searches the list from the field above it, by name, tier and `covers`. Arrow keys and Return
-  open a component, Escape puts the whole list back. It is a field, not a floating palette, because a story's own
+  open a component, Escape puts the whole list back. It finds values too (below). It is a field, not a floating palette, because a story's own
   glass and text would draw over one.
 - "Not in the playground yet", at the list's end, names each `struct …Scene` in `Scene/` that no story is named
   after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.

@@ -161,6 +161,8 @@ protocol ComponentStory: AnyObject {
   var note: String? { get }
   /// What it chooses among named things.
   var swaps: Swaps { get }
+  /// The values it's the home of, for the finder (`ValueFind.swift`).
+  var values: [FoundValue] { get }
   /// The part of a stage it draws in, for a canvas to place it and take hold of it.
   func contentBounds(in stage: CGRect) -> CGRect?
 
@@ -175,6 +177,9 @@ protocol ComponentStory: AnyObject {
   var selection: String? { get }
   var hasUnsaved: Bool { get }
   func restore(selection: String, _ host: StoryHost)
+  /// The finder picked one of its `values`: opens it, with something that uses it in view. `story`
+  /// is a component that does.
+  func open(value name: String, usedBy story: String?, _ host: StoryHost)
   /// It was just picked.
   func shown()
   func endTextEditing()

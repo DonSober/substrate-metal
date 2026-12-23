@@ -80,6 +80,7 @@ final class ColorView: SystemView {
     canvas = CanvasStage(items: [swatches, tint, table, menu, fills, heat, rail], ui: env.ui)
     strip = ToggleStrip(ui: env.ui, prefix: "color", toggles: toggles)
     canvas.live = { [unowned self] in live }
+    strip.setups.willApply = { [unowned self] in dropGuest() }
     swatchPiece.picked = { [unowned self] in chosen }
     swatchPiece.pick = { [unowned self] in
       chosen = $0
@@ -407,5 +408,36 @@ final class ColorView: SystemView {
     default:
       break
     }
+  }
+}
+
+// MARK: - The finder
+
+extension ColorView {
+  var values: [FoundValue] {
+    AppTokens.namedColors.map {
+      FoundValue(name: $0.name, label: $0.label, row: "color.pick.\($0.name)", folder: "color.folder.colors")
+    } + AppTokens.strengths.map { FoundValue($0, row: "color.pick.", folder: "color.folder.inks") }
+      + rail.story.swaps.inks.map { FoundValue($0, row: "color.open.", folder: "color.folder.ink") }
+  }
+
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    dropGuest()
+    piece = nil
+    cameFrom = nil
+    // The rail is no story, so the ink its icons take is picked here, with the rail picked.
+    if let use = rail.story.swaps.inks.first(where: { FoundValue.name(of: $0) == name }) {
+      if !strip.state.isOn("fills") { strip.state.flip("fills") }
+      piece = rail
+      openInk = use.name
+      return
+    }
+    if let story, !pieces.contains(where: { uses($0).contains(name) }) {
+      show(name, from: story)
+    } else {
+      chosen = ""
+      choose(name)
+    }
+    cameFrom = nil
   }
 }

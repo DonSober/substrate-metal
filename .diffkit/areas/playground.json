@@ -12,13 +12,13 @@
     "Sources/SubstrateCore/Canvas/**",
     "Sources/SubstrateCore/Scene/{ComponentBrowserScene,StageZoom}.swift",
     "tools/check-playground.py",
-    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets}.json"
+    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets,playground-setups}.json"
   ],
   "flow": [
     {
       "kind": "component",
       "label": "Component list",
-      "note": "Pick a component or search the list with Command-K."
+      "note": "Pick a component, or search for one or for a value with Command-K."
     },
     {
       "kind": "component",
@@ -66,8 +66,16 @@
       "summary": "Text styles are tuned on a specimen, table rows and a menu, one at a time or all that match."
     },
     {
+      "name": "Setups",
+      "summary": "Each view has named arrangements of its canvas to switch between, and you can keep your own."
+    },
+    {
       "name": "One Save",
       "summary": "A list of everything changed from any view, with revert and built-in values, saved together."
+    },
+    {
+      "name": "Search",
+      "summary": "Command-K finds components and single values, and opens a value where it is tuned."
     },
     {
       "name": "Undo and compare",
