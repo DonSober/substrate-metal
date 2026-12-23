@@ -14,7 +14,7 @@ public enum SpatialMove {
   public static func nearest(
     to from: CGRect, in candidates: [(key: String, frame: CGRect)], direction: CGVector
   ) -> String? {
-    var best: (key: String, score: Double, isInCone: Bool)?
+    var best: (key: String, score: CGFloat, isInCone: Bool)?
     for (key, frame) in candidates {
       let x = frame.midX - from.midX
       let y = frame.midY - from.midY
