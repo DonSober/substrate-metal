@@ -51,7 +51,8 @@ final class DocRowStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.DocRow.all }
+  var tokens: [Token] { AppTokens.DocRow.own }
+  var parts: [String] { ["statusIcon", "paidRing", "clientAvatar", "checkbox"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [

@@ -174,6 +174,7 @@ final class PeriodBarStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.PeriodBar.all }
+  var parts: [String] { ["periodSelect"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
