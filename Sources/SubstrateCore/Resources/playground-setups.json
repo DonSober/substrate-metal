@@ -75,6 +75,31 @@
       ]
     }
   ],
+  "shape" : [
+    {
+      "name" : "Page at work",
+      "toggles" : [
+        "controls",
+        "nested",
+        "table"
+      ]
+    },
+    {
+      "name" : "Spacing",
+      "toggles" : [
+        "guides",
+        "table"
+      ]
+    },
+    {
+      "name" : "Corners in glass",
+      "toggles" : [
+        "controls",
+        "glass",
+        "nested"
+      ]
+    }
+  ],
   "type" : [
     {
       "name" : "Specimen at work",
