@@ -41,6 +41,7 @@ final class ComponentBrowser {
   private let color: ColorView
   private let type: TypeView
   private let motion: MotionView
+  private let shape: ShapeView
   /// The panel shows the list of changes in the story's place.
   private var showsChanges = false
   /// What differs from the files, as of `unsavedRevisions`.
@@ -62,6 +63,7 @@ final class ComponentBrowser {
     "color.folder.colors", "color.folder.inks", "color.folder.ink", "cb.folder.ink",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
     "ty.folder.styles",
+    "sh.folder.radius", "sh.folder.piece.radius", "sh.folder.piece.size", "sh.folder.piece.gap",
   ]
 
   // Pointer.
@@ -88,10 +90,11 @@ final class ComponentBrowser {
     color = ColorView(env: env, table: Self.tablePiece)
     type = TypeView(env: env, table: Self.tablePiece)
     motion = MotionView(env: env)
+    shape = ShapeView(env: env)
     let all: [any ComponentStory] = [
       IconsStory(), StatusIconStory(), PaidRingStory(),
     ] + Self.components.map { $0(env) } + [
-      motion, material, color, type,
+      motion, material, color, type, shape,
     ]
     stories = Dictionary(uniqueKeysWithValues: all.map { ($0.info.id, $0) })
     infos = all.map(\.info).sorted {
@@ -111,6 +114,10 @@ final class ComponentBrowser {
     }
     color.makeStory = { Self.story($0, $1) }
     type.makeStory = { Self.story($0, $1) }
+    shape.makeStory = { Self.story($0, $1) }
+    let owners = Dictionary(all.flatMap { story in story.tokens.map { ($0.name, story.info) } }) { first, _ in first }
+    shape.owner = { owners[$0.name] }
+    host.openFolder = { [unowned self] in openFolders.insert($0) }
     host.showText = { [unowned self] name in
       let from = storyID
       show(type.info.id)

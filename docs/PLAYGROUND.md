@@ -28,7 +28,7 @@ look is settled. Ask which reference to follow (SolidJS or AppKit) before buildi
 ## System views
 
 A view shows one family of values on a live canvas (`Canvas/`), with toggles above it that bring pieces
-on (`Stories/System/`). There are four: Color, Material, Type and Motion.
+on (`Stories/System/`). There are five: Color, Material, Shape and space, Type and Motion.
 
 - **The panel shows what's focused, never what's toggled on.** With nothing picked it shows the view's own
   values. ⌘-click a piece for that piece's; ⌘-click the bare canvas or Esc goes back. Flipping a toggle
@@ -39,6 +39,14 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   each panel's count.
 - Type edits the text styles. Its specimen has one line for each different weight, size and tracking. Tune
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
+- Shape and space lists every size in points: Radii, Heights and widths, Gaps and insets (`ShapeKind` sorts them
+  by name). A component's sizes stay in its own panel too, the same value in both. The view's own `tokens`
+  are the sizes no component owns: the gap between tables and the one under the selection bar. Put a size
+  that several components share there. Picking a size opens the menu, or turns on the toggle, that shows it;
+  one that no toggle shows (a filter chip's, the row menu's offset, the heat map's tooltip) brings its
+  component on alone. Spacing guides draw the tables' and the bar's gaps, and dragging one tunes it, one step
+  to undo. Nested corners marks a radius that no longer follows the one around it. Tune together moves the
+  sizes of the same kind that are exactly as big.
 - Color edits the 11 colours and 19 ink strengths. Which strength a text or icon takes is an `InkUse`
   (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
   saved, under `uses` in `component-tokens.json`.

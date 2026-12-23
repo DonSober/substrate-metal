@@ -86,6 +86,8 @@ final class StoryTable {
     motion.headerSpots(frame).firstIndex { $0.column == column }.flatMap { headerPoint($0) }
   }
 
+  func contains(_ point: CGPoint) -> Bool { frame.section.contains(point) }
+
   func pressHeader(_ key: SortKey) { apply(.sort(Self.slot, key)) }
 
   /// Scrolls as the page does from here on: elastic edges, and a spring to either end.
@@ -573,7 +575,8 @@ final class DocTableStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { [AppTokens.SectionHeader.gapBelow] + AppTokens.DocTable.all }
+  /// The gap below it takes another table to see, so Shape and space tunes it.
+  var tokens: [Token] { [AppTokens.SectionHeader.gapBelow] + AppTokens.DocTable.all.filter { $0 != AppTokens.DocTable.gapBelow } }
   var parts: [String] { ["sectionHeader", "tableHeader", "docRow"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette

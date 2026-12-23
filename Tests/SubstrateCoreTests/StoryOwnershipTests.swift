@@ -28,14 +28,14 @@ final class StoryOwnershipTests: XCTestCase {
     }
   }
 
-  /// The plan's "Every component's panel" table: the values each panel edits. SelectionBar's bottom
-  /// inset and DocTable's gap below stay until Shape and space takes them.
+  /// The plan's "Every component's panel" table: the values each panel edits. The page's two gaps,
+  /// between tables and under the selection bar, are Shape and space's.
   func testEveryComponentPanelEditsOnlyItsOwn() {
     let expected = [
-      "icons": 0, "statusIcon": 3, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 10, "selectionBar": 13,
+      "icons": 0, "statusIcon": 3, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 10, "selectionBar": 12,
       "searchField": 4, "periodSelect": 8, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
       "timelineScrubber": 9, "filterMenu": 14, "filterChip": 10, "rowMenu": 2, "commands": 5, "heatmap": 11,
-      "docTable": 13, "morphingTable": 0, "scrollTable": 0,
+      "docTable": 12, "morphingTable": 0, "scrollTable": 0,
     ]
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
     for (id, count) in expected {
@@ -58,6 +58,12 @@ final class StoryOwnershipTests: XCTestCase {
       }
       XCTAssertNotNil(AppMotion.job(of: preset.name), "\(preset.name) has no job")
     }
+  }
+
+  /// Shape and space sorts sizes by name, so a radius named otherwise would drop out of its Radii.
+  func testShapeAndSpaceListsEveryRadius() {
+    let shape = stories.compactMap { $0 as? ShapeView }.first
+    XCTAssertEqual(shape?.listed.filter { ShapeKind($0) == .radius }.count, 13)
   }
 
   func testEveryPartIsAStory() {
