@@ -136,6 +136,8 @@ protocol ComponentStory: AnyObject {
   var styles: [TextToken] { get }
   /// The transitions it plays.
   var motions: [MotionPreset] { get }
+  /// The stories of the components inside it, by id, where their own values are tuned.
+  var parts: [String] { get }
   /// A quiet line under the stage.
   var note: String? { get }
   /// What it chooses among named things.
@@ -201,6 +203,7 @@ extension ComponentStory {
   /// Every value of its own that Save writes.
   var allTokens: [Token] { tokens + paints.flatMap(\.tokens) + styles.flatMap(\.parts) }
   var motions: [MotionPreset] { [] }
+  var parts: [String] { [] }
   var note: String? { nil }
   var swaps: Swaps { Swaps() }
   func contentBounds(in stage: CGRect) -> CGRect? { nil }

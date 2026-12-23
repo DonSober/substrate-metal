@@ -130,7 +130,8 @@ final class FilterMenuStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.Menu.all }
+  var tokens: [Token] { AppTokens.Menu.shared }
+  var parts: [String] { ["filterChip"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
   var motions: [MotionPreset] { menuMotions }
@@ -261,7 +262,8 @@ final class RowMenuStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.Menu.all }
+  var tokens: [Token] { AppTokens.Menu.rowOnly }
+  var parts: [String] { ["filterMenu", "docRow"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu] }
   var motions: [MotionPreset] { menuMotions }
@@ -337,7 +339,8 @@ final class CommandsStory: ComponentStory {
     return CGRect(x: stage.midX - 170, y: stage.midY + 200 - SelectionBarLayout.bottomInset - h, width: 340, height: h)
   }
 
-  var tokens: [Token] { AppTokens.Commands.all + AppTokens.Menu.all }
+  var tokens: [Token] { AppTokens.Commands.all }
+  var parts: [String] { ["filterMenu", "selectionBar"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
   var motions: [MotionPreset] { menuMotions }

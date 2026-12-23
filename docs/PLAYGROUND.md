@@ -14,7 +14,9 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
    `contentBounds`, the part of its stage it draws in.
 2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as
    `RowParts` was) rather than copying it.
-3. Turn its constants into `AppTokens`, each with its help line, and list its `paints` and `styles`. Renders of the app before and after
+3. Turn its constants into `AppTokens`, each with its help line, and list its `paints` and `styles`.
+   A size is in exactly one story's `tokens`: the component that owns it. A story with components
+   inside it lists their stories in `parts`, which its panel shows as links under Made of. Renders of the app before and after
    must be pixel-identical (`tools/glass-baseline.py`).
 4. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`.
 

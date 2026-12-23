@@ -11,7 +11,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class ComponentBrowser {
   /// Every story, by id.
-  private let stories: [String: any ComponentStory]
+  let stories: [String: any ComponentStory]
   /// The sidebar: every story, by tier then name.
   private let infos: [StoryInfo]
   private var storyID = "docRow"
@@ -48,7 +48,7 @@ final class ComponentBrowser {
   }
 
   private var openFolders: Set<String> = [
-    "cb.folder.content", "cb.folder.glass", "cb.folder.tokens", "cb.folder.motion",
+    "cb.folder.content", "cb.folder.glass", "cb.folder.tokens", "cb.folder.parts", "cb.folder.motion",
     "pg.folder.transition", "pg.folder.playback", "pg.folder.stage",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
   ]
@@ -87,6 +87,8 @@ final class ComponentBrowser {
       (StoryTier.allCases.firstIndex(of: $0.tier)!, $0.name) < (StoryTier.allCases.firstIndex(of: $1.tier)!, $1.name)
     }
     missing = StoryFind.scenes().filter { [infos] scene in !infos.contains { $0.name == scene || $0.covers.contains(scene) } }
+    host.storyNamed = { [unowned self] id in stories[id] }
+    host.showStory = { [unowned self] id in show(id) }
     host.showMotion = { [unowned self] name in
       show(MotionPlayground.listing.id)
       story.restore(selection: name, host)

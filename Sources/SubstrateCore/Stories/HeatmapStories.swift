@@ -112,6 +112,7 @@ final class HeatmapStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.Heatmap.all }
+  var parts: [String] { ["timelineScrubber"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     typealias H = AppTokens.HeatPalette

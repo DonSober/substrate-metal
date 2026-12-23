@@ -375,7 +375,7 @@ final class SectionHeaderStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.SectionHeader.all }
+  var tokens: [Token] { AppTokens.SectionHeader.own }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -478,7 +478,8 @@ final class DocTableStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.DocTable.all }
+  var tokens: [Token] { [AppTokens.SectionHeader.gapBelow] + AppTokens.DocTable.all }
+  var parts: [String] { ["sectionHeader", "tableHeader", "docRow"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -545,6 +546,7 @@ final class MorphingTableStory: ComponentStory {
     ] + SortControl.controls(table.sort)
   }
 
+  var parts: [String] { ["docTable"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe), .strength(P.rowHover)]

@@ -51,6 +51,9 @@ final class StoryHost {
   var clip: CGRect = .zero
   /// Opens a transition by name in the Motion story.
   var showMotion: (String) -> Void = { _ in }
+  /// The story with an id, and going to it.
+  var storyNamed: (String) -> (any ComponentStory)? = { _ in nil }
+  var showStory: (String) -> Void = { _ in }
 
   init(settings: StageSettings, panel: PanelControls, reduceMotion: @escaping () -> Bool) {
     self.settings = settings
@@ -198,6 +201,15 @@ extension ComponentStory {
         for token in tokens { tokenRow(b, token) }
       })
     }
+    let parts = parts.compactMap(host.storyNamed)
+    if !parts.isEmpty {
+      sections.append(PanelSection(folder: "cb.folder.parts", title: "Made of") { b in
+        for part in parts {
+          b.listRow("cb.part.\(part.info.id)", part.info.name, detail: "", selected: false,
+                    modified: part.tokens.contains(where: TokenLibrary.shared.isUnsaved))
+        }
+      })
+    }
     if !paints.isEmpty {
       sections.append(PanelSection(folder: "cb.folder.colour", title: "Colour") { [self] b in
         for paint in paints {
@@ -273,6 +285,7 @@ extension ComponentStory {
       for case .color(let c) in paints where c.name == name { return c.help }
       return styles.first { $0.name == name }?.help
     }
+    if id.hasPrefix("cb.part.") { return "Opens its story, where its own values are tuned." }
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
     if id.hasPrefix("cb.glass.") { return "Draws it in this preset, here and in the app." }
     if id.hasPrefix("cb.token.") { return allTokens.first { "cb.token.\($0.name)" == id }?.help }
@@ -316,6 +329,7 @@ extension ComponentStory {
 
   private func press(row id: String, _ host: StoryHost) {
     if id.hasPrefix("cb.motion.") { return host.showMotion(String(id.dropFirst("cb.motion.".count))) }
+    if id.hasPrefix("cb.part.") { return host.showStory(String(id.dropFirst("cb.part.".count))) }
     if id.hasPrefix("cb.glass.") {
       let parts = id.dropFirst("cb.glass.".count).split(separator: ".", maxSplits: 1)
       if parts.count == 2, let surface = GlassSurface(rawValue: String(parts[0])) {

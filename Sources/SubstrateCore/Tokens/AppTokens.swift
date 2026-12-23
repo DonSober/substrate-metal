@@ -35,6 +35,8 @@ public enum AppTokens {
       height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusIcon, statusGap,
       checkbox, checkboxRadius, moreInset,
     ]
+    /// The row's own. The rest are its parts', each tuned in that part's story.
+    static let own: [Token] = [height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset]
   }
 
   /// `SelectionBarLayout` (`.selection-bar*`).
@@ -105,9 +107,12 @@ public enum AppTokens {
     public static let veil = Token("menu.veil", "Veil", 0.6, 0...1, step: 0.05, unit: "",
                               help: "How much of the canvas colour lies behind the rows, so the page under the glass doesn't get in their way. 0 is the bare glass.")
     public static let disabled = Token("menu.disabled", "Dimmed row", 0.4, 0.1...1, step: 0.05, unit: "",
-                              help: "How strong a row you can't pick yet is.")
+                              help: "How strong a row you can't pick yet is, in a row's menu and in ⌘ Actions.")
 
     public static let all: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, offset, drift, stagger, veil, disabled]
+    /// Every menu's, tuned in FilterMenu; and the two that only a row's menu shows.
+    static let shared: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, drift, stagger, veil]
+    static let rowOnly: [Token] = [offset, disabled]
   }
 
   /// What the ⌘ Actions palette adds to a menu.
@@ -173,10 +178,12 @@ public enum AppTokens {
                               help: "The space between the heading's ends and its text.")
     public static let titleGap = Token("sectionHeader.titleGap", "Text gap", 4, 0...16,
                               help: "The space between the title, the divider and the subtitle, and around “to”.")
-    public static let gapBelow = Token("sectionHeader.gapBelow", "Gap below", 12, 0...32,
-                              help: "The space between the heading and its table. It shows in DocTable, not here.")
+    public static let gapBelow = Token("sectionHeader.gapBelow", "Gap under heading", 12, 0...32,
+                              help: "The space between a table's heading and the table.")
 
     public static let all: [Token] = [height, inset, titleGap, gapBelow]
+    /// The heading's own. The gap below it shows in a table, so DocTable tunes it.
+    static let own: [Token] = [height, inset, titleGap]
   }
 
   /// A table's column header (`.doc-th`, `header-tab.ts`).
@@ -377,7 +384,7 @@ public enum AppTokens {
                       tipTitle, tipLabel, tipValue]
   }
 
-  private static let sizes: [Token] = DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
+  static let sizes: [Token] = DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
     + Menu.all + Commands.all + FilterChip.all
     + PeriodBar.all + LayoutToggle.all + SectionHeader.all + TableHeader.all + DocTable.all + Heatmap.all + Timeline.all
   private static let colors: [Token] = (Palette.colors + HeatPalette.colors).flatMap(\.parts)
