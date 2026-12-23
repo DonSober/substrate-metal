@@ -51,6 +51,8 @@ final class StoryHost {
   var copy: ((String) -> Void)?
   /// The panel's visible box, for a row that draws its own control in it.
   var clip: CGRect = .zero
+  /// Opens Type on a text style, with the story that asked on its canvas.
+  var showText: (String) -> Void = { _ in }
   /// Opens Color on a colour or ink strength, with the story that asked on its canvas.
   var showColor: (String) -> Void = { _ in }
   /// Opens a transition by name in the Motion story.
@@ -93,9 +95,15 @@ extension ComponentStory {
   var selection: String? { nil }
 
   var hasUnsaved: Bool {
-    allTokens.contains(where: TokenLibrary.shared.isUnsaved)
+    tokens.contains(where: TokenLibrary.shared.isUnsaved)
       || swaps.glass.contains(where: GlassPresetLibrary.shared.isUnsaved)
       || swaps.inks.contains(where: TokenLibrary.shared.isUnsaved)
+  }
+
+  /// The glass its panel picks presets for: what it draws, less what its parts do, whose panels do.
+  func ownGlass(_ part: (String) -> (any ComponentStory)?) -> [GlassSurface] {
+    let theirs = Set(parts.compactMap(part).flatMap(\.swaps.glass))
+    return swaps.glass.filter { !theirs.contains($0) }
   }
 
   func restore(selection: String, _ host: StoryHost) {}
@@ -164,12 +172,11 @@ extension ComponentStory {
 
   func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection] {
     let controls = controls, tokens = tokens, motions = motions, paints = paints, styles = styles
-    let surfaces = swaps.glass, inks = swaps.inks
+    let surfaces = ownGlass(host.storyNamed), inks = swaps.inks
     var sections = [PanelSection { [self] b in
       b.title(info.name, note: info.tier.rawValue)
-      if !allTokens.isEmpty || !surfaces.isEmpty || !inks.isEmpty {
-        b.buttons([(id: "cb.save", label: "Save", style: .primary), (id: "cb.copy", label: "Copy", style: .plain),
-                   (id: "cb.reset", label: "Reset", style: .plain)])
+      if !tokens.isEmpty {
+        b.buttons([(id: "cb.copy", label: "Copy", style: .plain)])
         if let status = host.status { b.note(status) }
       }
     }]
@@ -213,7 +220,7 @@ extension ComponentStory {
       sections.append(PanelSection(folder: "cb.folder.parts", title: "Made of") { b in
         for part in parts {
           b.listRow("cb.part.\(part.info.id)", part.info.name, detail: "", selected: false,
-                    modified: part.tokens.contains(where: TokenLibrary.shared.isUnsaved))
+                    modified: part.hasUnsaved)
         }
       })
     }
@@ -231,14 +238,10 @@ extension ComponentStory {
       })
     }
     if !styles.isEmpty {
-      sections.append(PanelSection(folder: "cb.folder.text", title: "Text") { [self] b in
+      sections.append(PanelSection(folder: "cb.folder.text", title: "Text") { b in
         for style in styles {
-          let detail = String(format: "%.0f  %g pt", style.weight.value, style.size.value)
-          if b.disclosure("cb.open.\(style.name)", marked(style.label, style.parts), detail: detail,
-                          open: host.openRows.contains(style.name)) {
-            for part in style.parts { tokenRow(b, part) }
-            b.space(DialStyle.gap)
-          }
+          b.listRow("cb.text.\(style.name)", style.label, detail: style.summary, selected: false,
+                    modified: style.parts.contains(where: TokenLibrary.shared.isUnsaved))
         }
       })
     }
@@ -304,12 +307,12 @@ extension ComponentStory {
     }
     if id.hasPrefix("cb.inkset.") { return "Draws it in this strength, here and in the app. Color tunes the strength." }
     if id.hasPrefix("cb.color.") { return "Opens the Color view on this, with this component on its canvas." }
-    if id.hasPrefix("cb.open.") { return styles.first { "cb.open.\($0.name)" == id }?.help }
+    if id.hasPrefix("cb.text.") { return "Opens the Type view on this style, with this component on its canvas." }
     if id.hasPrefix("cb.part.") { return "Opens its story, where its own values are tuned." }
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
     if id.hasPrefix("cb.material.") { return "Opens the Material view on this piece of glass, where its preset is tuned." }
     if id.hasPrefix("cb.glass.") { return "Draws it in this preset, here and in the app." }
-    if id.hasPrefix("cb.token.") { return allTokens.first { "cb.token.\($0.name)" == id }?.help }
+    if id.hasPrefix("cb.token.") { return tokens.first { "cb.token.\($0.name)" == id }?.help }
     return controls.first { "cb.\($0.key)" == id }?.help ?? PanelHelp.browser(id)
   }
 
@@ -318,7 +321,7 @@ extension ComponentStory {
   /// The token a panel row tunes.
   private func token(_ id: String) -> Token? {
     guard id.hasPrefix("cb.token.") else { return nil }
-    return allTokens.first { "cb.token.\($0.name)" == id }
+    return tokens.first { "cb.token.\($0.name)" == id }
   }
 
   func handle(_ event: PanelEvent, _ host: StoryHost) {
@@ -375,23 +378,8 @@ extension ComponentStory {
       host.openRows.formSymmetricDifference([String(id.dropFirst("cb.open.".count))])
       return
     }
-    let tokens = allTokens
+    if id.hasPrefix("cb.text.") { return host.showText(String(id.dropFirst("cb.text.".count))) }
     switch id {
-    case "cb.save":
-      do {
-        var files: [String] = []
-        if !tokens.isEmpty || !swaps.inks.isEmpty {
-          try TokenLibrary.shared.save(AppTokens.all)
-          files.append("component-tokens.json")
-        }
-        if !swaps.glass.isEmpty {
-          try GlassPresetLibrary.shared.saveAssignments()
-          files.append("glass-presets.json")
-        }
-        host.status = "Saved to \(files.joined(separator: " and "))"
-      } catch {
-        host.status = "Couldn't save: \(error.localizedDescription)"
-      }
     case "cb.copy":
       let values = Dictionary(uniqueKeysWithValues: tokens.map { ($0.name, $0.value) })
       let encoder = JSONEncoder()
@@ -400,11 +388,6 @@ extension ComponentStory {
         host.copy?(json)
         host.status = "Copied the tokens as JSON."
       }
-    case "cb.reset":
-      for token in tokens { TokenLibrary.shared.reset(token) }
-      for surface in swaps.glass { GlassPresetLibrary.shared.assign(surface.defaultPreset, to: surface) }
-      for use in swaps.inks { TokenLibrary.shared.set(use: use, to: use.fallback) }
-      host.status = nil
     default:
       set(String(id.dropFirst("cb.".count)), to: 1)
     }

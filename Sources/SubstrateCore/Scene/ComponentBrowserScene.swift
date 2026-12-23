@@ -39,6 +39,13 @@ final class ComponentBrowser {
   /// The Material view, which the platform layer hands an image chooser.
   let material: MaterialView
   private let color: ColorView
+  private let type: TypeView
+  /// The panel shows the list of changes in the story's place.
+  private var showsChanges = false
+  /// What differs from the files, as of `unsavedRevisions`.
+  private var changes: [Change] = []
+  /// The last thing the list did.
+  private var changesStatus: String?
   /// The stage's zoom, shared by every story and reset when the story changes.
   let zoom = StageZoom()
 
@@ -53,6 +60,7 @@ final class ComponentBrowser {
     "pg.folder.transition", "pg.folder.playback", "pg.folder.stage",
     "color.folder.colors", "color.folder.inks", "color.folder.ink", "cb.folder.ink",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
+    "ty.folder.styles",
   ]
 
   // Pointer.
@@ -77,10 +85,11 @@ final class ComponentBrowser {
     host = StoryHost(settings: settings, panel: panel, reduceMotion: env.reduceMotion)
     material = MaterialView(env: env)
     color = ColorView(env: env, table: Self.tablePiece)
+    type = TypeView(env: env, table: Self.tablePiece)
     let all: [any ComponentStory] = [
       IconsStory(), StatusIconStory(), PaidRingStory(),
     ] + Self.components.map { $0(env) } + [
-      MotionPlayground(), material, color,
+      MotionPlayground(), material, color, type,
     ]
     stories = Dictionary(uniqueKeysWithValues: all.map { ($0.info.id, $0) })
     infos = all.map(\.info).sorted {
@@ -94,6 +103,12 @@ final class ComponentBrowser {
       story.restore(selection: name, host)
     }
     color.makeStory = { Self.story($0, $1) }
+    type.makeStory = { Self.story($0, $1) }
+    host.showText = { [unowned self] name in
+      let from = storyID
+      show(type.info.id)
+      type.show(name, from: from)
+    }
     host.showColor = { [unowned self] name in
       let from = storyID
       show(color.info.id)
@@ -122,11 +137,12 @@ final class ComponentBrowser {
     return components.lazy.map { $0(env) }.first { $0.info.id == id }
   }
 
-  /// Color's table, drawing with what a table and its heading do.
+  /// A view's table, drawing with what a table and its heading do.
   private static func tablePiece(_ env: StoryEnvironment) -> TablePiece {
     let row = DocRowStory(env), heading = SectionHeaderStory(env)
     let more = AppTokens.Inks.tableMore
-    return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: row.paints + heading.paints)
+    return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: row.paints + heading.paints,
+                      styles: row.styles + heading.styles + [AppTokens.Text.header])
   }
 
   /// The story showing.
@@ -137,7 +153,7 @@ final class ComponentBrowser {
   static let sidebarWidth: CGFloat = 200
   private static let inset: CGFloat = 16
   /// The sidebar's Undo and Redo, below its list.
-  private static let footerHeight: CGFloat = 82
+  private static let footerHeight: CGFloat = 122
   /// Its title and search field, above the list.
   private static let headerHeight: CGFloat = 84
 
@@ -155,7 +171,7 @@ final class ComponentBrowser {
   private func panel(in area: CGRect) -> CGRect {
     let maxH = area.height - Self.inset * 2
     return CGRect(x: area.maxX - Self.inset - DialStyle.panelWidth, y: area.minY + Self.inset, width: DialStyle.panelWidth,
-                  height: max(120, min(maxH, max(0, panel.contentHeight(story.panelID) - 6) + 20 + help.footerHeight)))
+                  height: max(120, min(maxH, max(0, panel.contentHeight(panelID) - 6) + 20 + help.footerHeight)))
   }
 
   // MARK: Drawing
@@ -179,14 +195,31 @@ final class ComponentBrowser {
     hits = collected
   }
 
-  /// Finds the stories with something to save, when a value or a file has changed. While S is held
+  /// Finds what there is to save, when a value or a file has changed. While S is held
   /// they stay as they were: the app is only showing the saved values.
   private func findUnsaved() {
     let revisions = [TokenLibrary.shared.revision, MotionLibrary.shared.revision, GlassPresetLibrary.shared.revision]
     guard tuned == nil, revisions != unsavedRevisions else { return }
     unsavedRevisions = revisions
     unsaved = Set(stories.filter { $0.value.hasUnsaved }.keys)
+    changes = Change.between(.saved, .current, names: names)
   }
+
+  /// What each token is called in the list of changes, by its name.
+  private lazy var names: [String: String] = {
+    var names: [String: String] = [:]
+    for story in stories.values {
+      for token in story.tokens { names[token.name] = "\(story.info.name) · \(token.label)" }
+    }
+    for color in AppTokens.namedColors {
+      for part in color.parts { names[part.name] = "\(color.label) · \(part.label)" }
+    }
+    for strength in AppTokens.strengths { names[strength.name] = "\(strength.label) · Strength" }
+    for style in AppTokens.Text.all {
+      for part in style.parts { names[part.name] = "\(style.label) · \(part.label)" }
+    }
+    return names
+  }()
 
   private func drawSidebar(_ ctx: RenderContext, _ rect: CGRect, hovered: String?, into hits: inout [DialHit]) {
     DialBuilder.card(ctx, rect)
@@ -266,6 +299,9 @@ final class ComponentBrowser {
                 fill: DialStyle.border)
     let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
                         top: area.minY + 11, clip: area, hovered: hovered, panel: panel, help: PanelHelp.browser)
+    let count = changes.count
+    b.buttons([(id: "changes.open", label: count == 0 ? "Changes" : "Save \(count) \(count == 1 ? "change" : "changes")…",
+                style: count == 0 ? .plain : .primary)])
     b.buttons([(id: "cb.undo", label: "Undo", style: history.canUndo ? .plain : .disabled),
                (id: "cb.redo", label: "Redo", style: history.canRedo ? .plain : .disabled)])
     let x = rect.minX + DialStyle.insetX + 2, midY = b.y + 9
@@ -288,14 +324,14 @@ final class ComponentBrowser {
     DialBuilder.card(ctx, rect)
     let clip = help.content(of: rect)
     host.clip = clip
-    let sections = story.sections(ctx, host)
+    let sections = showsChanges ? changeSections() : story.sections(ctx, host)
     var rows: [DialHit] = []
     var drawn: [DialControl] = []
-    panel.scroll(ctx, story.panelID, box: clip) { offset in
+    panel.scroll(ctx, panelID, box: clip) { offset in
       let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
                           top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panel,
                           pressed: story.pressedControl, entry: entry,
-                          help: { [host] id in story.help(id, host) })
+                          help: { [host] id in id.hasPrefix("changes.") ? PanelHelp.changes(id) : story.help(id, host) })
       let start = b.y
       ctx.withClip(clip) {
         for section in sections {
@@ -314,6 +350,83 @@ final class ComponentBrowser {
     help.draw(ctx, panel: rect, controls: drawn, outside: story.stripControls, pointer: pointer,
               pressed: story.pressedControl != nil || panel.isDragging)
     hits.append(contentsOf: rows)
+  }
+
+  private var panelID: String { showsChanges ? "changes.panel" : story.panelID }
+
+  // MARK: The list of changes
+
+  /// Everything that differs from the files, from any view, each with Revert and Built-in value; then
+  /// what is saved but differs from the app's built-in values.
+  private func changeSections() -> [PanelSection] {
+    let changes = changes, saved = Tuning.saved, builtIn = Tuning.builtIn(keeping: saved)
+    let awayFromBuiltIn = Set(Change.between(.builtIn(keeping: .current), .current, names: names).map(\.id))
+    let listed = Set(changes.map(\.id))
+    let older = Change.between(builtIn, saved, names: names).filter { !listed.contains($0.id) }
+    var sections = [PanelSection { [self] b in
+      b.title("Changes", note: changes.isEmpty ? "Nothing unsaved" : "\(changes.count) unsaved")
+      b.buttons([(id: "changes.save", label: "Save", style: changes.isEmpty ? .disabled : .primary),
+                 (id: "changes.copy", label: "Copy", style: changes.isEmpty ? .disabled : .plain),
+                 (id: "changes.done", label: "Done", style: .plain)])
+      if let changesStatus { b.note(changesStatus) }
+    }]
+    sections.append(PanelSection { b in
+      for change in changes {
+        b.space(4)
+        b.note(change.title, color: DialStyle.textPrimary)
+        b.note("\(change.from) → \(change.to)")
+        b.buttons([(id: "changes.revert.\(change.id)", label: "Revert", style: .plain),
+                   (id: "changes.builtIn.\(change.id)", label: "Built-in value",
+                    style: awayFromBuiltIn.contains(change.id) ? .plain : .disabled)], about: change.title)
+      }
+    })
+    if !older.isEmpty {
+      sections.append(PanelSection(folder: "changes.folder.saved", title: "Saved, not built-in (\(older.count))") { b in
+        for change in older {
+          b.space(4)
+          b.note(change.title, color: DialStyle.textPrimary)
+          b.note("\(change.from) → \(change.to)")
+          b.buttons([(id: "changes.builtIn.\(change.id)", label: "Built-in value", style: .plain)], about: change.title)
+        }
+      })
+    }
+    return sections
+  }
+
+  private func pressChanges(_ id: String) {
+    func rest(of prefix: String) -> String? { id.hasPrefix(prefix) ? String(id.dropFirst(prefix.count)) : nil }
+    if let key = rest(of: "changes.revert.") {
+      changes.first { $0.id == key }?.restore(from: .saved)
+      changesStatus = nil
+      return
+    }
+    if let key = rest(of: "changes.builtIn.") {
+      let saved = Tuning.saved, builtIn = Tuning.builtIn(keeping: saved)
+      let change = changes.first { $0.id == key }
+        ?? Change.between(builtIn, saved, names: names).first { $0.id == key }
+      change?.restore(from: builtIn)
+      changesStatus = nil
+      return
+    }
+    switch id {
+    case "changes.open": showsChanges.toggle()
+    case "changes.done": showsChanges = false
+    case "changes.copy":
+      host.copy?(Change.text(changes))
+      changesStatus = "Copied the list."
+    case "changes.save":
+      do {
+        changesStatus = "Saved to \(try Tuning.save().joined(separator: " and "))"
+      } catch {
+        changesStatus = "Couldn't save: \(error.localizedDescription)"
+      }
+    default: break
+    }
+    if id == "changes.open" {
+      story.endTextEditing()
+      changesStatus = nil
+      panel.scroll("changes.panel", to: 0)
+    }
   }
 
   // MARK: Frames
@@ -461,6 +574,10 @@ final class ComponentBrowser {
       revisit(event.modifiers.contains(.shift) ? history.redo : history.undo)
       return true
     }
+    if showsChanges, event.keyCode == InputMap.escapeKeyCode {
+      showsChanges = false
+      return true
+    }
     return story.key(event)
   }
 
@@ -502,6 +619,7 @@ final class ComponentBrowser {
 
   /// Leaves the search and shows `id`, the whole list back round it.
   private func endFind(at id: String) {
+    showsChanges = false
     find.end()
     show(id)
     revealing = id
@@ -589,6 +707,7 @@ final class ComponentBrowser {
       openFolders.formSymmetricDifference([id])
       return
     }
+    if id.hasPrefix("changes.") { return pressChanges(id) }
     switch id {
     case "cb.undo": revisit(history.undo)
     case "cb.redo": revisit(history.redo)

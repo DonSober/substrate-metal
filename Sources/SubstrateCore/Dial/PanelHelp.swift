@@ -20,9 +20,7 @@ enum PanelHelp {
   }
 
   private static let color: [String: String] = [
-    "color.save": "Writes the colours and ink strengths to component-tokens.json, and the glass links to glass-presets.json.",
     "color.copy": "Copies the colours and ink strengths as JSON.",
-    "color.reset": "Puts every colour and ink strength back to its built-in value. Glass links stay.",
     "color.back": "Back to every colour, or to the story whose link brought you here.",
     "color.folder.colors": "The named colours. A change shows everywhere the colour is used.",
     "color.folder.inks": "How strongly the ink, or white, shows in each place.",
@@ -31,13 +29,25 @@ enum PanelHelp {
 
   static func motion(_ id: String) -> String? { motion[id] }
 
+  /// The list of changes.
+  static func changes(_ id: String) -> String? {
+    if id.hasPrefix("changes.revert.") { return "Goes back to what's saved." }
+    if id.hasPrefix("changes.builtIn.") { return "Puts the value the app is built with back. Save to keep it." }
+    switch id {
+    case "changes.open": return "Lists everything that differs from the saved files, from every view."
+    case "changes.save": return "Writes the files that hold something unsaved, and only those."
+    case "changes.copy": return "Copies the list as text."
+    case "changes.done": return "Back to this story's panel."
+    case "changes.folder.saved": return "What the files hold that differs from the app's built-in values."
+    default: return nil
+    }
+  }
+
   /// The rows every component story shares; its own controls and tokens carry their help.
-  static func browser(_ id: String) -> String? { browser[id] }
+  static func browser(_ id: String) -> String? { browser[id] ?? changes(id) }
 
   private static let glass: [String: String] = [
-    "gl.save": "Writes the presets to glass-presets.json, which the app loads at launch.",
     "gl.copy": "Copies the presets as JSON.",
-    "gl.reset": "Puts the built-in presets back to their built-in values. Your own presets stay.",
     "gl.folder.presets": "The named glass styles. ⌘-click a piece on the canvas to pick which one it is drawn in.",
     "gl.new": "A new preset, starting as a copy of this one.",
     "gl.delete": "Removes this preset. Surfaces that had it go back to their default.",
@@ -79,7 +89,6 @@ enum PanelHelp {
     "gl.frostMacro": "0 is completely clear, 1 is regular frosted glass. Sets the blurs, the Face values and the edge bleed together, replacing your own changes to them.",
     "gl.back": "Back to the presets, or to the story whose link brought you here.",
     "cv.putBack": "Puts every piece back where it started.",
-    "gl.resetPreset": "A built-in preset goes back to its built-in values; one of yours to its saved ones.",
     "gl.fringes": "Spectrum: every colour, with green and magenta on thin strokes.\nWarm/cool: only red to yellow and blue to cyan.\nNeeds Dispersion above 0.",
     "gl.lightAngle": "Where the light comes from: 0° is above, 90° the right.",
   ]
@@ -109,16 +118,13 @@ enum PanelHelp {
     "pg.staggerFrom": "Which bar in the Stagger lane moves first.",
     "pg.replay": "Plays it again from the start.",
     "pg.toggle": "Plays it to the other end, from wherever it is.",
-    "pg.save": "Writes every transition to motion-presets.json, which the app loads at launch.",
     "pg.copy": "Copies this transition as JSON.",
     "pg.newPattern": "Copies this transition into a new pattern of your own.",
-    "pg.reset": "Puts an app transition back to its built-in value, or deletes a pattern.",
+    "pg.delete": "Deletes a pattern of yours.",
   ]
 
   private static let browser: [String: String] = [
-    "cb.save": "Writes every component's tokens to component-tokens.json, which the app loads at launch.",
     "cb.copy": "Copies this component's tokens as JSON.",
-    "cb.reset": "Puts this component's tokens, colours and text back to their built-in values. Colours shared with other components go back there too. The saved file stays until you save again.",
     "cb.folder.content": "What the canvas shows, and in what state. Nothing here is saved.",
     "cb.folder.tokens": "The component's design values. Changes reach the whole app at once.",
     "cb.folder.colour": "The colours the component is drawn in. Most are shared, so a change shows everywhere the colour is used.",

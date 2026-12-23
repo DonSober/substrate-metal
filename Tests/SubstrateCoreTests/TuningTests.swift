@@ -102,16 +102,19 @@ final class TuningTests: XCTestCase {
     XCTAssertEqual(loaded.presetID(for: .searchField), own)
   }
 
-  func testSavingAssignmentsLeavesTuningUnsaved() throws {
+  /// Revert in the list at Save puts one value back; reverting the wrong one, or more than one,
+  /// would lose tuning without a word.
+  func testRevertingOneChangeKeepsTheOthers() throws {
+    let before = Tuning.current
     let own = try tune()
-    let file = temporaryFile()
-    try GlassPresetLibrary.shared.saveAssignments(to: file)
+    let changes = Change.between(before, .current, names: [:])
+    let merge = try XCTUnwrap(changes.first { $0.id == "glass.house.merge" })
 
-    let loaded = GlassPresetLibrary()
-    try loaded.load(Data(contentsOf: file))
-    XCTAssertEqual(loaded.presetID(for: .searchField), own, "the assignment, and the preset it needs")
-    XCTAssertEqual(loaded.preset("house")?.style, GlassPreset.house.style)
-    XCTAssertTrue(GlassPresetLibrary.shared.isUnsaved("house"))
+    merge.restore(from: before)
+
+    let left = Change.between(before, .current, names: [:]).map(\.id)
+    XCTAssertEqual(left, changes.map(\.id).filter { $0 != merge.id })
+    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .searchField), own)
   }
 
   private func temporaryFile() -> URL {

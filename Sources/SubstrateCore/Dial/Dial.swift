@@ -308,8 +308,9 @@ final class DialBuilder {
   /// `disabled`: dim, and can't be pressed.
   enum ButtonStyle { case plain, primary, disabled }
 
-  /// `.dialkit-button`s side by side, sharing the row.
-  func buttons(_ items: [(id: String, label: String, style: ButtonStyle)]) {
+  /// `.dialkit-button`s side by side, sharing the row. `about`: what they act on, added to their
+  /// names where the same labels repeat down a list.
+  func buttons(_ items: [(id: String, label: String, style: ButtonStyle)], about: String? = nil) {
     let h: CGFloat = 34
     let row = CGRect(x: x, y: y, width: width, height: h)
     let gap: CGFloat = 6
@@ -338,7 +339,9 @@ final class DialBuilder {
       explain(item.id, rect)
       if item.style != .disabled {
         register(item.id, rect, .button)
-        if isVisible(rect) { panel.button(ctx, item.id, label: item.label, frame: rect, clip: clip) }
+        if isVisible(rect) {
+          panel.button(ctx, item.id, label: about.map { "\(item.label): \($0)" } ?? item.label, frame: rect, clip: clip)
+        }
       }
     }
     y = row.maxY + DialStyle.gap

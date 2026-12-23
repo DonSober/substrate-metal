@@ -152,8 +152,7 @@ final class MaterialView: SystemView {
     var sections = [PanelSection { [self] b in
       b.title(picked?.item.name ?? info.name, note: picked == nil ? "\(library.presets.count) presets" : info.name)
       var buttons: [(id: String, label: String, style: DialBuilder.ButtonStyle)] = [
-        (id: "gl.save", label: "Save", style: .primary), (id: "gl.copy", label: "Copy", style: .plain),
-        (id: "gl.reset", label: "Reset", style: .plain),
+        (id: "gl.copy", label: "Copy", style: .plain),
       ]
       if picked != nil || cameFrom != nil { buttons.insert((id: "gl.back", label: "Back", style: .plain), at: 0) }
       b.buttons(buttons)
@@ -181,8 +180,7 @@ final class MaterialView: SystemView {
                     selected: p.id == preset.id, modified: library.isUnsaved(p.id))
         }
         b.buttons([(id: "gl.new", label: "Duplicate", style: .plain),
-                   (id: "gl.delete", label: "Delete", style: preset.isBuiltIn ? .disabled : .plain),
-                   (id: "gl.resetPreset", label: "Revert", style: .plain)])
+                   (id: "gl.delete", label: "Delete", style: preset.isBuiltIn ? .disabled : .plain)])
         guard !preset.isBuiltIn else { return editsName = false }
         let frame = b.reserve("gl.name", height: 28)
         guard frame.intersects(host.clip) else { return editsName = false }
@@ -511,24 +509,11 @@ final class MaterialView: SystemView {
     case "bd.image.clear":
       canvas.backdrop.image = nil
       canvas.backdrop.imageName = nil
-    case "gl.resetPreset":
-      library.reset(preset.id)
-      status = nil
-    case "gl.save":
-      do {
-        try library.save()
-        status = "Saved to glass-presets.json"
-      } catch {
-        status = "Couldn't save: \(error.localizedDescription)"
-      }
     case "gl.copy":
       if let data = try? library.encoded(), let json = String(data: data, encoding: .utf8) {
         host.copy?(json)
         status = "Copied the presets as JSON."
       }
-    case "gl.reset":
-      for preset in GlassPreset.builtIns { library.reset(preset.id) }
-      status = nil
     default:
       break
     }

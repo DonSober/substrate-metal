@@ -207,8 +207,6 @@ extension ComponentStory {
   var tokens: [Token] { [] }
   var paints: [Paint] { [] }
   var styles: [TextToken] { [] }
-  /// Every value of its own that Save writes. Its colours and ink strengths are Color's.
-  var allTokens: [Token] { tokens + styles.flatMap(\.parts) }
   var motions: [MotionPreset] { [] }
   var parts: [String] { [] }
   var note: String? { nil }

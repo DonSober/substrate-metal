@@ -409,6 +409,7 @@ final class CommandsStory: ComponentStory {
 /// A row's menu on its own, held open: the canvas's look at a menu panel and its highlight.
 @MainActor
 final class MenuPiece: ComponentStory {
+  var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
   let info = StoryInfo(id: "menuPiece", name: "Menu", tier: .component, description: "A row's menu, held open.")
   let swaps = Swaps(glass: [.menuPanel, .menuHighlight],
                     inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd])
