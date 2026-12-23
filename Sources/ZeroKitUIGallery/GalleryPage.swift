@@ -4,10 +4,10 @@ import ZeroKitMac
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// The page controller, and the pattern for one: render parts between `begin` and `end`, forward
-/// input a line at a time. Its tabs show one page of components at a time.
+/// The page controller, and the pattern for one: conform to `ZeroKitUIPage`, and render parts between
+/// `begin` and `end`. Its tabs show one page of components at a time.
 @MainActor
-final class GalleryPage: ZeroKitPageController {
+final class GalleryPage: ZeroKitUIPage {
   static let size = CGSize(width: 700, height: 520)
   static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus"]
   let ui = ZeroKitRenderer()
@@ -70,30 +70,11 @@ final class GalleryPage: ZeroKitPageController {
     ui.end()
   }
 
-  // MARK: Forwarding
+  // MARK: Input
 
-  var componentRuntime: UIRuntime? { ui.runtime }
-  func step(dt: Float, viewportPt: CGSize, now: CFTimeInterval) -> Bool { ui.step(dt: Double(dt), now: now) }
-  func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
-    ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers)
-  }
-  func handlePointerDrag(pointPt: CGPoint) { ui.pointerDragged(to: pointPt) }
-  func handlePointerUp(pointPt: CGPoint) { ui.pointerUp(at: pointPt) }
-  func handleHover(id: String?, pointerPt: CGPoint?) { ui.pointerMoved(to: pointerPt) }
-  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum, modifiers: scrollModifiers())
-  }
-  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, modifiers: scrollModifiers())
-  }
-  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
-                              cancelled: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dx: deltaX, isPrecise: isPrecise, began: began, ended: ended || cancelled, isMomentum: isMomentum, modifiers: scrollModifiers())
-  }
-  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dx: deltaX, isPrecise: isPrecise, began: began, ended: ended, modifiers: scrollModifiers())
-  }
-  /// The canvas doesn't pass these on.
+  // `ZeroKitUIPage` forwards it all to the parts. What's here is what this page does besides.
+
+  /// The checks set their own.
   var scrollModifiers: () -> KeyModifiers = {
     let flags = NSEvent.modifierFlags
     return flags.contains(.command) ? .command : flags.contains(.control) ? .control : []
@@ -111,15 +92,4 @@ final class GalleryPage: ZeroKitPageController {
   func handleAction(id: String, pointPt: CGPoint, modifiers: KeyModifiers, clickCount: Int) {
     if id == "plain" { controls.plainPresses += 1 } else { ui.press(id) }
   }
-  func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
-    ui.secondaryDown(at: pointPt) ? nil : defaultMenu
-  }
-  func cancelActiveGestures() { ui.runtime.cancelInput() }
-
-  // The canvas types into whatever part the runtime has focused.
-  var activeTextInputContext: ActiveTextInputContext? {
-    ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline) }
-  }
-  func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
-  func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }
 }

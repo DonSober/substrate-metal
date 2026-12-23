@@ -16,6 +16,13 @@ import Foundation
   fileprivate var optionListeners: [@MainActor (Options) -> Void] = []
   private var asked: [AnyKeyPath: Int] = [:]
   private var changing: [AnyKeyPath: Any] = [:]
+  /// A controlled value a change asked for that the owner hasn't answered, so the next command in the
+  /// same turn builds on it.
+  private var requested: [AnyKeyPath: Any] = [:]
+  private var stopForgetting: Cleanup?
+  /// Whether any option is a binding, and how to take a new look at them.
+  fileprivate var isLive = false
+  fileprivate var lookAgain: (@MainActor () -> Void)?
 
   init(id: String, options: Options, store: Store<State>, host: any UIHost) {
     self.id = id
@@ -25,6 +32,25 @@ import Foundation
   }
 
   public var state: State { store.state }
+
+  /// The value a command should build on: what's on screen, or what a change just asked a controlled
+  /// owner for. Never draw this, since the owner may still refuse it.
+  public func latest<Value: Equatable>(_ key: KeyPath<State, Value>) -> Value {
+    requested[key].flatMap { $0 as? Value } ?? store.state[keyPath: key]
+  }
+
+  /// Takes the values bindings have now. Does nothing without one.
+  func refresh() {
+    if isLive { lookAgain?() }
+  }
+
+  /// The owner answered.
+  fileprivate func answered() {
+    requested = [:]
+    stopForgetting?()
+    stopForgetting = nil
+  }
+
   public func ref(_ slot: String, _ key: String = "") -> PartRef { PartRef(id, slot, key) }
   /// Runs after new options are in place and synced.
   public func onOptions(_ body: @escaping @MainActor (Options) -> Void) { optionListeners.append(body) }
@@ -55,16 +81,24 @@ import Foundation
     if let current = changing[key], current as? Value == value { return false }
     let ask = (asked[key] ?? 0) + 1
     asked[key] = ask
-    guard store.state[keyPath: key] != value else { return false }
+    guard latest(key) != value else { return false }
     let details = ChangeDetails(reason: reason, event: event, source: source)
     let isControlled = options[keyPath: control].isControlled
+    let before = options[keyPath: control].value
     let outer = changing[key]
     changing[key] = value
     defer { changing[key] = outer }
     options[keyPath: control].onChange?(value, details)
-    if !details.isCanceled, !isControlled, asked[key] == ask {
-      store.update { $0[keyPath: key] = value }
+    if !details.isCanceled, asked[key] == ask {
+      if !isControlled {
+        store.update { $0[keyPath: key] = value }
+      } else if options[keyPath: control].value == before {
+        // The owner hasn't taken it yet. Until it answers, or the next step, build on it.
+        requested[key] = value
+        if stopForgetting == nil { stopForgetting = host.after(0) { [weak self] in self?.answered() } }
+      }
     }
+    refresh()
     return !details.isCanceled
   }
 
@@ -116,27 +150,49 @@ extension Part: HasProps { var anyProps: Any { props } }
 @MainActor public final class PrimitiveInstance<Options, State: Equatable, Api, Slots> {
   public let id: String
   public let primitive: Primitive<Options, State, Api, Slots>
-  public let api: Api
+  private let boundApi: Api
   let context: PrimitiveContext<Options, State>
   private var isDestroyed = false
 
   init(id: String, primitive: Primitive<Options, State, Api, Slots>, host: any UIHost, options: Options) {
+    LiveControls.wereRead = false
     var state = primitive.state(options)
     primitive.sync(options, &state)
+    let isLive = LiveControls.wereRead
     self.id = id
     self.primitive = primitive
     context = PrimitiveContext(id: id, options: options, store: Store(state), host: host)
-    api = primitive.api(context)
+    context.isLive = isLive
+    boundApi = primitive.api(context)
+    context.lookAgain = { [weak context] in
+      guard let context else { return }
+      var next = context.state
+      primitive.sync(context.options, &next)
+      guard next != context.state else { return }
+      context.answered()
+      context.store.update { $0 = next }
+      for listener in context.optionListeners { listener(context.options) }
+    }
     context.destroys.append(context.store.subscribe { [weak host] _, _ in host?.invalidate() })
   }
 
-  public var state: State { context.store.state }
+  public var api: Api {
+    context.refresh()
+    return boundApi
+  }
+  public var state: State {
+    context.refresh()
+    return context.store.state
+  }
   public var options: Options { context.options }
   public func subscribe(_ body: @escaping @MainActor (State, State) -> Void) -> Cleanup { context.store.subscribe(body) }
 
   public func setOptions(_ options: Options) {
     context.options = options
+    context.answered()
+    LiveControls.wereRead = false
     context.store.update { primitive.sync(options, &$0) }
+    context.isLive = LiveControls.wereRead
     for listener in context.optionListeners { listener(options) }
   }
 
@@ -147,11 +203,13 @@ extension Part: HasProps { var anyProps: Any { props } }
   ) -> Part<State, Api, Props> {
     let definition = primitive.slots[keyPath: slot]
     let ref = PartRef(id, definition.name, key)
+    context.refresh()
     if let found = context.parts[ref] as? Part<State, Api, Props> {
       found.props = props
       return found
     }
-    let part = Part(ref: ref, slot: definition, props: props, api: api, store: context.store, host: context.host) {
+    let part = Part(ref: ref, slot: definition, props: props, api: boundApi, store: context.store, host: context.host,
+                    refresh: { [weak context] in context?.refresh() }) {
       [weak context] in context?.parts[$0] = nil
     }
     context.parts[ref] = part

@@ -94,12 +94,17 @@ public struct PaginationState: Equatable {
   /// Goes to a page, clamped. Returns false when that was canceled or it's there already.
   @discardableResult public func setPage(_ page: Int, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     let target = min(max(page, 1), context.state.pageCount)
-    return target != self.page && context.change(\.wanted, \.page, to: target, reason: reason, event: event)
+    return context.change(\.wanted, \.page, to: target, reason: reason, event: event)
   }
   /// Returns false at the end it goes to.
   @discardableResult public func go(_ step: PaginationStep, reason: ChangeReason = .imperative,
                                     event: InputEvent? = nil) -> Bool {
-    context.state.target(step).map { setPage($0, reason: reason, event: event) } ?? false
+    latestState.target(step).map { setPage($0, reason: reason, event: event) } ?? false
+  }
+  private var latestState: PaginationState {
+    var state = context.state
+    state.wanted = context.latest(\.wanted)
+    return state
   }
   fileprivate var options: PaginationOptions { context.options }
 }

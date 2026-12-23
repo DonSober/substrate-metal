@@ -289,14 +289,14 @@ public struct PopupState: Equatable {
   /// How many are open above it, one from inside the other.
   public internal(set) var stack = 0
 
-  public init(_ options: PopupOptions, kind: PopupKind) {
+  @MainActor public init(_ options: PopupOptions, kind: PopupKind) {
     open = options.open.start
     phase = open ? .shown : .hidden
     modality = options.modality ?? kind.modality
   }
 
   /// For a primitive's `sync`.
-  public mutating func sync(_ options: PopupOptions, kind: PopupKind) {
+  @MainActor public mutating func sync(_ options: PopupOptions, kind: PopupKind) {
     options.open.sync(&open)
     modality = options.modality ?? kind.modality
   }

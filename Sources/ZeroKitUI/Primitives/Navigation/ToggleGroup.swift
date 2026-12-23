@@ -85,11 +85,12 @@ import Foundation
     @discardableResult public func toggle(
       _ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil
     ) -> Bool {
-      let isPressed = isPressed(key)
+      let current = context.latest(\.value)
+      let isPressed = current.contains(key)
       guard isPressed || item(key) != nil, !isDisabled(key) else { return false }
       let options = context.options
       if isPressed, !options.allowsMultiple, !options.isDeselectable { return false }
-      let others = options.allowsMultiple ? value.filter { $0 != key } : []
+      let others = options.allowsMultiple ? current.filter { $0 != key } : []
       return setValue(isPressed ? others : others + [key], reason: reason, event: event)
     }
 

@@ -51,7 +51,7 @@ import Foundation
       onHighlight: { key, details in if let key { flags.onHighlight(key, details.event) } }))
     self.list = list
     selection = Selection(
-      keys: { [unowned context] in context.state.selected },
+      keys: { [unowned context] in context.latest(\.selected) },
       set: { [unowned context] in context.change(\.selected, \.selection, to: $0, reason: $1, event: $2) },
       order: { list.visibleKeys }, allowsMultiple: { [unowned context] in context.options.mode == .multiple },
       isSelectable: { [unowned context] in context.options.mode != .none && !flags.isDisabled($0) })
@@ -155,10 +155,10 @@ import Foundation
   }
   /// Opens a branch, loading its children first when it has none and they can load.
   @discardableResult public func expand(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    if isExpanded(key), loads[key] == nil { return false }
+    if context.latest(\.expanded).contains(key), loads[key] == nil { return false }
     guard collection.isBranch(key) || !collection.has(key) else { return false }
     if needsLoad(key) { return load(key, reason, event) }
-    let changed = setExpanded(state.expanded + [key], reason: reason, event: event)
+    let changed = setExpanded(context.latest(\.expanded) + [key], reason: reason, event: event)
     if changed { sayIfFocused(.expanded, key) }
     return changed
   }
@@ -167,31 +167,31 @@ import Foundation
     deep.remove(key)
     cancelLoad(key)
     if stepInto?.branch == key { stepInto = nil }
-    guard isExpanded(key) else { return false }
-    let changed = setExpanded(state.expanded.filter { $0 != key }, reason: reason, event: event)
+    guard context.latest(\.expanded).contains(key) else { return false }
+    let changed = setExpanded(context.latest(\.expanded).filter { $0 != key }, reason: reason, event: event)
     if changed { sayIfFocused(.collapsed, key) }
     return changed
   }
   @discardableResult public func toggle(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    isExpanded(key) ? collapse(key, reason: reason, event: event) : expand(key, reason: reason, event: event)
+    context.latest(\.expanded).contains(key) ? collapse(key, reason: reason, event: event) : expand(key, reason: reason, event: event)
   }
   /// Opens a branch and everything in it, now and as it loads.
   @discardableResult public func expandDeep(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     deep.insert(key)
     let branches = ([key] + collection.descendants(of: key)).filter { collection.isBranch($0) && !needsLoad($0) }
-    let changed = setExpanded(state.expanded + branches, reason: reason, event: event)
+    let changed = setExpanded(context.latest(\.expanded) + branches, reason: reason, event: event)
     if needsLoad(key) { load(key, reason, event) }
     return changed
   }
   @discardableResult public func collapseDeep(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     let below = Set([key] + collection.descendants(of: key))
     deep.subtract(below)
-    return setExpanded(state.expanded.filter { !below.contains($0) }, reason: reason, event: event)
+    return setExpanded(context.latest(\.expanded).filter { !below.contains($0) }, reason: reason, event: event)
   }
   /// Opens every branch, now and as they load.
   @discardableResult public func expandAll(reason: ChangeReason = .imperative) -> Bool {
     isDeepEverywhere = true
-    return setExpanded(state.expanded + collection.keys.filter { collection.isBranch($0) && !needsLoad($0) }, reason: reason)
+    return setExpanded(context.latest(\.expanded) + collection.keys.filter { collection.isBranch($0) && !needsLoad($0) }, reason: reason)
   }
   @discardableResult public func collapseAll(reason: ChangeReason = .imperative) -> Bool {
     isDeepEverywhere = false
@@ -208,7 +208,7 @@ import Foundation
   /// Presses an item's checkbox.
   @discardableResult public func toggleChecked(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     guard options.isCheckable, !isDisabled(key) else { return false }
-    let next = toggleTreeChecked(collection, state.checked, key, strategy: options.checkStrategy) { !isDisabled($0) }
+    let next = toggleTreeChecked(collection, context.latest(\.checked), key, strategy: options.checkStrategy) { !isDisabled($0) }
     return setChecked(next, reason: reason, event: event)
   }
 
@@ -226,7 +226,7 @@ import Foundation
     guard collection.has(key) else { return }
     let hidden = collection.ancestors(of: key).filter { !isExpanded($0) }
     revealing = key
-    if !hidden.isEmpty, !setExpanded(state.expanded + hidden) { revealing = nil }
+    if !hidden.isEmpty, !setExpanded(context.latest(\.expanded) + hidden) { revealing = nil }
     landReveal()
   }
   private func landReveal() {
@@ -259,12 +259,12 @@ import Foundation
         !old.has(key) && collection.isBranch(key) && !needsLoad(key)
           && (isDeepEverywhere || collection.ancestors(of: key).contains(where: deep.contains))
       }
-      if !added.isEmpty { setExpanded(state.expanded + added) }
+      if !added.isEmpty { setExpanded(context.latest(\.expanded) + added) }
     }
     // A new current item, or data arriving for one, opens what's around it.
     if let key = options.current, key != current || (!old.has(key) && collection.has(key)) {
       let hidden = collection.ancestors(of: key).filter { !isExpanded($0) }
-      if !hidden.isEmpty { setExpanded(state.expanded + hidden) }
+      if !hidden.isEmpty { setExpanded(context.latest(\.expanded) + hidden) }
     }
     current = options.current
     settle()
@@ -309,7 +309,7 @@ import Foundation
       }
       guard isLoaded else { return say(.loadFailed, key) }
       loaded.insert(key)
-      setExpanded(state.expanded + [key], reason: reason, event: event)
+      setExpanded(context.latest(\.expanded) + [key], reason: reason, event: event)
       landStep()
     }
     return false
@@ -453,7 +453,7 @@ import Foundation
     if input.characters == "*" {
       let siblings = collection.children(of: collection.parent(of: key))
         .filter { collection.isBranch($0) && !isDisabled($0) && !needsLoad($0) }
-      setExpanded(state.expanded + siblings, reason: .listNavigation, event: event)
+      setExpanded(context.latest(\.expanded) + siblings, reason: .listNavigation, event: event)
       return true
     }
     guard let found = list.search(input, from: key) else { return input.key == .space }

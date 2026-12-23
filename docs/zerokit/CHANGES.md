@@ -253,3 +253,7 @@ blur on small groups.
     (nil by default, and then nothing changes) lets the canvas project a component tree to
     `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, wake for
     its timers, and send it the drag and release of a right press it took. `ZeroKitAXElement` is no longer `final`, so component elements can subclass it.
+55. **`ZeroKitUIPage`** (`ZeroKitMac/ZeroKitUIPage.swift`): a `ZeroKitPageController` that forwards every
+    input call to its `ZeroKitRenderer`. `ZeroKitMac` now depends on `ZeroKitUIAdapter`. In `ZeroKitUI`,
+    `Control(get:set:)` binds a value the owner keeps, and commands build on a value just asked of a
+    controlled owner (`PrimitiveContext.latest`), as UI SDK does since `8485a13` (#2373).

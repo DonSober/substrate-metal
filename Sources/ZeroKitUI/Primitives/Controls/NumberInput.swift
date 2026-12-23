@@ -377,7 +377,8 @@ public struct NumberInputState: Equatable {
                                        _ event: InputEvent?) -> Bool {
     let state = context.state
     guard state.canStep(steps, size) else { return false }
-    let from = state.isBlank ? nil : state.isEdited ? state.typed ?? state.value : state.value
+    let value = context.latest(\.value)
+    let from = state.isBlank && value == state.value ? nil : state.isEdited ? state.typed ?? value : value
     let isDone = write(state.range.stepped(from ?? 0, by: steps, size: size), reason, event)
     context.store.update { $0.showValue() }
     return isDone

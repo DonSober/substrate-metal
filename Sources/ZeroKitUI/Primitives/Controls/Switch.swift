@@ -35,6 +35,7 @@ public struct SwitchState: Equatable {
         return ToggleControl.Status(checked: CheckedState(state.isOn), isDisabled: state.isDisabled,
                                     isReadOnly: state.isReadOnly, isRequired: state.isRequired)
       },
+      latest: { [unowned context] in CheckedState(context.latest(\.isOn)) },
       write: { [unowned context] in context.change(\.isOn, \.isOn, to: $0 == .on, reason: $1, event: $2) },
       submit: { [weak field = context.options.field] in field?.form?.submit() })
     context.joinField("root", value: { .flag($0.isOn) }, disabled: \.isDisabled) { [weak self] in self?.reset() }

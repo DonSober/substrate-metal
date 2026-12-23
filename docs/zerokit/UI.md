@@ -45,8 +45,11 @@ struct DisclosureState: Equatable { var open: Bool }
   api: DisclosureApi.init, slots: DisclosureSlots())
 ```
 
-- `Control(initial:)` lets the component keep the value; `Control(value:onChange:)` means its owner does.
-  Change values with `context.change`, never by writing state, so `onChange` can cancel.
+- `Control(initial:)` lets the component keep the value. `Control(get:set:)` and
+  `Control(value:onChange:)` mean its owner does; see below. Change values with `context.change`,
+  never by writing state, so the owner can refuse.
+- A command that works from the current value, like a toggle or adding to a selection, reads it with
+  `context.latest(\.value)`, not `context.state.value`, so two in a row both count.
 - A handler returns whether it took the event. One it didn't take goes to the part around it.
 - Taking a pointer's `.down` captures it until `.up` or `.cancel`. `press` covers clicks, Return,
   Space and VoiceOver at once.
@@ -56,7 +59,8 @@ struct DisclosureState: Equatable { var open: Bool }
 
 ## Render it
 
-The page controller owns a `ZeroKitRenderer` and one instance of each component.
+The page controller conforms to `ZeroKitUIPage` and owns a `ZeroKitRenderer` and one instance of
+each component.
 
 ```swift
 let ui = ZeroKitRenderer()
@@ -78,28 +82,38 @@ func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
 - `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
 
-Forward the canvas's calls, a line each, and return their results. The full list is at the top of
-`ZeroKitRenderer+Input.swift`; `ZeroKitUIGallery/GalleryPage.swift` is a complete controller.
-`componentRuntime` is the one that lets the canvas in on it:
+`ZeroKitUIPage` forwards every input call to the parts, so a page writes none of them:
 
 ```swift
-var componentRuntime: UIRuntime? { ui.runtime }
-```
-
-A right click comes through `contextMenu`. When a part takes it, the canvas sends the drag and release
-after it as it does the left button's, so one press can open a menu and choose from it:
-
-```swift
-func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
-  ui.secondaryDown(at: pointPt) ? nil : defaultMenu
+@MainActor final class SettingsPage: ZeroKitUIPage {
+  let ui = ZeroKitRenderer()
+  func buildScene(ctx: RenderContext, …) { ui.begin(ctx, pointer: pointerPt); …; ui.end() }
 }
 ```
+
+Write one of those methods only to do something besides, and call `ui` in it as
+`ZeroKitUIPage.swift` does, or that input never reaches the parts. A page that's more the app's than
+ZeroKitUI's, like Substrate's, conforms to `ZeroKitPageController` and forwards by hand. The full list
+of calls is at the top of `ZeroKitRenderer+Input.swift`, and `componentRuntime` is the one that lets
+the canvas in on the parts.
+
+### Values the page owns
+
+```swift
+let sound = switchControl.make(id: "sound", host: ui.runtime, options: SwitchOptions(
+  Control(get: { [unowned self] in settings.sound }, set: { [unowned self] on, _ in settings.sound = on })))
+```
+
+With `get` and `set` there's nothing to keep in step: the component reads the value as it renders and
+before it answers input. `set` refuses by not storing it. `Control(value:onChange:)` holds the value
+as it was, so pass new options (`setOptions`) when it changes. Either way, commands made before the
+owner answers, up to the next step, build on each other.
 
 A field's label, title or option takes its name from the text inside it, so render that text as a
 part with a label, not only as pixels.
 
-The canvas doesn't pass modifiers with scrolling. Give `ui.scroll` the ones in `NSEvent.modifierFlags`
-if a part needs them, such as to zoom. Sideways scrolling reaches the page only over a horizontal
+The canvas doesn't pass modifiers with scrolling, so `ZeroKitUIPage` gives `ui.scroll` the ones in
+`NSEvent.modifierFlags` (`scrollModifiers`), which a part needs to zoom. Sideways scrolling reaches the page only over a horizontal
 scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, such as `Viewport`.
 
 ### Popups
@@ -159,7 +173,8 @@ the primitive refuses is undone:
 ui.textEditor(name.part(\.control), frame: frame, text: name.api.value) { name.api.setText($0) }
 ```
 
-Hand the active one to the canvas, and pass it to `ui.key`, so typing, Space and Return reach it:
+`ZeroKitUIPage` hands the active one to the canvas and passes it to `ui.key`, so typing, Space and
+Return reach it. A page without it does that itself:
 
 ```swift
 var activeTextInputContext: ActiveTextInputContext? {

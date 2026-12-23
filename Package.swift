@@ -37,7 +37,7 @@ let package = Package(
     .target(name: "ZeroKitUIAdapter", dependencies: ["ZeroKitUI", "ZeroKitCore"], path: "Sources/ZeroKitUIAdapter"),
     .target(
       name: "ZeroKitMac",
-      dependencies: ["ZeroKitCore", "ZeroKitUI"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"],
       path: "Sources/ZeroKitMac",
       swiftSettings: [.swiftLanguageMode(.v5)],
       linkerSettings: [

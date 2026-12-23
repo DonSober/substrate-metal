@@ -29,6 +29,7 @@ public struct CheckboxState: Equatable {
     self.context = context
     control = ToggleControl(
       status: { [unowned context] in context.state.status },
+      latest: { [unowned context] in context.latest(\.status.checked) },
       write: { [unowned context] in context.change(\.status.checked, \.checked, to: $0, reason: $1, event: $2) },
       submit: { [weak field = context.options.field] in field?.form?.submit() })
     context.joinField("root", value: { .flag($0.checked == .on) }, disabled: \.status.isDisabled) { [weak self] in

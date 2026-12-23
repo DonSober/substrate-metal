@@ -169,7 +169,7 @@ public struct MenuState: PopupStateProviding {
   /// Why an item's last action failed.
   public internal(set) var failures: [String: PopupActionFailure] = [:]
 
-  init(_ options: PopupOptions, kind: PopupKind) { popup = PopupState(options, kind: kind) }
+  @MainActor init(_ options: PopupOptions, kind: PopupKind) { popup = PopupState(options, kind: kind) }
   /// The state of the menu with this key, "" being the menu itself. Nil for a submenu that never opened.
   public func menu(_ key: String) -> PopupState? { key.isEmpty ? popup : submenus[key] }
 }
