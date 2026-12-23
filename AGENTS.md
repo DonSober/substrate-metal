@@ -6,12 +6,18 @@ looks. You render its parts and draw them.
 
 ## Check your work
 
+    tools/setup.sh   # once per clone
     tools/check.sh
 
-It builds, runs the tests, plays input through the gallery and inspects the app, then says what failed and
-how to fix it. Run it before you say something works. A Git hook runs it before every push; in a fresh
-clone, turn it on once with `git config core.hooksPath .githooks`. Never skip the hook, turn it off, or
-loosen a check to get through: fix the cause, or say what you couldn't fix.
+`tools/setup.sh` enables the pre-push hook and tells you to source `tools/env.sh`, which puts
+`tools/bin/git` first on PATH so the usual bypasses (`--no-verify`, changing `core.hooksPath`) are
+refused. `tools/check.sh` builds, runs the tests, plays input through the gallery and inspects the app,
+then says what failed and how to fix it. Run it before you say something works. A Git hook runs it before
+every push. Never skip the hook, turn it off, or loosen a check to get through: fix the cause, or say what
+you couldn't fix.
+
+The same check runs in GitHub Actions on every pull request; `tools/setup-github.sh` applies the
+required-check ruleset to `main` once.
 
 ## Before you write any UI
 
