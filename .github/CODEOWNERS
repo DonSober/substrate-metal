@@ -1,6 +1,7 @@
 # Guardrail files: changing these needs the owner's review.
 /.github/                                      @DonSober
 /tools/check.sh                                @DonSober
+/tools/test-guardrails.sh                      @DonSober
 /tools/setup.sh                                @DonSober
 /tools/setup-github.sh                         @DonSober
 /tools/bin/                                    @DonSober

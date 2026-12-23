@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs tools/check.sh before a push, and stops the push if anything fails.
-# Turn it on once in each clone:  git config core.hooksPath .githooks
+# Turn it on once in each clone:  tools/setup.sh
 #
 # The check reads the files on disk, so they have to be what's being pushed.
 
@@ -28,7 +28,9 @@ while read -r local_ref local_sha _ _; do
 done
 [ -n "$needs_check" ] || exit 0
 
-changed="$(git status --porcelain -- Sources Tests Package.swift AGENTS.md)"
+# What the check builds, runs or reads.
+changed="$(git status --porcelain -- Sources Tests Package.swift Package.resolved AGENTS.md CLAUDE.md docs/ui tools \
+  .githooks .github .claude/settings.json .claude/skills)"
 if [ -n "$changed" ]; then
   echo "$changed" >&2
   stop "these files differ from the commit, so the check would test something else. Commit or stash them (git stash -u)."

@@ -5,28 +5,28 @@
 #     tools/setup.sh
 #
 # Run once per clone. The hook then runs tools/check.sh before every push.
+# Exits 0 only when git says the hook is on.
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
-if [ ! -x .githooks/pre-push ]; then
-  echo "tools/setup.sh: .githooks/pre-push is not executable" >&2
+stop() {
+  echo "tools/setup.sh: $1" >&2
   exit 1
-fi
-if [ ! -x tools/bin/git ]; then
-  echo "tools/setup.sh: tools/bin/git is not executable" >&2
-  exit 1
-fi
+}
 
-git config core.hooksPath .githooks
+[ -x .githooks/pre-push ] || stop ".githooks/pre-push is not executable"
+[ -x tools/bin/git ] || stop "tools/bin/git is not executable"
+
+git config --replace-all core.hooksPath .githooks || stop "git couldn't set core.hooksPath, so the pre-push hook is NOT on"
+# What git will use, which isn't what was just set when something else overrides it.
+now="$(git config --get core.hooksPath)"
+[ "$now" = .githooks ] || stop "core.hooksPath is '$now', not .githooks, so the pre-push hook is NOT on"
 echo "Pre-push hook enabled (core.hooksPath=.githooks)."
 
-case ":$PATH:" in
-  *":$(pwd)/tools/bin:"*) ;;
-  *)
-    echo
-    echo "To block --no-verify and core.hooksPath changes in every shell and agent,"
-    echo "put this in your shell profile (or source it before working here):"
-    echo "  source \"$(pwd)/tools/env.sh\""
-    ;;
-esac
+if [ "$(command -v git)" != "$(pwd)/tools/bin/git" ]; then
+  echo
+  echo "The git wrapper that refuses --no-verify and core.hooksPath changes is not in use yet."
+  echo "Put this in your shell profile (or source it before working here):"
+  echo "  source \"$(pwd)/tools/env.sh\""
+fi

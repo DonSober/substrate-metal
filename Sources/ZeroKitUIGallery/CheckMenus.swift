@@ -27,11 +27,6 @@ extension CheckRun {
     expectRest()
   }
 
-  /// Lets an action's task run.
-  private func wait() throws {
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-    try frames()
-  }
   private func voiceMenu(_ id: String) throws -> Bool {
     defer { try? frames() }
     guard let element = element(id), element.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)) else { return false }
@@ -136,10 +131,10 @@ extension CheckRun {
     try press(.enter)
     expect("an action keeps the menu open while it runs", menu.isOpen && menu.isPending("export"))
     equal("and its item can't be pressed", element("actions/item:export")?.isAccessibilityEnabled(), false)
-    try wait()
+    try wait { !menu.isPending("export") }
     expect("one that failed says so, and stays", menu.isOpen && !menu.isPending("export") && menu.failure("export")?.error is MenusPage.ExportFailed)
     try press(.enter)
-    try wait()
+    try wait { !menu.isOpen }
     expect("the next try works, and closes it", !menu.isOpen && menu.failure("export") == nil)
     equal("focus returns", focused, "actions/trigger")
     try frames(0.2)
@@ -513,7 +508,7 @@ extension CheckRun {
     expect("text that's no option can become one", box.isHighlighted(PickerKey.create))
     equal("which says so", value("languages/item:\(PickerKey.create)"), "Create “Odin”")
     try press(.enter)
-    try wait()
+    try wait { box.value.contains("Odin") }
     equal("Return makes and chooses it", box.value, ["Swift", "Odin"])
     equal("the text is used up", box.text, "")
     try press(.escape)

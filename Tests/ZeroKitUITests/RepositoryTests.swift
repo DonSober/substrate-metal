@@ -74,14 +74,17 @@ final class RepositoryTests: XCTestCase {
     let wrapper = root.appendingPathComponent("tools/bin/git")
     XCTAssertTrue(FileManager.default.isExecutableFile(atPath: wrapper.path), "Make tools/bin/git executable")
     let wrapperText = try String(contentsOf: wrapper, encoding: .utf8)
-    XCTAssertTrue(wrapperText.contains("--no-verify"), "The git wrapper must refuse --no-verify")
+    XCTAssertTrue(wrapperText.contains("--no-veri "), "The git wrapper must refuse --no-verify, cut short as well")
     XCTAssertTrue(wrapperText.contains("hookspath"), "The git wrapper must refuse core.hooksPath changes")
+    // What they do is tested by the script. This only sees that it's still run.
+    let check = try String(contentsOf: root.appendingPathComponent("tools/check.sh"), encoding: .utf8)
+    XCTAssertTrue(check.contains("tools/test-guardrails.sh"), "tools/check.sh must run tools/test-guardrails.sh")
 
     let agents = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
     XCTAssertTrue(agents.contains("Never skip the hook"), "AGENTS.md must forbid skipping the hook")
 
     let settings = try String(contentsOf: root.appendingPathComponent(".claude/settings.json"), encoding: .utf8)
-    XCTAssertTrue(settings.contains("--no-verify"), "The Claude settings must deny --no-verify")
+    XCTAssertTrue(settings.contains("--no-veri*"), "The Claude settings must deny --no-verify, cut short as well")
     XCTAssertTrue(settings.contains("core.hooksPath"), "The Claude settings must deny core.hooksPath changes")
 
     let workflow = try String(contentsOf: root.appendingPathComponent(".github/workflows/check.yml"), encoding: .utf8)
@@ -90,12 +93,14 @@ final class RepositoryTests: XCTestCase {
     XCTAssertTrue(workflow.contains("tools/check.sh"), "CI must run tools/check.sh")
 
     let owners = try String(contentsOf: root.appendingPathComponent(".github/CODEOWNERS"), encoding: .utf8)
-    for path in [".github/", "tools/check.sh", "tools/setup.sh", ".githooks/", "AGENTS.md", "Tests/ZeroKitUITests/RepositoryTests.swift"] {
+    for path in [".github/", "tools/check.sh", "tools/test-guardrails.sh", "tools/setup.sh", ".githooks/", "AGENTS.md", "Tests/ZeroKitUITests/RepositoryTests.swift"] {
       XCTAssertTrue(owners.contains(path), "CODEOWNERS must protect \(path)")
     }
 
     let githubSetup = try String(contentsOf: root.appendingPathComponent("tools/setup-github.sh"), encoding: .utf8)
     XCTAssertTrue(githubSetup.contains("required_status_checks"), "tools/setup-github.sh must require the check")
+    XCTAssertTrue(workflow.contains("name: Mac checks\n"), "The CI job must keep the name that tools/setup-github.sh requires")
+    XCTAssertTrue(githubSetup.contains("check=\"Mac checks\"\n"), "tools/setup-github.sh must require the CI job by its name")
   }
 
   // MARK: Reading the sources
