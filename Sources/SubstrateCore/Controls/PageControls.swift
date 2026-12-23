@@ -9,22 +9,32 @@ import ZeroKitUIAdapter
 /// A scene calls these where it has drawn the control. Instances are made once, by id, and kept.
 @MainActor
 final class PageControls {
-  let ui = ZeroKitRenderer()
+  let ui: ZeroKitRenderer
+  /// Keeps a component browser story's controls apart from the page's and each other's.
+  private let prefix: String
+  /// The page's menus, whose triggers are drawn where their buttons are.
+  var menus: MenuControls?
+  var search: SearchControl?
   /// A control was pressed, by its `HitID`.
   var activate: (String) -> Void = { _ in }
 
   private typealias ButtonInstance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
   private typealias CheckboxInstance = PrimitiveInstance<CheckboxOptions, CheckboxState, CheckboxApi, CheckboxSlots>
 
+  init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "") {
+    self.ui = ui
+    self.prefix = prefix
+  }
+
   private var buttons: [String: ButtonInstance] = [:]
   private var checkboxes: [String: CheckboxInstance] = [:]
 
   /// The rail is a toolbar: one Tab stop, arrows between the sections.
   private lazy var rail = Toolbar.primitive.make(
-    id: Self.railID, host: ui.runtime, options: .init(axis: .vertical))
+    id: prefix + Self.railID, host: ui.runtime, options: .init(axis: .vertical))
   private var layoutSelection = LayoutMode.list
   private lazy var layoutControl = SegmentedControl.primitive.make(
-    id: Self.layoutID, host: ui.runtime, options: layoutOptions())
+    id: prefix + Self.layoutID, host: ui.runtime, options: layoutOptions())
 
   private static let railID = "rail"
   private static let layoutID = "toolbar.layout"
@@ -35,7 +45,7 @@ final class PageControls {
   private var periodShown = (kind: PeriodKind.week, open: false)
   /// The period select asked for something: open, close, pick or highlight.
   var periodAction: (Action) -> Void = { _ in }
-  private lazy var period: SelectInstance = select.make(id: "period", host: ui.runtime, options: periodOptions())
+  private lazy var period: SelectInstance = select.make(id: prefix + "period", host: ui.runtime, options: periodOptions())
 
   private func periodOptions() -> SelectOptions {
     let items = PeriodKind.allCases.map { ListEntry.item(ListItem("\($0.rawValue)", label: $0.title)) }
@@ -79,6 +89,11 @@ final class PageControls {
 
   /// The `HitID` a hit region stands for: a part's region is named `instance/slot:key`.
   nonisolated static func control(_ region: String) -> String {
+    if region == "menu.filter/trigger" { return HitID.filter }
+    if region == "search/control" { return HitID.search }
+    if let row = region.wholeMatch(of: /menu\.row\/trigger:(\d+)\.(.+)/), let slot = TableSlot(row.1) {
+      return HitID.rowMenu(slot, String(row.2))
+    }
     if region.hasSuffix("/root") { return String(region.dropLast("/root".count)) }
     return region.replacingOccurrences(of: "/item:", with: ".")
   }
@@ -92,10 +107,20 @@ final class PageControls {
       instance = found
       if found.state.label != label { found.setOptions(options) }
     } else {
-      instance = ZeroKitUI.button.make(id: id, host: ui.runtime, options: options)
+      instance = ZeroKitUI.button.make(id: prefix + id, host: ui.runtime, options: options)
       buttons[id] = instance
     }
     ui.part(instance.part(\.root), frame: frame, clip: clip, z: z) { [self] in ring(ctx, $0) }
+  }
+
+  // MARK: Menu buttons
+
+  func filterMenu(_ ctx: RenderContext, frame: CGRect, label: String) {
+    menus?.filterTrigger(frame: frame, label: label) { [self] in ring(ctx, $0) }
+  }
+
+  func rowMenu(_ ctx: RenderContext, slot: TableSlot, doc: String, frame: CGRect, label: String, clip: CGRect?) {
+    menus?.rowTrigger(slot, doc, frame: frame, label: label, clip: clip) { [self] in ring(ctx, $0) }
   }
 
   // MARK: Checkboxes
@@ -109,7 +134,7 @@ final class PageControls {
       instance = found
       if found.state.label != label || found.state.checked != CheckedState(isChecked) { found.setOptions(options) }
     } else {
-      instance = ZeroKitUI.checkbox.make(id: id, host: ui.runtime, options: options)
+      instance = ZeroKitUI.checkbox.make(id: prefix + id, host: ui.runtime, options: options)
       checkboxes[id] = instance
     }
     ui.part(instance.part(\.root), frame: frame, clip: clip) { [self] in ring(ctx, $0) }

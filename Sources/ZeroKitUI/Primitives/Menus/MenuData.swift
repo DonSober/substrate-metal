@@ -130,6 +130,8 @@ public struct MenuOptions: PopupOptionsProviding {
   public var entries: @MainActor (AnyHashable?) -> [MenuEntry]
   /// Whether arrows go around the ends.
   public var loops = true
+  /// Runs when the highlight of the menu itself moves, or goes.
+  public var onHighlight: (@MainActor (String?) -> Void)?
   /// Seconds the pointer rests on a submenu's item before that opens.
   public var submenuDelay = 0.1
   /// Runs for every command, submenus' included, after its own `onSelect`.

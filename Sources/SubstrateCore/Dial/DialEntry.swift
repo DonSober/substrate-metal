@@ -1,31 +1,38 @@
 import CoreGraphics
 import Foundation
 import ZeroKitCore
+import ZeroKitUI
+import ZeroKitUIAdapter
 
 /// Typing a value into a slider: a click on its number swaps the number for a text field. Return,
 /// Tab and a click elsewhere take the value, Escape leaves it as it was. One is shared by every
-/// story's panel; `ComponentBrowser` routes the presses and keys.
+/// story's panel; `ComponentBrowser` routes the keys.
 @MainActor
 final class DialEntry {
   /// The pointer, so a number under it can show it's clickable.
   var pointer: CGPoint?
   /// The slider being typed into.
   private(set) var id: String?
-  private(set) var text = TextEditorState()
-  private(set) var layout: TextEditorLayout?
+  private(set) var text = ""
   private(set) var rect: CGRect = .zero
+  /// Focus left the field while it was still being typed in.
+  var left: () -> Void = {}
+  private let ui: ZeroKitRenderer
+  private lazy var field = FieldControl(
+    ui: ui, id: "cb.value", label: "Value",
+    text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in text = new }),
+    isFocused: { [unowned self] in isEditing },
+    focusChanged: { [unowned self] focused in if !focused, isEditing { left() } })
   private var range: ClosedRange<Double> = 0...1
   private var isPercent = false
   private var original = ""
 
+  init(ui: ZeroKitRenderer) { self.ui = ui }
+
   var isEditing: Bool { id != nil }
 
-  var input: StoryTextInput? {
-    guard let id, let layout else { return nil }
-    return StoryTextInput(id: Self.fieldID(id), rect: rect, layout: layout, state: text, multiline: false)
-  }
-
-  static func fieldID(_ id: String) -> String { "\(id).value" }
+  /// Whether the field is there to type into.
+  var isReady: Bool { field.isFocused }
 
   func begin(_ hit: DialHit) {
     guard case .slider(let range, _) = hit.kind else { return }
@@ -33,27 +40,23 @@ final class DialEntry {
     self.range = range
     isPercent = hit.shown.contains("%")
     original = Self.number(in: hit.shown).map { String(hit.shown[$0]) } ?? String(format: "%g", hit.value)
-    text = TextEditorState()
-    text.setText(original, selectAll: true)
-    layout = nil
+    text = original
+    field.selectAllNext()
   }
 
   func cancel() {
     id = nil
-    layout = nil
   }
 
   /// Ends the typing. The value typed, brought into the slider's range, or nil when it's unchanged
   /// or isn't a number.
   func finish() -> (id: String, value: Double)? {
     defer { cancel() }
-    guard let id, text.text != original else { return nil }
-    let typed = text.text.replacingOccurrences(of: ",", with: ".")
+    guard let id, text != original else { return nil }
+    let typed = text.replacingOccurrences(of: ",", with: ".")
     guard let found = Self.number(in: typed), let v = Double(typed[found]) else { return nil }
     return (id, min(range.upperBound, max(range.lowerBound, isPercent ? v / 100 : v)))
   }
-
-  func edit(_ mutate: (inout TextEditorState) -> Void) { mutate(&text) }
 
   // MARK: Drawing
 
@@ -64,13 +67,17 @@ final class DialEntry {
 
   /// The field, over the number at the right of its slider's row.
   func draw(_ ctx: RenderContext, in row: CGRect, clip: CGRect) {
-    guard let id else { return }
+    guard isEditing else { return }
     drawn = true
-    let w = max(72, ctx.atlas.measureWidth(text: text.text, role: .systemMedium, sizePt: 13) + 32)
+    let w = max(72, ctx.atlas.measureWidth(text: text, role: .systemMedium, sizePt: 13) + 32)
     rect = CGRect(x: (row.maxX - 3 - min(w, 160)).rounded(), y: row.minY + 3, width: min(w, 160).rounded(), height: row.height - 6)
-    layout = ctx.textEditor(id: Self.fieldID(id), rect: rect, state: text, placeholder: "", role: .systemMedium,
-                            fontSizePt: 13, multiline: false, isFocused: true, axRole: .textField,
-                            focusBorderOverride: (DialStyle.focus, 1), clipPt: clip, layer: .baseChrome)
+    let style = TextEditorStyle {
+      $0.font = .systemMedium
+      $0.fontSizePt = 13
+      $0.focusBorder = (DialStyle.focus, 1)
+    }
+    field.selectsAll = true
+    field.draw(frame: rect, style: style, clip: clip)
   }
 
   // MARK: Numbers

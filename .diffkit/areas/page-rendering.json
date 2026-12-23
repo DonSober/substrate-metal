@@ -4,6 +4,8 @@
   "tagline": "Builds each frame from state and motion",
   "summary": "The page owns the model, motion and drawing: it applies actions, advances animation each frame and builds the scene the Metal renderer draws.",
   "paths": [
+    "Sources/SubstrateCore/Controls/PageControls.swift",
+    "Sources/SubstrateCore/Controls/FieldControl.swift",
     "Sources/SubstrateCore/Page.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",

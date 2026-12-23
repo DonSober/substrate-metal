@@ -121,7 +121,11 @@ final class PageController: ZeroKitPageController {
       return
     }
     var needsFrame = false
-    if deltaY != 0 || !isPrecise {
+    // The playground's panels scroll as parts; what they don't take goes to the stage.
+    if page.isPlaygroundActive,
+       page.ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum) {
+      needsFrame = true
+    } else if deltaY != 0 || !isPrecise {
       needsFrame = page.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
     }
     if ended { needsFrame = page.endScroll() || needsFrame }
@@ -161,27 +165,20 @@ final class PageController: ZeroKitPageController {
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
     if page.isPlaygroundActive {
+      // A story's parts first: its menus take their own presses.
+      if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) { return true }
       if page.playgroundPointerDown(at: pointPt) {
         perform(.blurSearch)
         if page.heatmapCursor(at: pointPt) == .grabbing { NSCursor.closedHand.set() }
         requestRender()
         return true
       }
-      return page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers)
-    }
-    // An open menu does the same; the palette's field keeps the text caret.
-    if page.state.menu != nil {
-      if page.menuContains(pointPt) { return false }
-      perform(.closeMenu)
-      return true
+      return false
     }
     // A press on a control is the control's: it acts on release.
     if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
-      perform(.blurSearch)
-      return true
-    }
-    if page.layout.search.contains(pointPt) {
-      perform(.focusSearch)
+      // The search field's own presses focus it, and the page hears of that from the field.
+      if !page.isSearchControlFocused { perform(.blurSearch) }
       return true
     }
     perform(.blurSearch)
@@ -238,18 +235,21 @@ final class PageController: ZeroKitPageController {
       requestRender()
       return true
     }
-    // The component browser's story first; anything else typed in its text field goes to the text system.
+    if page.isTypingPlaygroundValue, page.playgroundKey(event) {
+      requestRender()
+      return true
+    }
+    // The focused part first, then the component browser's story; anything else typed in its text field goes to the text system.
+    if page.ui.key(event, editing: readActiveTextEditor()) {
+      requestRender()
+      return true
+    }
     if page.playgroundKey(event) {
       requestRender()
       return true
     }
-    if page.playgroundTextInput != nil { return false }
+    if page.isPlaygroundActive && page.ui.activeEditor != nil { return false }
     if page.helpKey(event, down: true) || page.compareKey(event, down: true) {
-      requestRender()
-      return true
-    }
-    // An open menu has the keys first; otherwise the focused control does.
-    if page.state.menu == nil, page.ui.key(event, editing: readActiveTextEditor()) {
       requestRender()
       return true
     }
@@ -271,27 +271,20 @@ final class PageController: ZeroKitPageController {
   // MARK: Text input
 
   var activeTextInputContext: ActiveTextInputContext? {
-    if let input = page.playgroundTextInput {
-      return ActiveTextInputContext(id: input.id, rectPt: input.rect, layout: input.layout, multiline: input.multiline)
+    if let editor = page.ui.activeEditor {
+      return ActiveTextInputContext(id: editor.id, rectPt: editor.frame, layout: editor.layout, multiline: editor.isMultiline)
     }
-    if let input = page.commandTextInput {
-      return ActiveTextInputContext(id: HitID.commandField, rectPt: input.rect, layout: input.layout, multiline: false)
-    }
-    guard page.state.isSearchFocused, let layout = page.searchTextLayout else { return nil }
-    return ActiveTextInputContext(id: HitID.search, rectPt: page.layout.search, layout: layout, multiline: false)
+    return nil
   }
 
   func readActiveTextEditor() -> TextEditorState? {
-    if let input = page.playgroundTextInput { return input.state }
-    if page.commandTextInput != nil { return page.state.commandQuery }
+    if let editor = page.ui.activeEditor { return editor.state }
     return page.state.isSearchFocused ? page.state.search : nil
   }
 
   func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) {
-    if page.playgroundTextInput != nil {
-      page.editPlaygroundText(mutate)
-    } else if page.commandTextInput != nil {
-      page.editCommandQuery(mutate)
+    if page.ui.activeEditor != nil {
+      page.ui.editText(mutate)
     } else {
       page.editSearch(mutate)
     }

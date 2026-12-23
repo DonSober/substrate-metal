@@ -24,7 +24,6 @@ struct MenuScene {
 
   /// The header row's icon and name, for a menu that opens over its button.
   struct Trigger {
-    let id: String
     let icon: Icon
     /// The icon's centre from the panel's top left, closed.
     let iconCentre: CGPoint
@@ -38,8 +37,6 @@ struct MenuScene {
   static let zOrder = 20
   /// Where the header row's text starts, from the row's left: past the filter button's icon.
   nonisolated static let triggerTextX: CGFloat = 36
-
-  static func hitID(_ item: String) -> String { HitID.menuItem(item) }
 
   /// The open panel, at the height it has now.
   var target: CGRect { CGRect(x: topLeft.x, y: topLeft.y, width: layout.width, height: panel.height) }
@@ -68,22 +65,18 @@ struct MenuScene {
                   width: max(0, shell.width - 2 * MenuLayout.inset), height: r.height)
   }
 
-  /// The row under `point`, once open.
-  func item(at point: CGPoint) -> MenuItem? {
-    guard panel.isOpen, list(in: shell).contains(point) else { return nil }
-    let gap = T.rowGap.cg / 2
-    return panel.items.indices.first { row($0, in: shell).insetBy(dx: 0, dy: -gap).contains(point) }.map { panel.items[$0] }
-  }
-
-  func isOnTrigger(_ point: CGPoint) -> Bool {
-    guard let trigger, let header = layout.header, !trigger.id.isEmpty else { return false }
-    return header.offsetBy(dx: shell.minX, dy: shell.minY).contains(point)
-  }
-
-  /// `field`: draws the palette's text field into its rect, at an opacity.
-  func draw(in ctx: RenderContext, clip: CGRect, field: ((CGRect, Float) -> Void)? = nil) {
+  /// `field`: draws the palette's text field into its rect, at an opacity. Its rows are parts of
+  /// `menu` while it's open.
+  func draw(in ctx: RenderContext, clip: CGRect, controls: MenuControls? = nil, menu: OpenMenu = .commands,
+            field: ((CGRect, Float) -> Void)? = nil) {
     let shell = shell, opacity = opacity, radius = radius
-    guard opacity > 0.002 else { return }
+    // Even before it can be seen: the menu closes if its button leaves the screen.
+    if let controls { renderParts(controls, menu, shell) }
+    guard opacity > 0.002 else {
+      // The field is there from the first frame, to take focus.
+      if panel.isOpen, let field, let rect = fieldRect(shell) { field(rect, 0) }
+      return
+    }
     let open = Float(max(0, min(1, panel.grow)))
     ctx.withClip(clip) {
       let shadow = Float(closedShadow) + (Float(T.shadow.value) - Float(closedShadow)) * open
@@ -106,9 +99,7 @@ struct MenuScene {
       ctx.withClip(shell) {
         drawPill(ctx, shell, open: open, opacity: opacity)
         drawTrigger(ctx, shell, open: open, opacity: opacity)
-        if let field, let header = layout.header {
-          let rect = CGRect(x: shell.minX + header.minX, y: shell.minY + header.minY, width: max(1, target.width - 2 * header.minX),
-                            height: header.height)
+        if let field, let rect = fieldRect(shell) {
           let shown = max(0, open * 2 - 1)
           field(rect, shown)
           ctx.addRect(CGRect(x: shell.minX, y: rect.maxY + 1, width: shell.width, height: 0.5), fill: Theme.hairline,
@@ -116,7 +107,12 @@ struct MenuScene {
         }
         ctx.withClip(list(in: shell)) { drawRows(ctx, shell, opacity: opacity) }
       }
-      registerHits(ctx, shell)
+    }
+  }
+
+  private func fieldRect(_ shell: CGRect) -> CGRect? {
+    layout.header.map {
+      CGRect(x: shell.minX + $0.minX, y: shell.minY + $0.minY, width: max(1, target.width - 2 * $0.minX), height: $0.height)
     }
   }
 
@@ -186,20 +182,18 @@ struct MenuScene {
                  features: style.features)
   }
 
-  private func registerHits(_ ctx: RenderContext, _ shell: CGRect) {
+  private func renderParts(_ controls: MenuControls, _ menu: OpenMenu, _ shell: CGRect) {
     guard panel.isOpen else { return }
-    ctx.registerHit(HitRegion(id: HitID.menu, rectPt: shell, zOrder: Self.zOrder, role: .menu, label: "Menu"))
     if let trigger, let header = layout.header {
-      ctx.registerHit(HitRegion(id: trigger.id, rectPt: header.offsetBy(dx: shell.minX, dy: shell.minY), zOrder: Self.zOrder + 1,
-                                role: .popUpButton, label: trigger.title))
+      controls.filterTrigger(frame: header.offsetBy(dx: shell.minX, dy: shell.minY), label: trigger.title, z: Self.zOrder + 1)
     }
     let area = list(in: shell)
-    for (i, item) in panel.items.enumerated() where layout.rows.indices.contains(i) {
-      let rect = row(i, in: shell)
-      guard rect.maxY > area.minY, rect.minY < area.maxY else { continue }
-      ctx.registerHit(HitRegion(id: HitID.menuItem(item.id), rectPt: rect.insetBy(dx: 0, dy: -T.rowGap.cg / 2), clipRectPt: area,
-                                zOrder: Self.zOrder + 1, role: .menuItem, label: item.title, value: item.detail,
-                                isSelected: item.id == panel.highlighted, isEnabled: item.isEnabled))
+    controls.inList(menu, frame: area) {
+      for (i, item) in panel.items.enumerated() where layout.rows.indices.contains(i) {
+        let rect = row(i, in: shell)
+        guard rect.maxY > area.minY, rect.minY < area.maxY else { continue }
+        controls.item(menu, item.id, frame: rect.insetBy(dx: 0, dy: -T.rowGap.cg / 2), clip: area, z: Self.zOrder + 1)
+      }
     }
   }
 }

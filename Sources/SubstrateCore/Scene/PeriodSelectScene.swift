@@ -124,38 +124,20 @@ struct PeriodSelectScene {
         }
         drawIcon(ctx, in: iconSlot(in: shell), layer: .overlay)
       }
-      if controls != nil || !motion.isOpen {
-        registerControls(ctx, shell)
-        return
-      }
-      // Open: every row takes presses; the selected one is the trigger and closes the list.
-      for (index, kind) in PeriodKind.allCases.enumerated() {
-        let rect = row(index, in: shell)
-        let isTrigger = index == motion.selected
-        ctx.registerHit(HitRegion(id: isTrigger ? HitID.periodTrigger : HitID.periodOption(kind),
-                                  rectPt: rect.insetBy(dx: 0, dy: -M.rowGap / 2), zOrder: Self.zOrder,
-                                  role: isTrigger ? .popUpButton : .menuItem,
-                                  label: isTrigger ? "Period" : kind.title,
-                                  value: isTrigger ? kind.title : nil,
-                                  isSelected: index == motion.highlighted))
-      }
+      registerControls(ctx, shell)
     }
   }
 
   /// Above the bar, the heat map and the toolbar's regions.
   static let zOrder = 10
 
-  /// The page's select, or in the component browser's story just the trigger's hit region.
+  /// The select's trigger and, while it's open, its rows. Without `controls` it's only drawn.
   private func registerControls(_ ctx: RenderContext, _ shell: CGRect) {
-    if let controls {
-      let rows = PeriodKind.allCases.enumerated().map { index, kind in
-        (kind, row(index, in: shell).insetBy(dx: 0, dy: -M.rowGap / 2))
-      }
-      controls.periodSelect(ctx, trigger: CGRect(origin: origin.origin, size: CGSize(width: origin.width, height: B.height)),
-                            shell: shell, rows: rows, open: motion.isOpen, z: Self.zOrder)
-      return
+    guard let controls else { return }
+    let rows = PeriodKind.allCases.enumerated().map { index, kind in
+      (kind, row(index, in: shell).insetBy(dx: 0, dy: -M.rowGap / 2))
     }
-    ctx.registerHit(HitRegion(id: HitID.periodTrigger, rectPt: shell, zOrder: Self.zOrder, role: .popUpButton,
-                              label: "Period", value: PeriodKind.allCases[motion.selected].title))
+    controls.periodSelect(ctx, trigger: CGRect(origin: origin.origin, size: CGSize(width: origin.width, height: B.height)),
+                          shell: shell, rows: rows, open: motion.isOpen, z: Self.zOrder)
   }
 }

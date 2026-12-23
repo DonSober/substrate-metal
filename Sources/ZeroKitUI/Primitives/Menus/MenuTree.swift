@@ -116,6 +116,7 @@ import Foundation
     context.onDestroy(store.subscribe { [weak self] old, new in
       if old.popup.payload != new.popup.payload || old.popup.trigger != new.popup.trigger { self?.cached = nil }
       if old.pending.isEmpty != new.pending.isEmpty { self?.announcer?.set(!new.pending.isEmpty) }
+      if old.highlighted[""] != new.highlighted[""] { self?.options.onHighlight?(new.highlighted[""]) }
     })
     registerShortcuts(options(context.options).shortcuts, context.onDestroy)
     context.onDestroy { [weak self] in self?.destroy() }

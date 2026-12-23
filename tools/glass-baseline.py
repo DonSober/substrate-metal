@@ -44,22 +44,22 @@ def scenes():
         "rest": [],
         # The period select opening (mid-animation) and open: field pill crossfading to the frosted
         # house.
-        "select-opening": [{"op": "click", "id": "period.trigger"}, {"op": "step", "frames": 15}],
-        "select-open": [{"op": "click", "id": "period.trigger"}, {"op": "step", "frames": 80}],
-        "select-hover": [{"op": "click", "id": "period.trigger"}, {"op": "step", "frames": 80},
-                         {"op": "hover", "id": "period.option.quarter"}, {"op": "step", "frames": 40}],
+        "select-opening": [{"op": "click", "id": "period/trigger"}, {"op": "step", "frames": 15}],
+        "select-open": [{"op": "click", "id": "period/trigger"}, {"op": "step", "frames": 80}],
+        "select-hover": [{"op": "click", "id": "period/trigger"}, {"op": "step", "frames": 80},
+                         {"op": "hover", "id": "period/item:quarter"}, {"op": "step", "frames": 40}],
         # The pager's two buttons in one field, one hovered.
-        "pager-hover": [{"op": "hover", "id": "period.next"}, {"op": "step", "frames": 40}],
+        "pager-hover": [{"op": "hover", "id": "period.next/root"}, {"op": "step", "frames": 40}],
         # The search field's glass (a house, through `textEditor`), focused.
-        "search-focused": [{"op": "click", "id": "search"}, {"op": "step", "frames": 40}],
+        "search-focused": [{"op": "click", "id": "search/control"}, {"op": "step", "frames": 40}],
         # The selection bar (a house) docked over the rows.
         "selection-bar": [{"op": "click", "id": check}, {"op": "step", "frames": 60}],
         # The heat map's tooltip (a house) over the tiles.
         "heatmap-tooltip": [{"op": "hover", "x": 600, "y": 262}, {"op": "step", "frames": 60}],
         # The Liquid Glass story (component browser, rail.2): the house and pill presets as liquid
         # fields over a gradient and text. (Until step 5 this was the rail.1 glass lab's mode 1 cards.)
-        "glass-story": [{"op": "click", "id": "rail.2"}, {"op": "step", "frames": 30},
-                        {"op": "click", "id": "cb.story.glass"}, {"op": "step", "frames": 30}],
+        "glass-story": [{"op": "click", "id": "rail/item:2"}, {"op": "step", "frames": 30},
+                        {"op": "click", "id": "cb.story.glass/root"}, {"op": "step", "frames": 30}],
     }
 
 

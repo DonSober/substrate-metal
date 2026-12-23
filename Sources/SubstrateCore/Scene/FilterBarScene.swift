@@ -16,6 +16,8 @@ struct FilterBarScene {
   /// 0 … 1 as its menu covers the button that opened it.
   var covered: Float = 0
   var controls: PageControls?
+  /// The filter menu's button. Open, the menu draws it as its first row.
+  var menuButton: ((CGRect, String) -> Void)?
 
   /// The house the menu grows out of: the whole button, or the bar's end with +.
   static func menuOrigin(_ bar: CGRect, filtering: Bool) -> CGRect {
@@ -38,7 +40,14 @@ struct FilterBarScene {
     Chrome.tray(ctx, bar, layer: layer)
     let chips = motion.chipsShown
     if chips < 1 { drawButton(ctx, opacity: 1 - chips) }
-    guard chips > 0 else { return }
+    guard chips > 0 else {
+      // A status was just picked and its chip isn't showing yet. The menu's button stays, so the
+      // closing menu has it to give focus back to.
+      if menuButton != nil, !motion.statuses.isEmpty, motion.statuses.count < Doc.Status.filterable.count {
+        filter(ctx, Self.menuOrigin(bar, filtering: true), "Add status filter")
+      }
+      return
+    }
     ctx.withClip(bar) { drawChips(ctx, shown: chips) }
   }
 
@@ -47,7 +56,12 @@ struct FilterBarScene {
     let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, opacity: opacity, layer: layer)
     ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink,
              opacity: (0.8 + 0.2 * hover.progress(HitID.filter)) * opacity * (1 - covered), layer: iconLayer)
-    if motion.statuses.isEmpty { Chrome.button(ctx, controls, id: HitID.filter, rect: bar, label: "Filter by status") }
+    if motion.statuses.isEmpty { filter(ctx, bar, "Filter by status") }
+  }
+
+  private func filter(_ ctx: RenderContext, _ rect: CGRect, _ label: String) {
+    if let menuButton { return menuButton(rect, label) }
+    Chrome.button(ctx, controls, id: HitID.filter, rect: rect, label: label)
   }
 
   private func drawChips(_ ctx: RenderContext, shown: Float) {
@@ -100,7 +114,7 @@ struct FilterBarScene {
     ctx.draw(.plus, center: CGPoint(x: add.midX, y: midY), color: Theme.ink,
              opacity: motion.addShown * shown * (1 - covered) * (0.5 + 0.3 * hover.progress(HitID.filter)), layer: content)
     if motion.statuses.count < Doc.Status.filterable.count {
-      Chrome.button(ctx, controls, id: HitID.filter, rect: add, label: "Add status filter")
+      filter(ctx, add, "Add status filter")
     }
   }
 }

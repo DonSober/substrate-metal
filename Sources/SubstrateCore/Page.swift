@@ -64,8 +64,6 @@ public final class Page {
   private var avatarsWarmedScale: CGFloat = 0
   /// Each table's widest cells, kept against the rows it showed when measured.
   private var contentWidths: [String: [DocColumn: CGFloat]] = [:]
-  /// The search field's text layout from the last frame, for caret and IME geometry.
-  public private(set) var searchTextLayout: TextEditorLayout?
 
   /// `now` is the moment the page opens: the system clock in the app, the web reference's clock
   /// in snapshots.
@@ -98,6 +96,23 @@ public final class Page {
       guard let action = InputMap.action(forHit: id) else { return }
       if apply(action) { requestRender() }
     }
+    menus.controls = MenuControls(ui: controls.ui, owner: MenuControls.Owner(
+      state: { [unowned self] in self.state },
+      send: { [unowned self] action in if apply(action) { requestRender() } },
+      type: { [unowned self] text in
+        setCommandQuery(text)
+        requestRender()
+      },
+      reveal: { [unowned self] in menus.reveal() }))
+    controls.menus = menus.controls
+    controls.search = SearchControl(
+      ui: controls.ui, id: "search",
+      text: Control(get: { [unowned self] in self.state.search.text },
+                    set: { [unowned self] text, _ in editSearch { $0.setText(text) } }),
+      isFocused: { [unowned self] in self.state.isSearchFocused },
+      focusChanged: { [unowned self] focused in
+        if apply(focused ? .focusSearch : .blurSearch) { requestRender() }
+      })
     regroup()
     refreshTables()
     refreshHeaders()
@@ -265,12 +280,6 @@ public final class Page {
     if reorders || changes.contains(.period) || changes.contains(.search) || changes.contains(.filter) {
       rowHoverHeld = true
     }
-    if changes.contains(.menu) {
-      switch action {
-      case .stepMenuHighlight, .edgeMenuHighlight: menus.reveal()
-      default: break
-      }
-    }
     if changes.contains(.selection) {
       selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
     }
@@ -329,7 +338,7 @@ public final class Page {
   private func refreshMenus() {
     placeMenus()
     if state.menu == .commands, state.menuHighlight == nil {
-      state.apply(.edgeMenuHighlight(last: false), menuItems: menus.items(state))
+      state.apply(.edgeMenuHighlight, menuItems: menus.items(state))
     }
     menus.update(state)
   }
@@ -356,16 +365,10 @@ public final class Page {
   /// Whether `point` is on the open menu: a press anywhere else closes it.
   public func menuContains(_ point: CGPoint) -> Bool { menus.contains(point, state) }
 
-  /// The ⌘ Actions palette's text field while it's open, as the text input system needs it.
-  public var commandTextInput: (rect: CGRect, layout: TextEditorLayout)? {
-    state.menu == .commands && !isPlaygroundActive ? menus.field : nil
-  }
-
-  /// Text input's edits to the palette's field.
-  public func editCommandQuery(_ mutate: (inout TextEditorState) -> Void) {
-    let before = state.commandQuery.text
-    state.editCommandQuery(mutate)
-    guard state.commandQuery.text != before else { return }
+  /// The palette's field changed.
+  private func setCommandQuery(_ text: String) {
+    guard text != state.commandQuery.text else { return }
+    state.editCommandQuery { $0.setText(text) }
     // Another list: back to its first row.
     state.apply(.highlightMenuItem(nil))
     refreshMenus()
@@ -403,15 +406,13 @@ public final class Page {
     let id = region.map(PageControls.control)
     pointer = point
     rowHoverHeld = false
-    var selectChanged = false
-    if state.menu != nil { selectChanged = apply(.highlightMenuItem(menus.highlight(at: point, state))) || selectChanged }
     if isPlaygroundActive {
       let changed = browser.pointerMoved(to: point)
       guard id != hover.hoveredID else { return changed }
       hover.hover(id)
       return true
     }
-    var changed = refreshRowHover() || selectChanged
+    var changed = refreshRowHover()
     if changed { refreshRows() }
     changed = refreshHeaders() || changed
     placeHeatmap()
@@ -513,6 +514,8 @@ public final class Page {
                               measurer: measurer)
   }
 
+  public var isSearchControlFocused: Bool { controls.search?.isFocused == true }
+
   /// Text input's edits to the focused search field.
   public func editSearch(_ mutate: (inout TextEditorState) -> Void) {
     let before = state.search.text
@@ -545,12 +548,15 @@ public final class Page {
     ComponentBrowser(StoryEnvironment(
       docs: seed, days: days, avatars: avatars, measurer: measurer, appearance: appearance,
       reduceMotion: { [unowned self] in self.reduceMotion }, scale: { [unowned self] in self.backingScale },
-      drawRows: { [unowned self] ctx, stage, state in self.drawStoryRows(ctx, in: stage, state) }))
+      drawRows: { [unowned self] ctx, stage, state, controls in
+        self.drawStoryRows(ctx, in: stage, state, controls: controls)
+      }, ui: controls.ui))
   }
 
   /// A story's rows: a table of `state.docs` drawn by the list's own scene, centred on the
   /// stage. Returns each row's rect.
-  private func drawStoryRows(_ ctx: RenderContext, in stage: CGRect, _ state: DocRowStoryState) -> [CGRect] {
+  private func drawStoryRows(_ ctx: RenderContext, in stage: CGRect, _ state: DocRowStoryState,
+                             controls: PageControls?) -> [CGRect] {
     guard !state.docs.isEmpty, let source = groups.first else { return [] }
     let group = DocGroup(id: source.id, title: source.title, subtitle: source.subtitle, range: source.range,
                          docs: state.docs, limit: nil, slot: source.slot)
@@ -580,10 +586,14 @@ public final class Page {
     let rowStates = TableRowStates(shown: { state.selecting || $0 == hoveredID ? 1 : 0 },
                                    checked: { state.selected.contains($0) ? 1 : 0 },
                                    selected: state.selected, isSelecting: state.selecting, fills: fills)
-    DocTableScene(group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
-                  more: DocTableScene.MoreButtons(less: false, more: false), batch: nil, buttonHover: { _ in 0 },
-                  days: days, avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(),
-                  morphs: [], labelMorph: nil, clip: stage).draw(in: ctx)
+    var scene = DocTableScene(
+      group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
+      more: DocTableScene.MoreButtons(less: false, more: false), batch: nil, buttonHover: { _ in 0 }, days: days,
+      avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: [], labelMorph: nil,
+      clip: stage)
+    scene.controls = controls
+    scene.sorts = false
+    scene.draw(in: ctx)
     return state.docs.indices.map { frame.row($0) }
   }
 
@@ -600,15 +610,7 @@ public final class Page {
     set { browser.glass.chooseImage = newValue }
   }
 
-  /// The playground's text field being typed in, as the text input system needs it.
-  public var playgroundTextInput: (id: String, rect: CGRect, layout: TextEditorLayout, multiline: Bool, state: TextEditorState)? {
-    guard isPlaygroundActive, let input = browser.textInput else { return nil }
-    return (input.id, input.rect, input.layout, input.multiline, input.state)
-  }
-
-  public func editPlaygroundText(_ mutate: (inout TextEditorState) -> Void) {
-    browser.editText(mutate)
-  }
+  public var isTypingPlaygroundValue: Bool { isPlaygroundActive && browser.isTypingValue }
 
   /// A key press on the component browser's story. Returns whether it used it.
   public func playgroundKey(_ event: KeyEvent) -> Bool {
@@ -852,7 +854,6 @@ public final class Page {
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, hover: hover, controls: controls).draw(in: ctx)
     if isPlaygroundActive {
-      searchTextLayout = nil
       ctx.withClip(layout.panel) {
         browser.draw(in: ctx, area: layout.panel)
       }
@@ -881,17 +882,16 @@ public final class Page {
       }
       // The stuck toolbar's box takes presses over the rows scrolling under it.
       ctx.registerHit(HitRegion(id: HitID.toolbar, rectPt: layout.toolbar, role: .group))
-      searchTextLayout = ToolbarScene(
+      ToolbarScene(
         layout: layout,
         selectedLayout: state.layout,
         indicatorPosition: motion.layoutIndicatorPosition,
-        search: state.search,
-        isSearchFocused: state.isSearchFocused,
         filterBar: menus.filterBar,
         filterCovered: menus.filterCovered,
         hover: hover,
         appearance: appearance,
-        controls: controls
+        controls: controls,
+        isFilterOpen: menus.isFilterOpen
       ).draw(in: ctx)
       if let bar = selectionBarLayout, !menus.coversSelectionBar {
         SelectionBarScene(layout: bar, count: selectionBar.count, opacity: selectionBar.opacity,
@@ -951,10 +951,7 @@ public final class Page {
     if isPlaygroundActive { return browser.scroll(by: dy, in: layout.panel) }
     // The palette's list scrolls under the pointer; over the page, the page does. The other menus
     // belong to what they opened from, so a scroll closes them.
-    if state.menu == .commands, let pointer, menuContains(pointer) {
-      let moved = menus.scroll(by: dy)
-      return apply(.highlightMenuItem(menus.highlight(at: pointer, state))) || moved
-    }
+    if state.menu == .commands, let pointer, menuContains(pointer) { return menus.scroll(by: dy) }
     if state.menu != nil, state.menu != .commands, dy != 0 { apply(.closeMenu) }
     // A scroll closes the open period select, as it would a pop-up menu's.
     if state.isPeriodMenuOpen, dy != 0 { apply(.closePeriodMenu) }

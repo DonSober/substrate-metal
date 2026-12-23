@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import SubstrateMotion
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// The playground's tiers, in the sidebar's order (`playground/registry.ts`).
 enum StoryTier: String, CaseIterable {
@@ -97,16 +98,20 @@ struct StoryEnvironment {
   /// Device pixels per point, unzoomed.
   let scale: () -> CGFloat
   /// Draws a table of invoices centred on a rect with the list's own scene; returns each row's rect.
-  let drawRows: (RenderContext, CGRect, DocRowStoryState) -> [CGRect]
+  /// With `controls` the rows' checkboxes and menus are live; without, they're only drawn.
+  let drawRows: (RenderContext, CGRect, DocRowStoryState, PageControls?) -> [CGRect]
+  /// The renderer the stories' parts go through.
+  let ui: ZeroKitRenderer
 }
 
-/// A story's text field while it's being typed in, as the text input system needs it.
-struct StoryTextInput {
-  let id: String
-  let rect: CGRect
-  let layout: TextEditorLayout
-  let state: TextEditorState
-  let multiline: Bool
+extension StoryEnvironment {
+  /// The page's controls for one story, whose presses go to `press` by `HitID`.
+  @MainActor
+  func pageControls(_ story: String, press: @escaping (String) -> Void) -> PageControls {
+    let controls = PageControls(ui: ui, prefix: "story.\(story).")
+    controls.activate = press
+    return controls
+  }
 }
 
 /// One component on its own, drawn by the app's own code. A story declares its controls, tokens and
@@ -129,7 +134,6 @@ protocol ComponentStory: AnyObject {
   var motions: [MotionPreset] { get }
   /// A quiet line under the stage.
   var note: String? { get }
-  var textInput: StoryTextInput? { get }
 
   /// A control changed: a slider's value, or a choice's index.
   func set(_ key: String, to value: Double)
@@ -148,7 +152,6 @@ protocol ComponentStory: AnyObject {
   func scroll(by dy: CGFloat) -> Bool
   /// Returns whether the story used the key.
   func key(_ event: KeyEvent) -> Bool
-  func editText(_ mutate: (inout TextEditorState) -> Void)
   /// Returns whether anything still moves.
   func advance(dtMs: Double) -> Bool
   /// A token changed: anything resting on the old values moves to the new ones.
@@ -165,7 +168,6 @@ extension ComponentStory {
   var allTokens: [Token] { tokens + paints.flatMap(\.tokens) + styles.flatMap(\.parts) }
   var motions: [MotionPreset] { [] }
   var note: String? { nil }
-  var textInput: StoryTextInput? { nil }
   func pointerMoved(to point: CGPoint?) {}
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}
@@ -174,7 +176,6 @@ extension ComponentStory {
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool { false }
   func scroll(by dy: CGFloat) -> Bool { false }
   func key(_ event: KeyEvent) -> Bool { false }
-  func editText(_ mutate: (inout TextEditorState) -> Void) {}
   func advance(dtMs: Double) -> Bool { false }
   func tokensChanged() {}
   func leave() {}
@@ -192,6 +193,6 @@ enum StoryBackdrop: Int {
   @MainActor
   func draw(_ ctx: RenderContext, _ stage: CGRect, _ env: StoryEnvironment) {
     guard self == .invoices else { return }
-    _ = env.drawRows(ctx, stage, DocRowStoryState(docs: Array(env.docs.prefix(6)), selected: [], selecting: false, hovered: nil))
+    _ = env.drawRows(ctx, stage, DocRowStoryState(docs: Array(env.docs.prefix(6)), selected: [], selecting: false, hovered: nil), nil)
   }
 }

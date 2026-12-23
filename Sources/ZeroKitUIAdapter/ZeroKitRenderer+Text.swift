@@ -39,8 +39,11 @@ extension ZeroKitRenderer {
     public internal(set) var isMultiline: Bool
     public internal(set) var leadingInsetPt: CGFloat
     public internal(set) var trailingInsetPt: CGFloat
-    /// Where the text is, inside `frame`.
+    /// Where the text is as drawn, inside the field, before any zoom.
     var textFrame: CGRect
+    /// The same on the canvas, and the zoom between the two.
+    var textOnCanvas: CGRect
+    var zoom: CGFloat
     var isSelectable: Bool
     /// The text its owner has, which it goes back to when an edit is refused.
     var text: String
@@ -53,6 +56,7 @@ extension ZeroKitRenderer {
   ///   - selection: What to select, in UTF-16, when `text` replaces what the editor has, like an
   ///     autocomplete's `completion`.
   ///   - trailingInsetPt: Room for a button at its end.
+  ///   - clip: Clips the field, on top of the clips around it.
   ///   - style: How it looks.
   ///   - background: Draws what's under the text, like a field of your own with `drawsField` off.
   ///   - edit: Hears each edit, and returns whether it's taken; the editor goes back otherwise. Text an
@@ -60,11 +64,11 @@ extension ZeroKitRenderer {
   /// - Returns: Whether the part is present.
   @discardableResult public func textEditor(
     _ part: AnyPart, frame: CGRect, text: String, selection: Range<Int>? = nil, isMultiline: Bool = false,
-    trailingInsetPt: CGFloat = 0,
+    trailingInsetPt: CGFloat = 0, clip: CGRect? = nil,
     layer: RenderLayer = .baseChrome, style: TextEditorStyle = TextEditorStyle(),
     background: (PartVisuals) -> Void = { _ in }, edit: @escaping (String) -> Bool
   ) -> Bool {
-    self.part(part, frame: frame) { look in
+    self.part(part, frame: frame, clip: clip) { look in
       background(look)
       guard let context else { return }
       let id = look.ref.description
@@ -85,9 +89,9 @@ extension ZeroKitRenderer {
         in: frame, multiline: isMultiline, fontSizePt: style.fontSizePt, leadingInsetPt: style.leadingInsetPt,
         trailingInsetPt: trailingInsetPt)
       editors[id] = Editor(
-        id: id, state: state, frame: frame, layout: layout, isMultiline: isMultiline,
+        id: id, state: state, frame: context.zoomed(frame), layout: layout, isMultiline: isMultiline,
         leadingInsetPt: style.leadingInsetPt, trailingInsetPt: trailingInsetPt, textFrame: textFrame,
-        isSelectable: !look.isDisabled, text: text, edit: edit)
+        textOnCanvas: context.zoomed(textFrame), zoom: CGFloat(context.zoom), isSelectable: !look.isDisabled, text: text, edit: edit)
     }
   }
 
@@ -140,8 +144,8 @@ extension ZeroKitRenderer {
 
   private func offset(at point: CGPoint, in editor: Editor) -> Int {
     guard let context else { return 0 }
-    let local = CGPoint(x: point.x - editor.textFrame.minX + CGFloat(editor.state.scrollX),
-                        y: point.y - editor.textFrame.minY + CGFloat(editor.state.scrollY))
+    let local = CGPoint(x: (point.x - editor.textOnCanvas.minX) / editor.zoom + CGFloat(editor.state.scrollX),
+                        y: (point.y - editor.textOnCanvas.minY) / editor.zoom + CGFloat(editor.state.scrollY))
     return editor.layout.utf16Offset(atLocalPoint: local, atlas: context.atlas)
   }
 
@@ -166,6 +170,13 @@ extension ZeroKitRenderer {
   private func reveal(_ state: inout TextEditorState, in editor: Editor, _ context: RenderContext) {
     state.ensureCaretVisible(viewportWidth: Float(editor.textFrame.width), viewportHeight: Float(editor.textFrame.height),
                              layout: editor.layout, atlas: context.atlas, multiline: editor.isMultiline)
+  }
+
+  /// Puts a field's caret after its text, as when a shortcut takes you to it.
+  public func moveCaretToEnd(in part: PartRef) {
+    guard var state = editors[part.description]?.state else { return }
+    state.setSelection(utf16Range: state.utf16Length..<state.utf16Length)
+    editors[part.description]?.state = state
   }
 
   /// Selects a field's text, like after a click on its label.

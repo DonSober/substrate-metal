@@ -33,8 +33,15 @@ final class StoryTable {
   /// The rows changed under the pointer: no row shows the hover until it moves.
   private var isHoverHeld = false
 
-  init(_ env: StoryEnvironment, part: DocTableScene.Part = .table, docs: [Doc], label: SectionLabel, limit: Int? = nil) {
+  private lazy var controls = env.pageControls(story) { [unowned self] id in
+    if let action = InputMap.action(forHit: id) { apply(action) }
+  }
+  private let story: String
+
+  init(_ env: StoryEnvironment, story: String, part: DocTableScene.Part = .table, docs: [Doc], label: SectionLabel,
+       limit: Int? = nil) {
     self.env = env
+    self.story = story
     self.part = part
     self.docs = docs
     self.label = label
@@ -224,13 +231,11 @@ final class StoryTable {
     refreshPointer()
   }
 
+  /// A press no control took. A row's checkbox track toggles it; while selecting, so does the rest of
+  /// it but its menu.
   func press(at point: CGPoint) {
-    guard !isGone else { return }
+    guard !isGone, part == .table else { return }
     let frame = frame, shown = shown
-    if part != .sectionHeader, let key = motion.column(at: point, frame)?.sortKey { return apply(.sort(Self.slot, key)) }
-    guard part == .table else { return }
-    if let id = button(at: point), let action = InputMap.action(forHit: id) { return apply(action) }
-    // A row's checkbox track toggles it; while selecting, so does the rest of it but its menu.
     if let i = TableMotion.row(at: point, frame, count: shown.count),
        point.x < frame.row(i).minX + TableTracks.lead
          || state.isSelecting && point.x < frame.row(i).maxX - DocTableMetrics.moreIconRight - DocTableMetrics.moreButton {
@@ -267,7 +272,7 @@ final class StoryTable {
     motion.draw(in: ctx, TableMotion.Content(
       group: group, shown: shown, sort: sort, more: more, rowShown: rowShown, rowChecked: rowChecked,
       selected: state.selected, buttonHover: { [buttonHover] in buttonHover.progress($0) }, days: env.days,
-      avatars: env.avatars), frame: frame, clip: stage, part: part)
+      avatars: env.avatars), frame: frame, clip: stage, part: part, controls: controls)
   }
 
   func advance(dtMs: Double) -> Bool {
@@ -342,7 +347,7 @@ final class SectionHeaderStory: ComponentStory {
   private var hasDates = true
   private var start = -30
   private var length = 29
-  private lazy var table = StoryTable(env, part: .sectionHeader, docs: Array(env.docs.prefix(1)), label: label)
+  private lazy var table = StoryTable(env, story: "sectionHeader", part: .sectionHeader, docs: Array(env.docs.prefix(1)), label: label)
 
   private static let sections = [
     (name: "Overdue", title: "Overdue", subtitle: "Previous 30 days", start: -30, length: 29),
@@ -408,7 +413,7 @@ final class TableHeaderStory: ComponentStory {
   private let table: StoryTable
 
   init(_ env: StoryEnvironment) {
-    table = StoryTable(env, part: .columnHeader, docs: Array(env.docs.prefix(6)), label: SectionLabel(title: "", subtitle: ""))
+    table = StoryTable(env, story: "tableHeader", part: .columnHeader, docs: Array(env.docs.prefix(6)), label: SectionLabel(title: "", subtitle: ""))
   }
 
   var controls: [StoryControl] {
@@ -459,7 +464,7 @@ final class DocTableStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    table = StoryTable(env, docs: Array(env.docs.prefix(rows)), label: SectionLabel(title: "Due", subtitle: "Following 3 weeks"),
+    table = StoryTable(env, story: "docTable", docs: Array(env.docs.prefix(rows)), label: SectionLabel(title: "Due", subtitle: "Following 3 weeks"),
                        limit: limit)
   }
 
@@ -525,7 +530,7 @@ final class MorphingTableStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    table = StoryTable(env, docs: Array(env.docs.prefix(count)), label: Self.label(min(count, env.docs.count)))
+    table = StoryTable(env, story: "morphingTable", docs: Array(env.docs.prefix(count)), label: Self.label(min(count, env.docs.count)))
   }
 
   private static func label(_ count: Int) -> SectionLabel { SectionLabel(title: "Invoices", subtitle: "\(count) shown") }

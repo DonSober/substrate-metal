@@ -40,7 +40,8 @@ final class Menus {
   private var rowOrigin: CGRect = .zero
   /// The palette came out of the selection bar, so it goes back into it.
   private var barShown: SelectionBarLayout?
-  private(set) var field: (rect: CGRect, layout: TextEditorLayout)?
+  /// The behaviour of the menus drawn here. Without it they're drawn and take nothing.
+  var controls: MenuControls?
   private var places = Places(area: .zero)
 
   init(docs: [Doc], measurer: TextMeasuring, appearance: Appearance) {
@@ -74,6 +75,7 @@ final class Menus {
     filter.update(open: state.menu == .filter, items: items, highlighted: id, layout: layout(.trigger), reduceMotion: still)
     row.update(open: isRow, items: items, highlighted: id, layout: layout(.none), reduceMotion: still)
     commands.update(open: state.menu == .commands, items: items, highlighted: id, layout: layout(.field), reduceMotion: still)
+    controls?.sync(items)
   }
 
   /// The arrow keys moved the highlight: the palette scrolls to it.
@@ -125,7 +127,7 @@ final class Menus {
     let x = min(origin.minX, places.area.maxX - 8 - layout.width)
     return MenuScene(panel: filter, layout: layout, origin: origin, topLeft: CGPoint(x: x, y: origin.minY),
                      closedPill: origin.width - 2 * MenuLayout.inset, appearance: appearance,
-                     trigger: .init(id: HitID.filter, icon: filtering ? .plus : .filter,
+                     trigger: .init(icon: filtering ? .plus : .filter,
                                     iconCentre: CGPoint(x: origin.width / 2, y: origin.height / 2), title: Self.filterTitle))
   }
 
@@ -167,6 +169,21 @@ final class Menus {
     return MenuScene(panel: commands, layout: layout, origin: away, topLeft: topLeft, appearance: appearance)
   }
 
+  /// The filter or row menu, inside its primitive's content.
+  private func draw(_ scene: MenuScene?, _ menu: OpenMenu?, in ctx: RenderContext, clip: CGRect) {
+    let menu = menu.flatMap { $0 == .commands ? nil : $0 } ?? .row(0, "")
+    let kind: OpenMenu = scene?.panel.header == .trigger ? .filter : menu
+    guard let controls else {
+      scene?.draw(in: ctx, clip: clip)
+      return
+    }
+    guard let scene else { return }
+    controls.inMenu(kind, shell: scene.shell, z: MenuScene.zOrder) { scene.draw(in: ctx, clip: clip, controls: controls, menu: kind) }
+  }
+
+  /// Whether the filter menu is open, and so draws the filter button as its first row.
+  var isFilterOpen: Bool { filter.isOpen }
+
   private func openScene(_ state: PageState) -> MenuScene? {
     switch state.menu {
     case nil: nil
@@ -176,25 +193,10 @@ final class Menus {
     }
   }
 
-  // MARK: The pointer
+  // MARK: The pointer and scrolling
 
-  /// Whether `point` is on the open menu: a press anywhere else closes it.
+  /// Whether `point` is on the open menu.
   func contains(_ point: CGPoint, _ state: PageState) -> Bool { openScene(state)?.shell.contains(point) == true }
-
-  /// The highlight for the pointer at `point`: the row under it if it can be picked, else none. The
-  /// palette keeps the one it has, so Return always has something to run.
-  func highlight(at point: CGPoint?, _ state: PageState) -> String? {
-    if let point, let item = openScene(state)?.item(at: point), item.isEnabled { return item.id }
-    return state.menu == .commands ? state.menuHighlight : nil
-  }
-
-  /// What a press at `point` means while a menu is open.
-  func press(at point: CGPoint, _ state: PageState) -> Action? {
-    guard let menu = state.menu, let scene = openScene(state) else { return nil }
-    guard scene.shell.contains(point) else { return .closeMenu }
-    if scene.isOnTrigger(point) { return .toggleMenu(menu) }
-    return scene.item(at: point).map { .chooseMenuItem($0.id) }
-  }
 
   /// Scrolls the palette's list. Returns whether it moved.
   func scroll(by dy: CGFloat) -> Bool { commands.scroll(by: dy) }
@@ -204,21 +206,26 @@ final class Menus {
   /// The menus, over the page. `drawBar`: draws the selection bar's contents, at an opacity, while
   /// the palette grows out of its house.
   func draw(in ctx: RenderContext, _ state: PageState, clip: CGRect, drawBar: (SelectionBarLayout, Float) -> Void = { _, _ in }) {
-    filterScene?.draw(in: ctx, clip: clip)
-    rowScene?.draw(in: ctx, clip: clip)
-    field = nil
-    guard let scene = commandScene else { return }
-    scene.draw(in: ctx, clip: clip) { [self] rect, opacity in
-      ctx.withOpacity(opacity) {
-        let size = MenuLayout.text.size
-        let layout = ctx.textEditor(id: HitID.commandField, rect: rect, state: state.commandQuery, placeholder: "Find a command",
-                                    role: .regular, fontSizePt: size, multiline: false, isFocused: state.menu == .commands,
-                                    drawsField: false, axRole: .textField,
-                                    leadingInsetPt: AppTokens.Menu.rowPadding.cg - 12, layer: MenuScene.content,
-                                    zOrder: MenuScene.zOrder + 1)
-        if state.menu == .commands { field = (rect, layout) }
+    draw(filterScene, .filter, in: ctx, clip: clip)
+    draw(rowScene, state.menu, in: ctx, clip: clip)
+    guard let scene = commandScene else {
+      // Closed, so the palette's parts hear of it.
+      controls?.inPalette(shell: .zero, z: MenuScene.zOrder) {}
+      return
+    }
+    let paint = { [self] in
+      scene.draw(in: ctx, clip: clip, controls: controls) { [self] rect, opacity in
+        ctx.withOpacity(opacity) {
+          let size = MenuLayout.text.size, inset = AppTokens.Menu.rowPadding.cg - 12
+          if controls?.field(frame: rect, size: size, leadingInset: inset, layer: MenuScene.content) != true {
+            _ = ctx.textEditor(id: HitID.commandField, rect: rect, state: state.commandQuery, placeholder: "Find a command",
+                               role: .regular, fontSizePt: size, multiline: false, isFocused: false, drawsField: false,
+                               axRole: .textField, leadingInsetPt: inset, layer: MenuScene.content, zOrder: MenuScene.zOrder + 1)
+          }
+        }
       }
     }
+    if let controls { controls.inPalette(shell: scene.shell, z: MenuScene.zOrder, paint) } else { paint() }
     if let bar = barShown {
       let left = 1 - min(1, Float(commands.grow) * 3)
       if left > 0.002 { drawBar(bar, left) }

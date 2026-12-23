@@ -207,6 +207,7 @@ final class CheckboxStory: ComponentStory {
       .color(P.checked), .strength(P.hairline),
     ]
   }
+  private lazy var buttons = env.pageControls(info.id) { [unowned self] _ in set("checked", to: checked ? 0 : 1) }
   var motions: [MotionPreset] { [AppMotion.rowHoverFade] }
 
   func set(_ key: String, to value: Double) {
@@ -218,9 +219,7 @@ final class CheckboxStory: ComponentStory {
     let size = DocTableMetrics.checkbox
     box = CGRect(x: (stage.midX - size / 2).rounded(), y: (stage.midY - size / 2).rounded(), width: size, height: size)
     RowParts.checkbox(ctx, box, isChecked: checked, fill: fades.progress("checked"), opacity: fades.progress("shown"))
-    ctx.registerHit(HitRegion(id: "story.checkbox", rectPt: box, role: .toggle, label: "Checkbox", isSelected: checked))
+    buttons.checkbox(ctx, id: "box", frame: box, label: "Checkbox", isChecked: checked)
   }
-
-  func press(at point: CGPoint) { if box.contains(point) { set("checked", to: checked ? 0 : 1) } }
   func advance(dtMs: Double) -> Bool { fades.advance(dtMs: dtMs) }
 }

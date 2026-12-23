@@ -4,6 +4,7 @@
   "tagline": "Tune each component on its own",
   "summary": "A browser, opened from Clients in the rail, that shows each component drawn by the app's own code and lets you tune its sizes, colours, text, motion and glass.",
   "paths": [
+    "Sources/SubstrateCore/Controls/PanelControls.swift",
     "Sources/SubstrateCore/Stories/**",
     "Sources/SubstrateCore/Dial/**",
     "Sources/SubstrateCore/Tokens/**",

@@ -29,10 +29,8 @@ final class MotionPlayground {
   // Pointer.
   private var pointer: CGPoint?
   private var pressed: String?
-  private var listScroll: CGFloat = 0
-  private var panelScroll: CGFloat = 0
-  private var listContent: CGFloat = 0
-  private var panelContent: CGFloat = 0
+  private static let listID = "pg.list"
+  private static let panelID = "pg.panel"
 
   /// Hands text to the clipboard (set by the platform layer: the page can't reach AppKit).
   var copy: ((String) -> Void)?
@@ -86,7 +84,7 @@ final class MotionPlayground {
     let listW: CGFloat = 248
     let maxH = area.height - inset * 2
     let list = CGRect(x: area.minX + inset, y: area.minY + inset, width: listW, height: maxH)
-    let panelH = min(maxH, panelContent + 20 + help.footerHeight)
+    let panelH = min(maxH, max(0, (panelControls?.contentHeight(Self.panelID) ?? 0) - 6) + 20 + help.footerHeight)
     let panel = CGRect(x: area.maxX - inset - DialStyle.panelWidth, y: area.minY + inset,
                        width: DialStyle.panelWidth, height: max(120, panelH))
     let stage = CGRect(x: list.maxX + 24, y: area.minY + inset, width: max(120, panel.minX - list.maxX - 48),
@@ -96,7 +94,8 @@ final class MotionPlayground {
 
   // MARK: Drawing
 
-  func draw(in ctx: RenderContext, area: CGRect, zoom: StageZoom) {
+  func draw(in ctx: RenderContext, area: CGRect, zoom: StageZoom, panel: PanelControls) {
+    panelControls = panel
     let f = frames(in: area)
     let hovered = pointer.flatMap { p in hits(at: p) }
     lastHitsBuffer = []
@@ -112,28 +111,33 @@ final class MotionPlayground {
   }
 
   private(set) var lastHits: [DialHit] = []
+  private var panelControls: PanelControls?
 
   private func drawList(_ ctx: RenderContext, _ rect: CGRect, hovered: String?) {
     DialBuilder.card(ctx, rect)
     let clip = rect.insetBy(dx: 1, dy: 1)
-    let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: rect.minY + 4 - listScroll, clip: clip, hovered: hovered, active: pressed)
-    let start = b.y
-    ctx.withClip(clip) {
-      b.title("App motion", note: "\(AppMotion.all.count)")
-      var group = ""
-      for p in AppMotion.all + patterns {
-        if p.group != group {
-          group = p.group
-          b.caption(group)
+    var rows: [DialHit] = []
+    panelControls!.scroll(ctx, Self.listID, box: clip) { offset in
+      let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
+                          top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panelControls!)
+      let start = b.y
+      ctx.withClip(clip) {
+        b.title("App motion", note: "\(AppMotion.all.count)")
+        var group = ""
+        for p in AppMotion.all + patterns {
+          if p.group != group {
+            group = p.group
+            b.caption(group)
+          }
+          b.listRow("pg.preset.\(p.name)", p.label, detail: Self.summary(p.spec), selected: p.name == selected,
+                    modified: MotionLibrary.shared.isUnsaved(p, isPattern: p.name.hasPrefix(Self.patternPrefix)))
         }
-        b.listRow("pg.preset.\(p.name)", p.label, detail: Self.summary(p.spec), selected: p.name == selected,
-                  modified: MotionLibrary.shared.isUnsaved(p, isPattern: p.name.hasPrefix(Self.patternPrefix)))
+        b.space(4)
       }
-      b.space(4)
+      rows = b.hits
+      return b.y - start + 6
     }
-    listContent = b.y - start
-    lastHitsBuffer.append(contentsOf: b.hits)
+    lastHitsBuffer.append(contentsOf: rows)
   }
 
   private var lastHitsBuffer: [DialHit] = []
@@ -141,39 +145,45 @@ final class MotionPlayground {
   private func drawPanel(_ ctx: RenderContext, _ rect: CGRect, hovered: String?) {
     DialBuilder.card(ctx, rect)
     let clip = help.content(of: rect)
-    let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: rect.minY + 4 - panelScroll, clip: clip, hovered: hovered, active: pressed,
-                        entry: entry, help: PanelHelp.motion)
-    let start = b.y
-    let preset = self.preset
-    let spec = self.spec
-    ctx.withClip(clip) {
-      b.title(preset.label, note: preset.group)
-      b.readout("pg.key", "Key", preset.name, mono: true)
+    var rows: [DialHit] = []
+    var drawn: [DialControl] = []
+    panelControls!.scroll(ctx, Self.panelID, box: clip) { offset in
+      let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
+                          top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panelControls!, pressed: pressed,
+                          entry: entry, help: PanelHelp.motion)
+      let start = b.y
+      let preset = self.preset
+      let spec = self.spec
+      ctx.withClip(clip) {
+        b.title(preset.label, note: preset.group)
+        b.readout("pg.key", "Key", preset.name, mono: true)
 
-      if b.folder("pg.folder.transition", "Transition", open: openFolders.contains("transition")) {
-        transitionRows(b, spec)
+        if b.folder("pg.folder.transition", "Transition", open: openFolders.contains("transition")) {
+          transitionRows(b, spec)
+        }
+        if b.folder("pg.folder.playback", "Playback", open: openFolders.contains("playback")) {
+          playbackRows(b, spec)
+        }
+        if b.folder("pg.folder.stage", "Stage", open: openFolders.contains("stage")) {
+          b.slider("pg.speed", "Speed", value: speed, range: 0...2, step: 0.05) { String(format: "%.2f×", $0) }
+          b.slider("pg.staggerEach", "Stagger", value: staggerEachMs, range: 0...200, step: 5) { "\(Int($0)) ms" }
+          b.segmented("pg.staggerFrom", "From", options: ["First", "Center", "Last"], selected: staggerFrom)
+          b.buttons([(id: "pg.replay", label: "Replay", style: .plain), (id: "pg.toggle", label: "Toggle", style: .plain)])
+        }
+        b.space(6)
+        b.buttons([(id: "pg.save", label: "Save", style: .primary), (id: "pg.copy", label: "Copy", style: .plain)])
+        let isPattern = preset.name.hasPrefix(Self.patternPrefix)
+        b.buttons([(id: "pg.newPattern", label: "New pattern", style: .plain),
+                   (id: "pg.reset", label: isPattern ? "Delete" : "Reset", style: .plain)])
+        if let status { b.note(status) }
+        b.space(4)
       }
-      if b.folder("pg.folder.playback", "Playback", open: openFolders.contains("playback")) {
-        playbackRows(b, spec)
-      }
-      if b.folder("pg.folder.stage", "Stage", open: openFolders.contains("stage")) {
-        b.slider("pg.speed", "Speed", value: speed, range: 0...2, step: 0.05) { String(format: "%.2f×", $0) }
-        b.slider("pg.staggerEach", "Stagger", value: staggerEachMs, range: 0...200, step: 5) { "\(Int($0)) ms" }
-        b.segmented("pg.staggerFrom", "From", options: ["First", "Center", "Last"], selected: staggerFrom)
-        b.buttons([(id: "pg.replay", label: "Replay", style: .plain), (id: "pg.toggle", label: "Toggle", style: .plain)])
-      }
-      b.space(6)
-      b.buttons([(id: "pg.save", label: "Save", style: .primary), (id: "pg.copy", label: "Copy", style: .plain)])
-      let isPattern = preset.name.hasPrefix(Self.patternPrefix)
-      b.buttons([(id: "pg.newPattern", label: "New pattern", style: .plain),
-                 (id: "pg.reset", label: isPattern ? "Delete" : "Reset", style: .plain)])
-      if let status { b.note(status) }
-      b.space(4)
+      rows = b.hits
+      drawn = b.controls
+      return b.y - start + 6
     }
-    panelContent = b.y - start
-    help.draw(ctx, panel: rect, controls: b.controls, pointer: pointer, pressed: pressed != nil)
-    lastHitsBuffer.append(contentsOf: b.hits)
+    help.draw(ctx, panel: rect, controls: drawn, pointer: pointer, pressed: pressed != nil || panelControls!.isDragging)
+    lastHitsBuffer.append(contentsOf: rows)
   }
 
   private enum EditorType: Int { case easing, time, physics }
@@ -345,16 +355,14 @@ final class MotionPlayground {
   /// Returns whether the press landed on the playground.
   func pointerDown(at point: CGPoint, in area: CGRect) -> Bool {
     pointer = point
-    guard let hit = lastHits.last(where: { $0.rect.contains(point) }) else {
-      if frames(in: area).stage.contains(point) {
-        toggle()
-        return true
-      }
-      return false
+    let handle = lastHits.last { if case .handle = $0.kind { $0.rect.contains(point) } else { false } }
+    guard let handle else {
+      guard frames(in: area).stage.contains(point) else { return false }
+      toggle()
+      return true
     }
-    pressed = hit.id
-    if case .slider = hit.kind { drag(hit, to: point) }
-    if case .handle = hit.kind { drag(hit, to: point) }
+    pressed = handle.id
+    drag(handle, to: point)
     return true
   }
 
@@ -366,39 +374,12 @@ final class MotionPlayground {
 
   func pointerUp(at point: CGPoint) {
     defer { pressed = nil }
-    guard let id = pressed, let hit = lastHits.last(where: { $0.id == id }) else { return }
-    switch hit.kind {
-    case .slider, .handle:
-      // A tuned value plays at once, as DialKit's preview does.
-      replay()
-    case .segment(let i):
-      if hit.rect.contains(point) { choose(segment: i, of: String(id.dropLast(String(i).count + 1))) }
-    case .button:
-      if hit.rect.contains(point) { press(id) }
-    }
-  }
-
-  /// Scrolls whichever panel is under the pointer. Returns whether anything moved.
-  func scroll(by dy: CGFloat, in area: CGRect) -> Bool {
-    guard let p = pointer else { return false }
-    let f = frames(in: area)
-    if f.list.contains(p) {
-      let next = max(0, min(max(0, listContent + 8 - f.list.height), listScroll + dy))
-      defer { listScroll = next }
-      return next != listScroll
-    }
-    if f.panel.contains(p) {
-      let next = max(0, min(max(0, panelContent + 8 + help.footerHeight - f.panel.height), panelScroll + dy))
-      defer { panelScroll = next }
-      return next != panelScroll
-    }
-    return false
+    // A tuned value plays at once, as DialKit's preview does.
+    if pressed != nil { replay() }
   }
 
   private func drag(_ hit: DialHit, to point: CGPoint) {
     switch hit.kind {
-    case .slider:
-      if let v = hit.sliderValue(at: point.x) { setSlider(hit.id, to: v) }
     case .handle(let which, let unit):
       var spec = self.spec
       guard case .tween(let duration, let ease) = spec.kind, var b = Self.bezier(of: ease) else { return }
@@ -441,7 +422,7 @@ final class MotionPlayground {
 
   private static let easeChoices: [MotionEase] = [.easeIn, .easeOut, .easeInOut, .linear]
 
-  private func choose(segment i: Int, of id: String) {
+  func choose(segment i: Int, of id: String) {
     var spec = self.spec
     switch id {
     case "pg.type":
@@ -465,12 +446,12 @@ final class MotionPlayground {
   /// Shows a transition, playing it.
   func select(_ name: String) {
     selected = name
-    panelScroll = 0
+    panelControls?.scroll(Self.panelID, to: 0)
     status = nil
     replay()
   }
 
-  private func press(_ id: String) {
+  func press(_ id: String) {
     if id.hasPrefix("pg.preset.") {
       select(String(id.dropFirst("pg.preset.".count)))
       return

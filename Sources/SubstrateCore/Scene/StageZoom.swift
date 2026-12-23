@@ -102,7 +102,7 @@ final class StageZoom {
 
   /// − 100% + in the stage's bottom-left corner, over whatever the stage shows. The percentage
   /// returns to 100%.
-  func drawControl(_ ctx: RenderContext, hovered: CGPoint?) {
+  func drawControl(_ ctx: RenderContext, hovered: CGPoint?, panel: PanelControls) {
     let bar = CGRect(x: stage.minX + 12, y: stage.maxY - 12 - 28, width: 112, height: 28)
     let layer = RenderLayer.overlay
     ctx.addRect(bar, radiusPt: 8, fill: Theme.white, border: DialStyle.border, borderWidthPt: 1, layer: layer)
@@ -123,23 +123,21 @@ final class StageZoom {
                        yPt: DialStyle.top(centringCapsOn: r.midY, size: size, scale: CGFloat(ctx.scale)),
                        role: .systemMedium, sizePt: size,
                        color: part.enabled ? DialStyle.textPrimary : DialStyle.textTertiary, layer: layer)
-      ctx.registerHit(HitRegion(id: part.id, rectPt: r, zOrder: 20, role: .button, label: part.name,
-                                isEnabled: part.enabled))
+      // A button that can't go further still covers the stage under it.
+      panel.button(ctx, part.id, label: part.name, disabled: !part.enabled, frame: r, z: 20, radius: 6)
       buttons.append((part.id, r))
     }
   }
 
   // MARK: Input
 
-  /// A press on the control. Returns whether it landed there.
-  func press(at point: CGPoint) -> Bool {
-    guard let hit = buttons.first(where: { $0.rect.contains(point) }) else { return false }
-    switch hit.id {
+  /// A button of the control was pressed.
+  func press(_ id: String) {
+    switch id {
     case "zoom.out": step(-1)
     case "zoom.in": step(1)
     default: reset()
     }
-    return true
   }
 
   /// Whether a canvas point is on the stage and not on the control.

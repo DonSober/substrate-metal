@@ -111,8 +111,10 @@ import ZeroKitUI
     let id = part.ref.description
     assert(refs[id] == nil, "\(id) was rendered twice in one frame")
     refs[id] = part.ref
+    // Pointer input is measured against this, so under a zoom it's where the part shows on the canvas.
     // At once, so a popup rendered after its trigger is placed against where that is now.
-    part.frame = frame
+    let onCanvas = context.zoomed(frame)
+    part.frame = onCanvas
 
     let place = z ?? around.z
     let semantics = part.semantics
@@ -140,7 +142,7 @@ import ZeroKitUI
       parents.removeLast()
       inner = open.removeLast()
       open[open.count - 1].nodes.append(
-        ComponentNode(part: part, frame: frame, clip: context.scopedClipPt, z: place, children: inner.nodes))
+        ComponentNode(part: part, frame: onCanvas, clip: context.scopedClipPt.map(context.zoomed), z: place, children: inner.nodes))
     }
     if let clip { context.withClip(clip, render) } else { render() }
     return true

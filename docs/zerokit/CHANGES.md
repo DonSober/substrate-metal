@@ -273,3 +273,7 @@ blur on small groups.
 60. **More of ZeroKitUI.** `autocomplete`, `calendar`, `datePicker`, `drawer`, `avatar` and `separator`,
     drawn on the gallery's new Pickers page. `DialogOptions` and `DialogState` gain `sheet`,
     `PopupRules` gains `exitDuration`, and `ui.textEditor` takes a `selection`.
+61. **What moving Substrate's own controls onto ZeroKitUI needed.** `MenuOptions.onHighlight`;
+    `ButtonOptions.isSelected`, for a button that is one row of a list; `ui.textEditor` takes a `clip`, and
+    `ui.moveCaretToEnd(in:)` is new. Parts rendered inside `RenderContext.withZoom` are now measured where
+    they show on the canvas, so they take presses at any zoom (`RenderContext.zoomed` is public).

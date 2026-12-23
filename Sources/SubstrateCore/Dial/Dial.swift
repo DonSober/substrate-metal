@@ -86,7 +86,8 @@ final class DialBuilder {
   /// The visible part of the panel; rows outside it draw nothing and can't be pressed.
   let clip: CGRect
   let hovered: String?
-  let active: String?
+  private let pressed: String?
+  private let panel: PanelControls
   private(set) var hits: [DialHit] = []
   /// Every control drawn that has help.
   private(set) var controls: [DialControl] = []
@@ -97,14 +98,15 @@ final class DialBuilder {
   private let scale: CGFloat
 
   init(ctx: RenderContext, x: CGFloat, width: CGFloat, top: CGFloat, clip: CGRect, hovered: String?,
-       active: String?, entry: DialEntry? = nil, help: @escaping (String) -> String? = { _ in nil }) {
+       panel: PanelControls, pressed: String? = nil, entry: DialEntry? = nil, help: @escaping (String) -> String? = { _ in nil }) {
     self.ctx = ctx
     self.x = x
     self.width = width
     y = top
     self.clip = clip
     self.hovered = hovered
-    self.active = active
+    self.panel = panel
+    self.pressed = pressed
     self.help = help
     self.entry = entry
     scale = CGFloat(ctx.scale)
@@ -121,17 +123,16 @@ final class DialBuilder {
 
   func space(_ h: CGFloat) { y += h }
 
-  /// `control`: the id its help goes by, when it isn't its own (a segment's row).
-  private func register(_ id: String, _ rect: CGRect, _ kind: DialHit.Kind, role: AXRole, label: String,
-                        value: String? = nil, selected: Bool = false, control: String? = nil,
+  /// What the pointer can find in the panel: for hover, and for what's typed into or dragged raw.
+  private func register(_ id: String, _ rect: CGRect, _ kind: DialHit.Kind, shown: String = "",
                         number: (value: Double, rect: CGRect)? = nil) {
     let visible = rect.intersection(clip)
     guard !visible.isNull, visible.height > 1 else { return }
-    hits.append(DialHit(id: id, rect: visible, kind: kind, value: number?.value ?? 0, shown: value ?? "",
+    hits.append(DialHit(id: id, rect: visible, kind: kind, value: number?.value ?? 0, shown: shown,
                         valueRect: number?.rect.intersection(clip)))
-    ctx.registerHit(HitRegion(id: id, rectPt: rect, clipRectPt: clip, zOrder: 10, role: role, label: label,
-                              value: value, isSelected: selected, help: help(control ?? id)))
   }
+
+  private func isActive(_ id: String) -> Bool { pressed == id || panel.isActive(id) }
 
   /// Notes a control for the help mode.
   private func explain(_ id: String?, _ rect: CGRect) {
@@ -181,7 +182,8 @@ final class DialBuilder {
                          clipPt: clip)
     }
     explain(id, row)
-    register(id, row, .button, role: .button, label: title, value: open ? "open" : "closed")
+    register(id, row, .button)
+    if isVisible(row) { panel.folder(ctx, id, open: open, frame: row, clip: clip) }
     y = row.maxY
     return open
   }
@@ -191,7 +193,7 @@ final class DialBuilder {
   func slider(_ id: String, _ label: String, value: Double, range: ClosedRange<Double>, step: Double,
               format: (Double) -> String) {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
-    let isActive = active == id
+    let isActive = isActive(id)
     let isHover = hovered == id
     let shown = DialEntry.exact(format(value), value)
     let vw = measure(shown)
@@ -226,8 +228,13 @@ final class DialBuilder {
       }
     }
     explain(id, row)
-    register(id, row, .slider(range, step: step), role: .slider, label: label, value: shown,
-             number: DialEntry.isValue(shown) ? (value, number) : nil)
+    register(id, row, .slider(range, step: step), shown: shown, number: DialEntry.isValue(shown) ? (value, number) : nil)
+    if isVisible(row) {
+      let fill = (row.width * CGFloat(max(0, min(1, (value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound))))).rounded()
+      let handle = CGRect(x: min(row.maxX - 8, max(row.minX + 5, row.minX + fill - 6)), y: row.midY - 10, width: 3, height: 20)
+      panel.slider(ctx, id, label: label, value: value, range: range, step: step, row: row, handle: handle,
+                   number: entry?.id != id && entry != nil && DialEntry.isValue(shown) ? number : nil, clip: clip)
+    }
     y = row.maxY + DialStyle.gap
   }
 
@@ -271,8 +278,10 @@ final class DialBuilder {
         text(option, x: (rect.midX - w / 2).rounded(), midY: rect.midY,
              color: i == selected ? DialStyle.textPrimary : DialStyle.textLabel)
       }
-      register(sid, rect, .segment(i), role: .tab, label: option, selected: i == selected,
-               control: id)
+      register(sid, rect, .segment(i))
+    }
+    if isVisible(row) {
+      panel.segments(ctx, id, label: label ?? help(id) ?? id, options: options, selected: selected, frames: segments, clip: clip)
     }
     y = row.maxY + (joinsBelow ? 0 : DialStyle.gap)
   }
@@ -305,7 +314,7 @@ final class DialBuilder {
       let rect = CGRect(x: (row.minX + CGFloat(i) * (w + gap)).rounded(), y: row.minY, width: w.rounded(), height: h)
       if isVisible(rect) {
         let hover = hovered == item.id
-        let press = active == item.id
+        let press = isActive(item.id)
         switch item.style {
         case .plain:
           ctx.addRect(rect, radiusPt: DialStyle.radius,
@@ -323,7 +332,10 @@ final class DialBuilder {
                : hover ? DialStyle.textPrimary : DialStyle.textLabel)
       }
       explain(item.id, rect)
-      if item.style != .disabled { register(item.id, rect, .button, role: .button, label: item.label) }
+      if item.style != .disabled {
+        register(item.id, rect, .button)
+        if isVisible(rect) { panel.button(ctx, item.id, label: item.label, frame: rect, clip: clip) }
+      }
     }
     y = row.maxY + DialStyle.gap
   }
@@ -374,7 +386,8 @@ final class DialBuilder {
       }
     }
     explain(id, row)
-    register(id, row, .button, role: .button, label: label, value: detail, selected: selected)
+    register(id, row, .button)
+    if isVisible(row) { panel.button(ctx, id, label: label, selected: selected, frame: row, clip: clip, radius: 6) }
     y = row.maxY + 2
   }
 
@@ -399,7 +412,8 @@ final class DialBuilder {
                          centerYPt: Float(row.midY), pointSize: 9, role: .semibold, color: DialStyle.textTertiary, clipPt: clip)
     }
     explain(id, row)
-    register(id, row, .button, role: .button, label: label, value: "\(detail), \(open ? "open" : "closed")")
+    register(id, row, .button)
+    if isVisible(row) { panel.folder(ctx, id, open: open, frame: row, clip: clip) }
     y = row.maxY + DialStyle.gap
     return open
   }
@@ -488,7 +502,7 @@ final class DialBuilder {
           for (i, p) in [(x1, y1), (x2, y2)].enumerated() {
             let c = point(p.0, p.1)
             let hid = "\(id).\(i + 1)"
-            if hovered == hid || active == hid {
+            if hovered == hid || pressed == hid {
               ctx.addDot(c, radiusPt: 9.5, color: DialStyle.textPrimary, opacity: 0.2)
             }
             ctx.addDot(c, radiusPt: 4.5, color: DialStyle.textPrimary)
@@ -499,9 +513,13 @@ final class DialBuilder {
     if let (x1, y1, x2, y2) = bezier {
       for (i, p) in [(x1, y1), (x2, y2)].enumerated() {
         let c = point(p.0, p.1)
-        register("\(id).\(i + 1)", CGRect(x: c.x - 12, y: c.y - 12, width: 24, height: 24), .handle(i + 1, unit: unit),
-                 role: .slider, label: "Handle \(i + 1)", value: String(format: "%.2f, %.2f", p.0, p.1),
-                 control: id)
+        // A point dragged in two directions: no primitive does that, so it has a region of its own.
+        let hid = "\(id).\(i + 1)", target = CGRect(x: c.x - 12, y: c.y - 12, width: 24, height: 24)
+        register(hid, target, .handle(i + 1, unit: unit))
+        if target.intersects(clip) {
+          ctx.registerHit(HitRegion(id: hid, rectPt: target, clipRectPt: clip, zOrder: 10, role: .slider,
+                                    label: "Handle \(i + 1)", value: String(format: "%.2f, %.2f", p.0, p.1), help: help(id)))
+        }
       }
     }
     y = box.maxY + (cornerRadii == nil ? DialStyle.gap : 0)

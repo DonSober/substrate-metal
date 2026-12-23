@@ -182,16 +182,9 @@ public struct PageState: Equatable, Sendable {
       guard menu != nil, id != menuHighlight else { return [] }
       menuHighlight = id
       return .menu
-    case .stepMenuHighlight(let delta):
-      let ids = menuItems.filter(\.isEnabled).map(\.id)
-      guard menu != nil, delta != 0, !ids.isEmpty else { return [] }
-      // From no highlight, down starts at the first row and up at the last.
-      let from = menuHighlight.flatMap(ids.firstIndex) ?? (delta > 0 ? -1 : ids.count)
-      menuHighlight = ids[((from + delta) % ids.count + ids.count) % ids.count]
-      return .menu
-    case .edgeMenuHighlight(let last):
-      let ids = menuItems.filter(\.isEnabled).map(\.id)
-      guard menu != nil, let id = last ? ids.last : ids.first else { return [] }
+    case .edgeMenuHighlight:
+      // The palette opens on its first row, for Return.
+      guard menu != nil, let id = menuItems.first(where: \.isEnabled)?.id else { return [] }
       menuHighlight = id
       return .menu
     case .chooseMenuItem, .undo, .redo:
