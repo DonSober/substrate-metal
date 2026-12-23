@@ -138,7 +138,7 @@ import ZeroKitUIAdapter
       for index in 0..<20 {
         let frame = CGRect(Self.strip.minX + 6 + CGFloat(index) * 70 - stripOffset, Self.strip.minY + 8, 64, 34)
         guard frame.intersects(Self.strip) else { continue }
-        draw.box(frame, "Day \(index + 1)", hovered: false, ring: false)
+        draw.box(frame, "Day \(index + 1)", hover: 0, ring: 0)
       }
     }
   }

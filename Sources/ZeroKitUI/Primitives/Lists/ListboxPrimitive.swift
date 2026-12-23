@@ -84,7 +84,7 @@ public struct ListboxState: Equatable {
       onHighlight: { [unowned context] in context.options.onHighlight?($0, $1) }))
     self.listbox = listbox
     selection = Selection(
-      keys: { [unowned context] in context.state.selected }, set: { ask.body($0, $1, $2) },
+      keys: { [unowned context] in context.latest(\.selected) }, set: { ask.body($0, $1, $2) },
       order: { listbox.visibleKeys }, allowsMultiple: { [unowned context] in context.options.isMultiple },
       isSelectable: { listbox.canChoose($0) })
     ask.body = { [unowned self] in set($0, $1, $2) }
@@ -108,7 +108,7 @@ public struct ListboxState: Equatable {
   /// Adds every enabled option, in a list that selects several.
   @discardableResult public func selectAll(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     let missing = listbox.selectableKeys().filter { !isSelected($0) }
-    return context.options.isMultiple && !missing.isEmpty && set(context.state.selected + missing, reason, event)
+    return context.options.isMultiple && !missing.isEmpty && set(context.latest(\.selected) + missing, reason, event)
   }
   /// Highlights an option. While focus is elsewhere the option takes the tab stop instead, so
   /// focus lands on it next. Returns false when it can't be highlighted.

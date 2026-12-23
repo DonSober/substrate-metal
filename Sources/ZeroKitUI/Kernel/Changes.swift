@@ -76,10 +76,15 @@ public struct ChangeReason: RawRepresentable, Hashable, Sendable, ExpressibleByS
   public func cancel() { isCanceled = true }
 }
 
-/// A value its owner may control. With `value` set the component only asks, through `onChange`, and
-/// waits for new options; without it the component keeps the value itself, starting at `initial`.
+/// A value its owner may control. Uncontrolled, the component keeps it, starting at `initial`.
+/// Controlled, the component only asks, and the owner keeps it:
+///
+/// - `Control(get:set:)` reads the owner's value whenever the component needs it, so there's nothing
+///   to keep in step. Use it when the owner holds the value somewhere it can be read.
+/// - `Control(value:onChange:)` takes the value as it is now. The owner passes new options to change it.
 public struct Control<Value: Equatable> {
-  public var value: Value?
+  private var fixed: Value?
+  private var read: (@MainActor () -> Value)?
   public var initial: Value
   public var onChange: (@MainActor (Value, ChangeDetails) -> Void)?
   /// Runs once when an interaction that changes the value in steps ends, like a slider's drag.
@@ -96,21 +101,61 @@ public struct Control<Value: Equatable> {
     self.onCommit = onCommit
   }
 
-  /// Controlled.
+  /// Controlled by a value.
   public init(
     value: Value,
     onChange: @escaping @MainActor (Value, ChangeDetails) -> Void,
     onCommit: (@MainActor (Value, ChangeDetails) -> Void)? = nil
   ) {
-    self.value = value
+    fixed = value
     initial = value
     self.onChange = onChange
     self.onCommit = onCommit
   }
 
-  public var isControlled: Bool { value != nil }
+  /// Controlled by a binding. `set` is asked for each change; a `get` that then returns something
+  /// else has refused or corrected it.
+  @MainActor public init(
+    get: @escaping @MainActor () -> Value,
+    set: @escaping @MainActor (Value, ChangeDetails) -> Void,
+    onCommit: (@MainActor (Value, ChangeDetails) -> Void)? = nil
+  ) {
+    read = get
+    initial = get()
+    onChange = set
+    self.onCommit = onCommit
+  }
+
+  /// The owner's value now, or nil when uncontrolled.
+  @MainActor public var value: Value? {
+    if let read {
+      LiveControls.wereRead = true
+      return read()
+    }
+    return fixed
+  }
+
+  public var isControlled: Bool { read != nil || fixed != nil }
   /// What the state starts at.
-  public var start: Value { value ?? initial }
+  @MainActor public var start: Value { value ?? initial }
   /// For a primitive's `sync`: writes the controlled value onto state, if there is one.
-  public func sync(_ state: inout Value) { if let value { state = value } }
+  @MainActor public func sync(_ state: inout Value) { if let value { state = value } }
+
+  /// The same control seen as another type, still live if it was.
+  @MainActor func map<Other: Equatable>(
+    _ to: @escaping @MainActor (Value) -> Other, back: @escaping @MainActor (Other) -> Value
+  ) -> Control<Other> {
+    var mapped = Control<Other>(initial: to(initial))
+    mapped.fixed = fixed.map(to)
+    if let read { mapped.read = { to(read()) } }
+    if let onChange { mapped.onChange = { onChange(back($0), $1) } }
+    if let onCommit { mapped.onCommit = { onCommit(back($0), $1) } }
+    return mapped
+  }
+}
+
+/// Set while options are synced onto state if any of them was read through a binding, which is how a
+/// primitive knows it has to look again.
+@MainActor enum LiveControls {
+  static var wereRead = false
 }

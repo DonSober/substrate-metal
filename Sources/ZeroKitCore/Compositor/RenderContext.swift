@@ -1333,8 +1333,8 @@ public final class RenderContext {
         body()
     }
 
-    /// A content rect on the canvas (pt): itself outside `withZoom`.
-    private func zoomed(_ r: CGRect) -> CGRect {
+    /// A content rect on the canvas (pt): itself outside `withZoom`. Pointer input arrives in these.
+    public func zoomed(_ r: CGRect) -> CGRect {
         guard zoom != 1, !r.isNull else { return r }
         let z = CGFloat(zoom), base = CGFloat(scale / zoom)
         return CGRect(x: r.minX * z + CGFloat(zoomOriginPx.x) / base, y: r.minY * z + CGFloat(zoomOriginPx.y) / base,

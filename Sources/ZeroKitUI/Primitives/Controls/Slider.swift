@@ -33,13 +33,9 @@ public struct SliderOptions: FieldControlOptions {
   }
 
   /// One thumb.
-  public init(_ value: Control<Double>, in range: NumberRange = NumberRange(min: 0, max: 100),
+  @MainActor public init(_ value: Control<Double>, in range: NumberRange = NumberRange(min: 0, max: 100),
               _ configure: (inout SliderOptions) -> Void = { _ in }) {
-    var values = Control(initial: [value.initial])
-    values.value = value.value.map { [$0] }
-    if let onChange = value.onChange { values.onChange = { onChange($0[0], $1) } }
-    if let onCommit = value.onCommit { values.onCommit = { onCommit($0[0], $1) } }
-    self.init(values, in: range, configure)
+    self.init(value.map({ [$0] }, back: { $0[0] }), in: range, configure)
   }
 }
 

@@ -165,6 +165,6 @@ import ZeroKitUIAdapter
         draw.box(look, key, on: reorder.isMoving(key))
       }
     }
-    if let preview = reorder.preview { draw.box(preview.frame, preview.key, hovered: true, on: true, ring: false) }
+    if let preview = reorder.preview { draw.box(preview.frame, preview.key, hover: 1, on: true, ring: 0) }
   }
 }

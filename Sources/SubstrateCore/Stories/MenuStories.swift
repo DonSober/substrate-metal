@@ -10,15 +10,25 @@ private final class MenuControl {
   let menus: Menus
   private(set) var state: PageState
   private(set) var last: String?
+  private(set) lazy var buttons = env.pageControls(story) { [unowned self] id in
+    if let action = InputMap.action(forHit: id) { apply(action) }
+  }
+  private let story: String
   var places = Menus.Places(area: .zero) {
     didSet { menus.place(places) }
   }
 
-  init(_ env: StoryEnvironment, docs: [Doc]? = nil) {
+  init(_ env: StoryEnvironment, story: String) {
     self.env = env
-    menus = Menus(docs: docs ?? env.docs, measurer: env.measurer, appearance: env.appearance)
+    self.story = story
+    menus = Menus(docs: env.docs, measurer: env.measurer, appearance: env.appearance)
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
+    menus.controls = MenuControls(ui: env.ui, prefix: "story.\(story).", isModal: false, owner: MenuControls.Owner(
+      state: { [unowned self] in self.state },
+      send: { [unowned self] in apply($0) },
+      type: { [unowned self] in setQuery($0) },
+      reveal: { [unowned self] in menus.reveal() }))
   }
 
   func apply(_ action: Action) {
@@ -33,16 +43,12 @@ private final class MenuControl {
     if action == .focusSearch { return }
     state.apply(action, menuItems: menus.items(state))
     refresh()
-    switch action {
-    case .stepMenuHighlight, .edgeMenuHighlight: menus.reveal()
-    case .toggleMenu: last = nil
-    default: break
-    }
+    if case .toggleMenu = action { last = nil }
   }
 
   func refresh() {
     if state.menu == .commands, state.menuHighlight == nil {
-      state.apply(.edgeMenuHighlight(last: false), menuItems: menus.items(state))
+      state.apply(.edgeMenuHighlight, menuItems: menus.items(state))
     }
     menus.update(state)
   }
@@ -51,27 +57,9 @@ private final class MenuControl {
     if (state.menu == menu) != open { apply(.toggleMenu(menu)) }
   }
 
-  func pointerMoved(to point: CGPoint?) {
-    if state.menu != nil { apply(.highlightMenuItem(menus.highlight(at: point, state))) }
-  }
-
-  /// Returns whether an open menu took the press.
-  func press(at point: CGPoint) -> Bool {
-    guard state.menu != nil else { return false }
-    if let action = menus.press(at: point, state) { apply(action) }
-    return true
-  }
-
-  func key(_ event: KeyEvent) -> Bool {
-    guard state.menu != nil, let action = InputMap.action(forKey: event, in: state) else { return false }
-    apply(action)
-    return true
-  }
-
-  func editQuery(_ mutate: (inout TextEditorState) -> Void) {
-    let before = state.commandQuery.text
-    state.editCommandQuery(mutate)
-    guard state.commandQuery.text != before else { return }
+  private func setQuery(_ text: String) {
+    guard text != state.commandQuery.text else { return }
+    state.editCommandQuery { $0.setText(text) }
     state.apply(.highlightMenuItem(nil))
     refresh()
     menus.reveal()
@@ -101,8 +89,13 @@ private let menuMotions = [AppMotion.menuMorph, AppMotion.menuFollow, AppMotion.
 private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, hover: HoverFades, at origin: CGPoint, stage: CGRect) {
   let bar = CGRect(origin: origin, size: CGSize(width: control.menus.filterBar.width, height: PageLayout.controlHeight))
   control.places = Menus.Places(area: stage, filter: bar)
-  FilterBarScene(bar: bar, motion: control.menus.filterBar, hover: hover, appearance: control.env.appearance,
-                 layer: ToolbarScene.layer, covered: control.menus.filterCovered).draw(in: ctx)
+  var scene = FilterBarScene(bar: bar, motion: control.menus.filterBar, hover: hover, appearance: control.env.appearance,
+                             layer: ToolbarScene.layer, covered: control.menus.filterCovered)
+  scene.menuButton = { frame, label in
+    if !control.menus.isFilterOpen { control.menus.controls?.filterTrigger(frame: frame, label: label) }
+  }
+  scene.controls = control.buttons
+  scene.draw(in: ctx)
 }
 
 @MainActor
@@ -123,7 +116,7 @@ final class FilterMenuStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = MenuControl(env)
+    control = MenuControl(env, story: "filterMenu")
   }
 
   var controls: [StoryControl] {
@@ -160,16 +153,9 @@ final class FilterMenuStory: ComponentStory {
   }
 
   func pointerMoved(to point: CGPoint?) {
-    control.pointerMoved(to: point)
     hover.hover(filterButton(control, at: point))
   }
 
-  func press(at point: CGPoint) {
-    if control.press(at: point) { return }
-    if let id = filterButton(control, at: point), let action = InputMap.action(forHit: id) { control.apply(action) }
-  }
-
-  func key(_ event: KeyEvent) -> Bool { control.key(event) }
   func advance(dtMs: Double) -> Bool {
     let fading = hover.advance(dtMs: dtMs)
     return control.menus.advance(dtMs: dtMs) || fading
@@ -189,7 +175,7 @@ final class FilterChipStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = MenuControl(env)
+    control = MenuControl(env, story: "filterChip")
     set("chips", to: 3)
   }
 
@@ -227,16 +213,9 @@ final class FilterChipStory: ComponentStory {
   }
 
   func pointerMoved(to point: CGPoint?) {
-    control.pointerMoved(to: point)
     hover.hover(filterButton(control, at: point))
   }
 
-  func press(at point: CGPoint) {
-    if control.press(at: point) { return }
-    if let id = filterButton(control, at: point), let action = InputMap.action(forHit: id) { control.apply(action) }
-  }
-
-  func key(_ event: KeyEvent) -> Bool { control.key(event) }
   func advance(dtMs: Double) -> Bool {
     let fading = hover.advance(dtMs: dtMs)
     return control.menus.advance(dtMs: dtMs) || fading
@@ -257,7 +236,7 @@ final class RowMenuStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = MenuControl(env)
+    control = MenuControl(env, story: "rowMenu")
   }
 
   private var doc: Doc? { env.docs.first { $0.status == status } }
@@ -295,19 +274,13 @@ final class RowMenuStory: ComponentStory {
     guard let doc else { return }
     let box = CGRect(x: stage.minX, y: stage.minY, width: stage.width, height: stage.height - 200)
     row = env.drawRows(ctx, box, DocRowStoryState(docs: [doc], selected: [], selecting: false,
-                                                  hovered: control.state.menu != nil || pointer.map(row.contains) == true ? 0 : nil)).first ?? .zero
-    control.places = Menus.Places(area: stage, rowButton: DocTableScene.menuButton(in: row))
+                                                  hovered: control.state.menu != nil || pointer.map(row.contains) == true ? 0 : nil), nil).first ?? .zero
+    let button = DocTableScene.menuButton(in: row)
+    control.places = Menus.Places(area: stage, rowButton: button)
+    control.menus.controls?.rowTrigger(0, doc.id, frame: button, label: "More actions for \(doc.name)")
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 
-  func pointerMoved(to point: CGPoint?) { control.pointerMoved(to: point) }
-
-  func press(at point: CGPoint) {
-    if control.press(at: point) { return }
-    if DocTableScene.menuButton(in: row).contains(point), let menu { control.apply(.toggleMenu(menu)) }
-  }
-
-  func key(_ event: KeyEvent) -> Bool { control.key(event) }
   func advance(dtMs: Double) -> Bool { control.menus.advance(dtMs: dtMs) }
   func tokensChanged() { control.menus.relayout() }
   func leave() { control.apply(.closeMenu) }
@@ -327,7 +300,7 @@ final class CommandsStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = MenuControl(env)
+    control = MenuControl(env, story: "commands")
     set("count", to: 3)
   }
 
@@ -347,11 +320,6 @@ final class CommandsStory: ComponentStory {
   var motions: [MotionPreset] { menuMotions }
   var note: String? { control.last }
 
-  var textInput: StoryTextInput? {
-    guard control.state.menu == .commands, let field = control.menus.field else { return nil }
-    return StoryTextInput(id: HitID.commandField, rect: field.rect, layout: field.layout, state: control.state.commandQuery, multiline: false)
-  }
-
   func set(_ key: String, to value: Double) {
     switch key {
     case "count":
@@ -369,6 +337,7 @@ final class CommandsStory: ComponentStory {
   private func refreshBar() { bar.update(count: control.state.selected.count, reduceMotion: env.reduceMotion()) }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    refreshBar()
     backdrop.draw(ctx, stage, env)
     typealias M = SelectionBarLayout
     let foot = min(stage.maxY, (stage.midY + 200).rounded())
@@ -378,7 +347,7 @@ final class CommandsStory: ComponentStory {
                                   bar: control.state.selected.isEmpty ? nil : layout)
     if let layout, !control.menus.coversSelectionBar {
       SelectionBarScene(layout: layout, count: bar.count, opacity: bar.opacity, offsetY: bar.offsetY, scale: bar.scale,
-                        hover: hover, appearance: env.appearance).draw(in: ctx)
+                        hover: hover, appearance: env.appearance, controls: control.buttons).draw(in: ctx)
     }
     control.menus.draw(in: ctx, control.state, clip: stage) { layout, opacity in
       SelectionBarScene(layout: layout, count: bar.count, opacity: opacity, offsetY: 0, scale: 1, hover: hover,
@@ -393,22 +362,10 @@ final class CommandsStory: ComponentStory {
   }
 
   func pointerMoved(to point: CGPoint?) {
-    control.pointerMoved(to: point)
     hover.hover(button(at: point))
   }
 
-  func press(at point: CGPoint) {
-    if !control.press(at: point), let id = button(at: point), let action = InputMap.action(forHit: id) { control.apply(action) }
-    refreshBar()
-  }
-
-  func key(_ event: KeyEvent) -> Bool {
-    defer { refreshBar() }
-    return control.key(event)
-  }
-
   func scroll(by dy: CGFloat) -> Bool { control.state.menu == .commands && control.menus.scroll(by: dy) }
-  func editText(_ mutate: (inout TextEditorState) -> Void) { control.editQuery(mutate) }
   func advance(dtMs: Double) -> Bool {
     var moving = hover.advance(dtMs: dtMs)
     moving = bar.advance(dtMs: dtMs) || moving

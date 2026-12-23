@@ -47,6 +47,9 @@ public struct PopupCloseRequest {
 
 /// What one component does beside its kind's behavior.
 @MainActor public struct PopupRules {
+  /// The longest the content takes to leave, when `PopupOptions.animation` gives no time, for a
+  /// component that animates it out itself and calls `animationFinished()`.
+  public var exitDuration = 0.0
   public enum Refusal: Sendable {
     /// The app hears of it in `onDismissAttempt` when someone meant it.
     case attempt
@@ -107,7 +110,13 @@ public struct PopupCloseRequest {
 
   private(set) lazy var hover = PopupHover(self)
   private lazy var presence = Presence(
-    host: host, isPresent: state.open, durations: { [weak self] in self?.options.animation ?? .init() },
+    host: host, isPresent: state.open,
+    durations: { [weak self] in
+      guard let self else { return .init() }
+      var durations = options.animation
+      if durations.exit == 0 { durations.exit = rules.exitDuration }
+      return durations
+    },
     onChange: { [weak self] in self?.phaseChanged($0) })
   private(set) var triggers: [String: Trigger] = [:]
   /// How it was opened last.
@@ -168,6 +177,9 @@ public struct PopupCloseRequest {
     openedWithoutTrigger = state.open
     context.onDestroy(context.store.subscribe { [weak self] _, _ in self?.stateChanged() })
     context.onDestroy { [weak self] in self?.destroy() }
+    // Now, while the state still says how it starts. Made on first use, it would take the first open
+    // for the start, and that one wouldn't animate in.
+    _ = presence
   }
 
   /// A popup whose state is one of several a primitive keeps, like a submenu's. Its `open` is
@@ -200,6 +212,7 @@ public struct PopupCloseRequest {
     isFocusPending = start.open && kind.focusesFromStart
     openedWithoutTrigger = start.open
     unsubscribe = store.subscribe { [weak self] _, _ in self?.stateChanged() }
+    _ = presence
   }
 
   /// A popup on its own. Call `sync()` when what `options` returns changed, and `destroy()` at the end.

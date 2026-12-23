@@ -41,7 +41,7 @@ public struct CollapsibleState: Equatable {
     context.change(\.isOpen, \.isOpen, to: isOpen, reason: reason, event: event)
   }
   @discardableResult public func toggle(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    setOpen(!isOpen, reason: reason, event: event)
+    setOpen(!context.latest(\.isOpen), reason: reason, event: event)
   }
 
   private func openChanged(_ isOpen: Bool) {

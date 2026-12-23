@@ -168,7 +168,7 @@ public struct SelectState: PopupStateProviding {
     guard listbox.canChoose(key), let item = listbox.item(key) else { return }
     listbox.remember(item)
     if state.isMultiple {
-      setValue(SelectionMath.toggling(key, in: state.value), reason: .itemPress, event: event)
+      setValue(SelectionMath.toggling(key, in: context.latest(\.value)), reason: .itemPress, event: event)
     } else {
       setValue([key], reason: .itemPress, event: event)
       popup.close(PopupCloseRequest(reason: .itemPress, event: event))

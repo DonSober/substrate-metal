@@ -19,6 +19,8 @@ public enum ToastSide: Sendable, Hashable { case top, bottom }
   public var isExpanded: Bool
   public var pausesOnHover: Bool
   public var pausesOnWindowBlur: Bool
+  /// How long a new toast takes to animate in, in seconds.
+  public var enter: Double
   /// The longest a toast takes to animate out, in seconds. See `ToastRegionApi.animationFinished(_:)`.
   public var exit: Double
   public var label: String
@@ -26,7 +28,7 @@ public enum ToastSide: Sendable, Hashable { case top, bottom }
   public var pendingAnnouncement: String
 
   public init(toaster: Toaster = .shared, side: ToastSide = .bottom, align: PopupAlign = .end, maxVisible: Int = 3,
-              isExpanded: Bool = false, pausesOnHover: Bool = true, pausesOnWindowBlur: Bool = true, exit: Double = 0,
+              isExpanded: Bool = false, pausesOnHover: Bool = true, pausesOnWindowBlur: Bool = true, enter: Double = 0, exit: Double = 0,
               label: String = "Notifications", pendingAnnouncement: String = "Loading") {
     self.toaster = toaster
     self.side = side
@@ -35,6 +37,7 @@ public enum ToastSide: Sendable, Hashable { case top, bottom }
     self.isExpanded = isExpanded
     self.pausesOnHover = pausesOnHover
     self.pausesOnWindowBlur = pausesOnWindowBlur
+    self.enter = enter
     self.exit = exit
     self.label = label
     self.pendingAnnouncement = pendingAnnouncement
@@ -150,6 +153,7 @@ public struct ToastStack: Equatable, Sendable {
   }
 
   var label: String { context.options.label }
+  var durations: Presence.Durations { .init(enter: context.options.enter, exit: context.options.exit) }
 
   // MARK: For callers
 
@@ -517,20 +521,26 @@ public struct ToastStack: Equatable, Sendable {
     bind: { $0.api.attach() })
 
   /// One toast. Its key is the toast's ID, like that of each part in it.
-  public let toast = ToastSlot<Void>(
-    "toast", role: { _ in .group }, present: { $0.state.item($0.key) != nil }, focus: { _ in .tabStop },
-    semantics: { part in
-      Semantics {
-        let toast = part.state.item(part.key)?.toast
-        $0.label = toast?.title ?? toast?.description
-        if toast?.title != nil, part.host.part(part.ref("description", part.key)) != nil {
-          $0.describedBy = part.ref("description", part.key)
+  public let toast: ToastSlot<Void> = {
+    var slot = ToastSlot<Void>(
+      "toast", role: { _ in .group }, present: { $0.state.item($0.key) != nil }, focus: { _ in .tabStop },
+      semantics: { part in
+        Semantics {
+          let toast = part.state.item(part.key)?.toast
+          $0.label = toast?.title ?? toast?.description
+          if toast?.title != nil, part.host.part(part.ref("description", part.key)) != nil {
+            $0.describedBy = part.ref("description", part.key)
+          }
         }
-      }
-    },
-    onKey: { part, input in part.api.toastKey(part.key, input) },
-    onPointer: { part, input in part.api.toastPointer(part.key, input) },
-    onFocus: { part, input in part.api.focusChanged(input) })
+      },
+      onKey: { part, input in part.api.toastKey(part.key, input) },
+      onPointer: { part, input in part.api.toastPointer(part.key, input) },
+      onFocus: { part, input in part.api.focusChanged(input) })
+    slot.transition = { part in
+      part.state.item(part.key).map { Transition(phase: $0.isLeaving ? .leaving : .entering, durations: part.api.durations) }
+    }
+    return slot
+  }()
 
   public let title = ToastSlot<Void>("title", role: { _ in .text })
   public let description = ToastSlot<Void>("description", role: { _ in .text })

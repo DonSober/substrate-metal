@@ -5,9 +5,7 @@ import XCTest
 /// they need no window and no GPU. A failure says what to do.
 final class RepositoryTests: XCTestCase {
   /// Primitives no gallery page draws yet. Only ever take names out.
-  private let undrawn: Set<String> = [
-    "button", "checkbox", "pagination", "stepper", "toggle",
-  ]
+  private let undrawn: Set<String> = []
 
   func testTheIndexNamesEveryPrimitive() throws {
     let index = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
@@ -24,19 +22,43 @@ final class RepositoryTests: XCTestCase {
     XCTAssertEqual(Set(missing), undrawn, "Draw a new primitive in the gallery, and take one that's drawn out of `undrawn`")
   }
 
+  /// What a page that renders parts has to pass on, and the call that passes each on.
+  private let forwards: [(method: String, call: String)] = [
+    ("var componentRuntime", "ui.runtime"), ("func handlePointerDown", "ui.pointerDown("),
+    ("func handlePointerDrag", "ui.pointerDragged("), ("func handlePointerUp", "ui.pointerUp("),
+    ("func handleHover", "ui.pointerMoved("), ("func handleVerticalScroll", "ui.scroll("),
+    ("func handleHorizontalScroll", "ui.scroll("), ("func handleKeyDown", "ui.key("),
+    ("func contextMenu", "ui.secondaryDown("), ("func cancelActiveGestures", "ui.runtime.cancelInput("),
+    ("var activeTextInputContext", "ui.activeEditor"), ("func readActiveTextEditor", "ui.activeEditor"),
+    ("func mutateActiveTextEditor", "ui.editText("),
+  ]
+  /// Forwarded by `ZeroKitUIPage`, though a page on its own may do without them.
+  private let alsoForwards: [(method: String, call: String)] = [("func step", "ui.step("), ("func handleAction", "ui.press(")]
+
   /// `ZeroKitPageController` has an empty default for each of these, so a page that leaves one out
-  /// compiles, and that input never reaches its parts.
+  /// compiles, and that input never reaches its parts. A `ZeroKitUIPage` gets them all.
   func testAPageThatRendersPartsForwardsItsInput() throws {
-    let needed = [
-      "var componentRuntime", "func handlePointerDown", "func handlePointerDrag", "func handlePointerUp", "func handleHover",
-      "func handleVerticalScroll", "func handleHorizontalScroll", "func handleKeyDown", "func contextMenu",
-      "func cancelActiveGestures", "var activeTextInputContext", "func readActiveTextEditor", "func mutateActiveTextEditor",
-    ]
     for file in try sources("Sources") {
       let controllers = try found("class (\\w+)\\s*:[^{]*ZeroKitPageController", in: file.text)
       guard !controllers.isEmpty, file.text.contains("ZeroKitRenderer") else { continue }
-      let missing = needed.filter { !file.text.contains($0) }
-      XCTAssertEqual(missing, [], "\(file.path): forward these as GalleryPage does")
+      let missing = forwards.map(\.method).filter { !file.text.contains($0) }
+      XCTAssertEqual(missing, [], "\(file.path): conform to ZeroKitUIPage, as GalleryPage does")
+    }
+  }
+
+  func testZeroKitUIPageForwardsEverything() throws {
+    let text = try String(contentsOf: root.appendingPathComponent("Sources/ZeroKitMac/ZeroKitUIPage.swift"), encoding: .utf8)
+    let missing = (forwards + alsoForwards).filter { !text.contains($0.method) || !text.contains($0.call) }.map(\.method)
+    XCTAssertEqual(missing, [], "ZeroKitUIPage has to forward each of these")
+  }
+
+  /// Writing one of them again replaces the forwarding, so it has to forward too.
+  func testAZeroKitUIPageKeepsForwardingWhatItReplaces() throws {
+    for file in try sources("Sources") where file.path != "Sources/ZeroKitMac/ZeroKitUIPage.swift" {
+      let pages = try found("(?:class|extension) (\\w+)\\s*:[^{]*ZeroKitUIPage", in: file.text)
+      guard !pages.isEmpty else { continue }
+      let dropped = (forwards + alsoForwards).filter { file.text.contains($0.method + ($0.method.hasPrefix("func") ? "(" : ":")) && !file.text.contains($0.call) }
+      XCTAssertEqual(dropped.map(\.method), [], "\(file.path): call ui in these, as ZeroKitUIPage does")
     }
   }
 

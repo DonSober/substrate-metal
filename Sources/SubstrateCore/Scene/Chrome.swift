@@ -97,8 +97,9 @@ enum Chrome {
     label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity, layer: layer)
   }
 
-  /// One button's hit region, with the label VoiceOver reads.
-  static func button(_ ctx: RenderContext, id: String, rect: CGRect, label: String, isSelected: Bool = false) {
-    ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label, isSelected: isSelected))
+  /// One button, as a ZeroKitUI button. Without `controls` it's only part of a picture.
+  @MainActor
+  static func button(_ ctx: RenderContext, _ controls: PageControls?, id: String, rect: CGRect, label: String) {
+    controls?.button(ctx, id: id, frame: rect, label: label)
   }
 }

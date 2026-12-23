@@ -75,7 +75,7 @@ import ZeroKitUIAdapter
   func renderPlain(_ draw: Draw, isHovered: Bool, isFocused: Bool) {
     let plain = CGRect(24, 64, 150, 28)
     draw.ctx.registerHit(HitRegion(id: "plain", rectPt: plain, role: .button, label: "Plain region"))
-    draw.box(plain, "Plain region: \(plainPresses)", hovered: isHovered, ring: isFocused)
+    draw.box(plain, "Plain region: \(plainPresses)", hover: isHovered ? 1 : 0, ring: isFocused ? 1 : 0)
   }
 
   func render(_ draw: Draw) {

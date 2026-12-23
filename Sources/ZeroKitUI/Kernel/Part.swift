@@ -45,6 +45,8 @@ import Foundation
   public var onAction: (@MainActor (Context, AccessibilityAction) -> Bool)?
   /// Runs when the part enters the tree, with its frame known, and its cleanup when it leaves.
   public var bind: (@MainActor (Context) -> Cleanup?)?
+  /// How the part appears and leaves, when it does more than come and go.
+  public var transition: (@MainActor (Context) -> Transition?)?
 
   public init(
     _ name: String,
@@ -88,6 +90,7 @@ import Foundation
   public var isPresent: Bool { true }
   public var focusPolicy: FocusPolicy { .none }
   public var semantics: Semantics { Semantics() }
+  public var transition: Transition? { nil }
   public var hasPress: Bool { false }
   public var hasPointer: Bool { false }
   public var hasScroll: Bool { false }
@@ -110,15 +113,18 @@ import Foundation
   private let slot: Slot<State, Api, Props>
   private unowned let host: any UIHost
   private let left: @MainActor (PartRef) -> Void
+  /// Takes what the primitive's bindings have now, before input is answered.
+  private let refresh: @MainActor () -> Void
   private var cleanup: Cleanup?
 
   init(ref: PartRef, slot: Slot<State, Api, Props>, props: Props, api: Api, store: Store<State>, host: any UIHost,
-       left: @escaping @MainActor (PartRef) -> Void) {
+       refresh: @escaping @MainActor () -> Void, left: @escaping @MainActor (PartRef) -> Void) {
     self.slot = slot
     self.props = props
     self.api = api
     self.store = store
     self.host = host
+    self.refresh = refresh
     self.left = left
     super.init(ref: ref)
   }
@@ -131,21 +137,33 @@ import Foundation
   public override var isPresent: Bool { slot.present(context) }
   public override var focusPolicy: FocusPolicy { slot.focus(context) }
   public override var semantics: Semantics { slot.semantics(context) }
+  public override var transition: Transition? { slot.transition?(context) }
   public override var hasPress: Bool { slot.press != nil }
   public override var hasPointer: Bool { slot.onPointer != nil }
   public override var hasScroll: Bool { slot.onScroll != nil }
 
   @discardableResult public override func press(_ event: InputEvent? = nil) -> Bool {
+    refresh()
     guard let press = slot.press, !semantics.isDisabled else { return false }
     press(context, event)
     return true
   }
-  public override func key(_ input: KeyPress) -> Bool { slot.onKey?(context, input) ?? false }
-  public override func pointer(_ input: PointerInput) -> Bool { slot.onPointer?(context, input) ?? false }
-  public override func scroll(_ input: ScrollInput) -> Bool { slot.onScroll?(context, input) ?? false }
+  public override func key(_ input: KeyPress) -> Bool {
+    refresh()
+    return slot.onKey?(context, input) ?? false
+  }
+  public override func pointer(_ input: PointerInput) -> Bool {
+    refresh()
+    return slot.onPointer?(context, input) ?? false
+  }
+  public override func scroll(_ input: ScrollInput) -> Bool {
+    refresh()
+    return slot.onScroll?(context, input) ?? false
+  }
   public override func focusChanged(_ input: FocusInput) { slot.onFocus?(context, input) }
   public override func action(_ action: AccessibilityAction) -> Bool {
-    action == .press ? press(.accessibility(.press)) : slot.onAction?(context, action) ?? false
+    refresh()
+    return action == .press ? press(.accessibility(.press)) : slot.onAction?(context, action) ?? false
   }
   public override func bind() {
     guard !isBound else { return }

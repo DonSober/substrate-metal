@@ -8,6 +8,7 @@ import ZeroKitCore
 /// nothing moving) it is the period bar's trigger group. Open, or on its way, it floats over the
 /// page with a shadow under it, the rows clipped to it and drawn on `.overlay` so the glass doesn't
 /// cover them. With web buttons the closed surfaces are the bar's own tray and pill.
+@MainActor
 struct PeriodSelectScene {
   /// The trigger group at rest: the bar's left end, as wide as the bar's (springing) trigger width.
   let origin: CGRect
@@ -15,6 +16,7 @@ struct PeriodSelectScene {
   let closedPill: CGFloat
   let motion: PeriodSelectMotion
   let appearance: Appearance
+  var controls: PageControls?
 
   private typealias M = PeriodSelectMetrics
   private typealias B = PeriodBarMetrics
@@ -90,7 +92,7 @@ struct PeriodSelectScene {
     }
     drawLabel(ctx, motion.selected, in: row(motion.selected, in: shell), layer: layer)
     drawIcon(ctx, in: iconSlot(in: shell), layer: layer)
-    registerTrigger(ctx, shell)
+    registerControls(ctx, shell)
   }
 
   /// Open or moving: over the page, held to `clip`.
@@ -122,29 +124,20 @@ struct PeriodSelectScene {
         }
         drawIcon(ctx, in: iconSlot(in: shell), layer: .overlay)
       }
-      guard motion.isOpen else {
-        registerTrigger(ctx, shell)
-        return
-      }
-      // Open: every row takes presses; the selected one is the trigger and closes the list.
-      for (index, kind) in PeriodKind.allCases.enumerated() {
-        let rect = row(index, in: shell)
-        let isTrigger = index == motion.selected
-        ctx.registerHit(HitRegion(id: isTrigger ? HitID.periodTrigger : HitID.periodOption(kind),
-                                  rectPt: rect.insetBy(dx: 0, dy: -M.rowGap / 2), zOrder: Self.zOrder,
-                                  role: isTrigger ? .popUpButton : .menuItem,
-                                  label: isTrigger ? "Period" : kind.title,
-                                  value: isTrigger ? kind.title : nil,
-                                  isSelected: index == motion.highlighted))
-      }
+      registerControls(ctx, shell)
     }
   }
 
   /// Above the bar, the heat map and the toolbar's regions.
   static let zOrder = 10
 
-  private func registerTrigger(_ ctx: RenderContext, _ shell: CGRect) {
-    ctx.registerHit(HitRegion(id: HitID.periodTrigger, rectPt: shell, zOrder: Self.zOrder, role: .popUpButton,
-                              label: "Period", value: PeriodKind.allCases[motion.selected].title))
+  /// The select's trigger and, while it's open, its rows. Without `controls` it's only drawn.
+  private func registerControls(_ ctx: RenderContext, _ shell: CGRect) {
+    guard let controls else { return }
+    let rows = PeriodKind.allCases.enumerated().map { index, kind in
+      (kind, row(index, in: shell).insetBy(dx: 0, dy: -M.rowGap / 2))
+    }
+    controls.periodSelect(ctx, trigger: CGRect(origin: origin.origin, size: CGSize(width: origin.width, height: B.height)),
+                          shell: shell, rows: rows, open: motion.isOpen, z: Self.zOrder)
   }
 }

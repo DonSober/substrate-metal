@@ -130,6 +130,8 @@ public struct MenuOptions: PopupOptionsProviding {
   public var entries: @MainActor (AnyHashable?) -> [MenuEntry]
   /// Whether arrows go around the ends.
   public var loops = true
+  /// Runs when the highlight of the menu itself moves, or goes.
+  public var onHighlight: (@MainActor (String?) -> Void)?
   /// Seconds the pointer rests on a submenu's item before that opens.
   public var submenuDelay = 0.1
   /// Runs for every command, submenus' included, after its own `onSelect`.
@@ -169,7 +171,7 @@ public struct MenuState: PopupStateProviding {
   /// Why an item's last action failed.
   public internal(set) var failures: [String: PopupActionFailure] = [:]
 
-  init(_ options: PopupOptions, kind: PopupKind) { popup = PopupState(options, kind: kind) }
+  @MainActor init(_ options: PopupOptions, kind: PopupKind) { popup = PopupState(options, kind: kind) }
   /// The state of the menu with this key, "" being the menu itself. Nil for a submenu that never opened.
   public func menu(_ key: String) -> PopupState? { key.isEmpty ? popup : submenus[key] }
 }

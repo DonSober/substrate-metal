@@ -10,7 +10,7 @@ import ZeroKitMac
 //     ZeroKitUIGallery --check             plays input through a real canvas; prints JSON; exit 1 on failure
 //     ZeroKitUIGallery --snapshot out.png  renders a frame at 2x
 //
-// `--page controls|navigation|lists|canvas|popups|menus` picks the page the first and last show. In a
+// `--page controls|navigation|lists|canvas|popups|menus|actions|pickers` picks the page the first and last show. In a
 // snapshot, `--open` opens the collapsible or the popups beside something, and `--dialog` the dialog and
 // a popover from it. On the Menus page, `--open menu|context|menubar|select|search|combobox|dialog` opens one.
 
@@ -44,13 +44,16 @@ func snapshot(to path: String, page name: String?, open: Bool, dialog: Bool, men
     page.popups.show(dialog: dialog)
     _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
   }
+  if name == "pickers", open || dialog {
+    page.pickers.show(drawer: dialog)
+  }
   if let menu {
     page.menus.show(menu)
-    // Focus moves in on the next step, and shows in the frame after.
-    for frame in 1...3 {
-      _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
-      _ = page.step(dt: 1 / 120, viewportPt: GalleryPage.size, now: Double(frame) / 120)
-    }
+  }
+  // Focus moves in on the next step and shows in the frame after, and what opened has time to appear.
+  for frame in 1...30 {
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+    _ = page.step(dt: 1 / 120, viewportPt: GalleryPage.size, now: Double(frame) / 120)
   }
   let image = try canvas.captureHeadlessSnapshot(scaleOverride: 2).image
   guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)

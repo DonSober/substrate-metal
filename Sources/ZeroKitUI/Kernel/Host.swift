@@ -31,12 +31,16 @@ public struct HostObserver {
   public var focus: @MainActor (PartRef?) -> Void
   /// The window became key, or stopped being it.
   public var window: @MainActor (_ isKey: Bool) -> Void
+  /// Something asked for a part to be brought into view, like VoiceOver moving to it.
+  public var reveal: @MainActor (PartRef) -> Void
   public init(pointer: @escaping @MainActor (PointerInput) -> Void = { _ in },
               focus: @escaping @MainActor (PartRef?) -> Void = { _ in },
-              window: @escaping @MainActor (_ isKey: Bool) -> Void = { _ in }) {
+              window: @escaping @MainActor (_ isKey: Bool) -> Void = { _ in },
+              reveal: @escaping @MainActor (PartRef) -> Void = { _ in }) {
     self.pointer = pointer
     self.focus = focus
     self.window = window
+    self.reveal = reveal
   }
 }
 

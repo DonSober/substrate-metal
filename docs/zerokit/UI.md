@@ -45,8 +45,11 @@ struct DisclosureState: Equatable { var open: Bool }
   api: DisclosureApi.init, slots: DisclosureSlots())
 ```
 
-- `Control(initial:)` lets the component keep the value; `Control(value:onChange:)` means its owner does.
-  Change values with `context.change`, never by writing state, so `onChange` can cancel.
+- `Control(initial:)` lets the component keep the value. `Control(get:set:)` and
+  `Control(value:onChange:)` mean its owner does; see below. Change values with `context.change`,
+  never by writing state, so the owner can refuse.
+- A command that works from the current value, like a toggle or adding to a selection, reads it with
+  `context.latest(\.value)`, not `context.state.value`, so two in a row both count.
 - A handler returns whether it took the event. One it didn't take goes to the part around it.
 - Taking a pointer's `.down` captures it until `.up` or `.cancel`. `press` covers clicks, Return,
   Space and VoiceOver at once.
@@ -56,7 +59,8 @@ struct DisclosureState: Equatable { var open: Bool }
 
 ## Render it
 
-The page controller owns a `ZeroKitRenderer` and one instance of each component.
+The page controller conforms to `ZeroKitUIPage` and owns a `ZeroKitRenderer` and one instance of
+each component.
 
 ```swift
 let ui = ZeroKitRenderer()
@@ -78,28 +82,79 @@ func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
 - `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
 
-Forward the canvas's calls, a line each, and return their results. The full list is at the top of
-`ZeroKitRenderer+Input.swift`; `ZeroKitUIGallery/GalleryPage.swift` is a complete controller.
-`componentRuntime` is the one that lets the canvas in on it:
+`ZeroKitUIPage` forwards every input call to the parts, so a page writes none of them:
 
 ```swift
-var componentRuntime: UIRuntime? { ui.runtime }
-```
-
-A right click comes through `contextMenu`. When a part takes it, the canvas sends the drag and release
-after it as it does the left button's, so one press can open a menu and choose from it:
-
-```swift
-func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
-  ui.secondaryDown(at: pointPt) ? nil : defaultMenu
+@MainActor final class SettingsPage: ZeroKitUIPage {
+  let ui = ZeroKitRenderer()
+  func buildScene(ctx: RenderContext, …) { ui.begin(ctx, pointer: pointerPt); …; ui.end() }
 }
 ```
+
+Write one of those methods only to do something besides, and call `ui` in it as
+`ZeroKitUIPage.swift` does, or that input never reaches the parts. A page that's more the app's than
+ZeroKitUI's, like Substrate's, conforms to `ZeroKitPageController` and forwards by hand. The full list
+of calls is at the top of `ZeroKitRenderer+Input.swift`, and `componentRuntime` is the one that lets
+the canvas in on the parts.
+
+### Default look
+
+A primitive has none, so draw what you like. To start from a plain one, call these inside `part`:
+
+```swift
+ui.part(save.part(\.root), frame: frame) { look in
+  ui.drawControl(look)  // surface, hover, press and focus ring; `isOn: true` for one that stays chosen
+  ctx.drawText("Save", …, sizePt: ui.tokens.textSize, color: ctx.palette.textPrimary)
+}
+```
+
+`ui.drawPanel(frame, layer:)` is what popups, menus and toasts sit on, and `ui.drawFocusRing` a ring
+alone. They draw text for nobody: render yours, with a label, as below. Sizes are in `ui.tokens`
+(`LookTokens`), so change one there, not at each call. Colors are `ctx.palette`'s, which follows
+light, dark and the accessibility settings.
+
+### Motion
+
+A part's drawing has its states as booleans, and as values from 0 to 1 that ease between them:
+
+| Value | Follows | Takes |
+| --- | --- | --- |
+| `look.hover`, `look.press` | `isHovered`, `isPressed` | `ui.motion` |
+| `look.focus` | `showsFocus` | `ui.motion` |
+| `look.presence` | a popup or toast appearing and leaving | the `enter` and `exit` in its options |
+
+```swift
+let popup = popover.make(id: "filters", host: ui.runtime, options: .init(animation: .init(enter: 0.15, exit: 0.1)))
+
+ui.part(popup.part(\.content), frame: place.frame, z: 200) { look in
+  ctx.withOpacity(look.presence) { … }  // and everything in it
+}
+```
+
+- Only a value that's read is animated, and frames stop once it has arrived.
+- Popups and toasts come and go at once unless their options give a duration. An exit duration is also
+  what keeps one rendered while it leaves.
+- With Reduce Motion on, every value snaps.
+- The values change what you draw, never where a part takes input. `withOpacity` doesn't fade glass.
+- Accordion, collapsible, tabs and radio group panels have no `presence` yet: it's always 1.
+
+### Values the page owns
+
+```swift
+let sound = switchControl.make(id: "sound", host: ui.runtime, options: SwitchOptions(
+  Control(get: { [unowned self] in settings.sound }, set: { [unowned self] on, _ in settings.sound = on })))
+```
+
+With `get` and `set` there's nothing to keep in step: the component reads the value as it renders and
+before it answers input. `set` refuses by not storing it. `Control(value:onChange:)` holds the value
+as it was, so pass new options (`setOptions`) when it changes. Either way, commands made before the
+owner answers, up to the next step, build on each other.
 
 A field's label, title or option takes its name from the text inside it, so render that text as a
 part with a label, not only as pixels.
 
-The canvas doesn't pass modifiers with scrolling. Give `ui.scroll` the ones in `NSEvent.modifierFlags`
-if a part needs them, such as to zoom. Sideways scrolling reaches the page only over a horizontal
+The canvas doesn't pass modifiers with scrolling, so `ZeroKitUIPage` gives `ui.scroll` the ones in
+`NSEvent.modifierFlags` (`scrollModifiers`), which a part needs to zoom. Sideways scrolling reaches the page only over a horizontal
 scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, such as `Viewport`.
 
 ### Popups
@@ -120,6 +175,34 @@ if let place = filters.api.position(for: size, arrow: arrowSize) {
   each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers and menus in
   `.promotedCard`, and tooltips and toasts in `.overlay`. A submenu beside its menu can share its layer.
 - Render a toast region on every frame, even without toasts, or their time stands still.
+
+### Scrolling
+
+ZeroKit has no native scroller, so `scrollArea` keeps the offset. Tell it each frame where the
+viewport is and how big the content is, and render the content at the frame it returns:
+
+```swift
+let origin = log.api.layout(in: box, content: size)
+ui.part(log.part(\.root), frame: box) { _ in
+  ui.part(log.part(\.viewport), frame: box, clip: box) { _ in
+    ui.part(log.part(\.content), frame: origin) { _ in … }  // place everything from `origin`
+  }
+  let key = ScrollAreaState.key(.vertical), track = log.api.track(.vertical, in: box, thickness: 10)
+  ui.part(log.part(\.scrollbar, key), frame: track) { look in
+    ctx.withOpacity(look.presence) {
+      ui.part(log.part(\.thumb, key), frame: log.api.thumb(.vertical, in: track)) { … }
+    }
+  }
+}
+```
+
+- It scrolls for the wheel, the trackpad and the keys, and brings what takes keyboard focus into view.
+- Draw scrollbars and anything else over the content in a higher `RenderLayer`, or the content's text
+  covers them.
+- `stickToEnd` follows content that grows until the reader scrolls up. Render `scrollToEnd` to offer
+  the way back.
+- There's no rubber band at the edges, and it renders all you give it: for long lists, render only the
+  rows in view, with `Virtualizer`.
 
 ### Menus and pickers
 
@@ -159,7 +242,8 @@ the primitive refuses is undone:
 ui.textEditor(name.part(\.control), frame: frame, text: name.api.value) { name.api.setText($0) }
 ```
 
-Hand the active one to the canvas, and pass it to `ui.key`, so typing, Space and Return reach it:
+`ZeroKitUIPage` hands the active one to the canvas and passes it to `ui.key`, so typing, Space and
+Return reach it. A page without it does that itself:
 
 ```swift
 var activeTextInputContext: ActiveTextInputContext? {
@@ -170,7 +254,22 @@ func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.edit
 func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
 ```
 
-A click focuses the field but doesn't place the caret; ZeroKit's text editors have no pointer selection.
+A click places the caret, a drag selects, two clicks take the word, three the line, and Shift-click
+stretches the selection. Dragging past an edge scrolls as the pointer moves, not while it rests there.
+The caret doesn't blink.
+
+`style` sets the font, size, glass, focus border, room for a leading icon and the colors of the text,
+placeholder, selection and caret. For a field of your own, turn off `drawsField` and draw it in
+`background`:
+
+```swift
+ui.textEditor(name.part(\.control), frame: frame, text: name.api.value, style: TextEditorStyle {
+  $0.drawsField = false
+  $0.colors = TextEditorColors(text: ink, caret: accent)
+}, background: { look in
+  ctx.addRect(look.frame, radiusPt: 16, fill: look.isFocused ? focusedFill : fill)
+}) { name.api.setText($0) }
+```
 
 ### Outside a frame
 
@@ -220,6 +319,40 @@ screen.
 VoiceOver presses, increments, sets values, moves focus and runs custom actions through
 `UIRuntime.accessibility(_:on:)`, so handlers see them as `.accessibility` events, source `.virtual`.
 
+### Autocomplete
+
+`api.value` is the text, which needn't be a suggestion. Its editor also selects what inline completion
+filled in: `ui.textEditor(..., text: api.text, selection: api.completion) { api.setText($0) }`.
+
+### Calendar and date picker
+
+Dates are `PlainDate`s, with no time or time zone, and a value is a list: one date, or a range's two.
+Render a `weekday` part per column of `api.weekdays` and a `day` part per date in `api.weeks`, keyed
+by `date.description`, and draw each by `api.day(date)`. A date picker's calendar is
+`picker.api.calendar`; render its parts inside the picker's `content`.
+
+It shows one month at a time. There's no typing a date, month or year select, several dates, or limit
+on a range's length.
+
+### Drawer
+
+A `drawer` is a dialog with `DrawerOptions.sheet`: its edge and snap points. Each frame it's mounted,
+ask where the content goes and draw it there, with a backdrop dimmed by `api.progress`:
+
+```swift
+let frame = details.api.layout(size: CGSize(width: viewport.width, height: 280), in: CGRect(origin: .zero, size: viewport))
+ui.part(details.part(\.content), frame: frame, z: 101) { look in … }  // with a `handle` part in it
+```
+
+A drag on the handle or the content's empty space moves it, and a fling or a drag past its smallest
+snap point dismisses it. A drag over a scroll area inside doesn't hand over to the drawer, and there's
+no `modalAbove` or pushing back a drawer beneath.
+
+### Avatar
+
+`AvatarOptions.load` fetches and keeps the picture, and throws when it can't. The `image` part is
+there once it has; drawing it is yours.
+
 ## What differs from UI SDK
 
 - `UIHost` stands in for the DOM. There's no markup, CSS, SSR, hydration or form posting.
@@ -238,7 +371,7 @@ swift run ZeroKitUIGallery --check              # input and VoiceOver through a 
 swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas|popups|menus` picks the page a window or snapshot shows. In a
+`--page controls|navigation|lists|canvas|popups|menus|actions` picks the page a window or snapshot shows. In a
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
 `--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
 `--open menu|context|menubar|select|search|combobox|dialog`.

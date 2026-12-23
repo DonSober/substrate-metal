@@ -80,7 +80,7 @@ public struct CheckboxGroupState: Equatable {
   @discardableResult public func setChecked(_ item: String, _ isChecked: Bool, reason: ChangeReason = .imperative,
                                             event: InputEvent? = nil) -> Bool {
     guard !context.state.isDisabled(item) else { return false }
-    let others = context.state.value.filter { $0 != item }
+    let others = context.latest(\.value).filter { $0 != item }
     return setValue(isChecked ? others + [item] : others, reason: reason, event: event)
   }
 
@@ -88,7 +88,7 @@ public struct CheckboxGroupState: Equatable {
   @discardableResult public func setAll(_ isChecked: Bool, reason: ChangeReason = .imperative,
                                         event: InputEvent? = nil) -> Bool {
     let state = context.state
-    let kept = state.value.filter(state.isLocked)
+    let kept = context.latest(\.value).filter(state.isLocked)
     let rest = isChecked ? state.allValues.filter { !state.isLocked($0) } : []
     return setValue(kept + rest, reason: reason, event: event)
   }

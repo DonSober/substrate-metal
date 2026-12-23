@@ -9,13 +9,14 @@ struct ToolbarScene {
   let selectedLayout: LayoutMode
   /// The toggle indicator's position in items (animates between whole numbers).
   let indicatorPosition: CGFloat
-  let search: TextEditorState
-  let isSearchFocused: Bool
   let filterBar: FilterBarMotion
   /// 0 … 1 as the filter menu covers its button.
   let filterCovered: Float
   let hover: HoverFades
   let appearance: Appearance
+  var controls: PageControls?
+  /// The filter menu is open, so its button is the menu's first row.
+  var isFilterOpen = false
 
   /// `.view-toggle [data-slot="segmented-control-item"]`.
   nonisolated static var toggleItemWidth: CGFloat { AppTokens.LayoutToggle.item.cg }
@@ -31,14 +32,19 @@ struct ToolbarScene {
   /// every rect before any text, so a fill on the list's layer couldn't cover the rows' text.
   static let layer: RenderLayer = .cards
 
-  /// Returns the search field's text layout, which text input needs for caret and IME geometry.
-  func draw(in ctx: RenderContext) -> TextEditorLayout {
+  func draw(in ctx: RenderContext) {
     drawBackground(ctx)
     Self.drawViewToggle(ctx, in: layout.viewToggle, selected: selectedLayout, indicatorPosition: indicatorPosition,
-                        appearance: appearance, layer: Self.layer)
-    FilterBarScene(bar: layout.filter, motion: filterBar, hover: hover, appearance: appearance, layer: Self.layer,
-                   covered: filterCovered).draw(in: ctx)
-    return Self.drawSearch(ctx, field: layout.search, state: search, isFocused: isSearchFocused)
+                        appearance: appearance, layer: Self.layer, controls: controls)
+    var bar = FilterBarScene(bar: layout.filter, motion: filterBar, hover: hover, appearance: appearance, layer: Self.layer,
+                             covered: filterCovered, controls: controls)
+    if let controls {
+      bar.menuButton = { [isFilterOpen] frame, label in
+        if !isFilterOpen { controls.filterMenu(ctx, frame: frame, label: label) }
+      }
+    }
+    bar.draw(in: ctx)
+    controls?.search?.draw(ctx, field: layout.search)
   }
 
   /// `.toolbar`'s fill: solid canvas down to the controls' bottom edge, then fading out over the
@@ -56,7 +62,7 @@ struct ToolbarScene {
 
   /// The layout toggle, in `toggle`.
   static func drawViewToggle(_ ctx: RenderContext, in toggle: CGRect, selected: LayoutMode, indicatorPosition: CGFloat,
-                             appearance: Appearance, layer: RenderLayer) {
+                             appearance: Appearance, layer: RenderLayer, controls: PageControls? = nil) {
     Chrome.tray(ctx, toggle, layer: layer)
     func item(_ position: CGFloat) -> CGRect {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
@@ -69,34 +75,9 @@ struct ToolbarScene {
       // `.view-toggle svg`: ink at 50%, 80% when checked.
       ctx.draw(icons[mode] ?? .list, center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
                opacity: Float(mode == selected ? AppTokens.LayoutToggle.selectedInk.value : AppTokens.LayoutToggle.ink.value), layer: iconLayer)
-      Chrome.button(ctx, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
-                    isSelected: mode == selected)
     }
+    controls?.layoutToggle(ctx, bounds: toggle, items: LayoutMode.allCases.map { ($0, item(CGFloat($0.rawValue))) },
+                           selected: selected, layer: layer)
   }
 
-  /// The search field, in `field`. Returns its text layout.
-  static func drawSearch(_ ctx: RenderContext, field: CGRect, state: TextEditorState, isFocused: Bool) -> TextEditorLayout {
-    // ZeroKit pads text 12 pt from the field's edge; the web puts it after the padding, icon and gap.
-    let textStart = Self.searchPadding + Self.searchIconWidth + Self.searchIconGap
-    let textLayout = ctx.textEditor(
-      id: HitID.search,
-      rect: field,
-      state: state,
-      placeholder: Self.searchPlaceholder,
-      role: .regular,
-      fontSizePt: AppTokens.SearchField.textSize.cg, // `.search-field-input`: 400 12px
-      multiline: false,
-      isFocused: isFocused,
-      glass: GlassPreset.house.material,
-      axRole: .textField,
-      leadingInsetPt: textStart - 12,
-      // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
-      focusBorderOverride: (Theme.ink(0.24), Theme.hairlineWidth),
-      layer: .glassChrome
-    )
-    // Drawn after the glass, on its layer, so the icon sits on the panel rather than under it.
-    ctx.draw(.search, center: CGPoint(x: field.minX + Self.searchPadding + Self.searchIconWidth / 2, y: field.midY),
-             color: Theme.ink, opacity: 0.5, layer: .glassChrome)
-    return textLayout
-  }
 }

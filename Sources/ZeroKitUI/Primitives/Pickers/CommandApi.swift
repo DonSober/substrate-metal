@@ -94,7 +94,7 @@ import Foundation
   }
   /// Opens the page of a command, with an empty field.
   @discardableResult public func push(_ page: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    turn(to: state.pages + [page], queries: state.queries + [state.query], query: "", reason, event)
+    turn(to: context.latest(\.pages) + [page], queries: state.queries + [state.query], query: "", reason, event)
   }
   /// Goes back a page, to the text that was there.
   @discardableResult public func pop(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {

@@ -148,6 +148,7 @@ extension PopupTriggerProps: PopupTriggerPropsProviding { public var trigger: Po
       return false
     }
     slot.bind = { $0.api.popup.bindContent() }
+    slot.transition = { transition($0) }
     return slot
   }
 
@@ -163,13 +164,21 @@ extension PopupTriggerProps: PopupTriggerPropsProviding { public var trigger: Po
     })
   }
 
+  private static func transition(_ part: SlotContext<State, Api, Void>) -> Transition {
+    Transition(phase: part.state.popup.phase, durations: part.api.popup.options.animation)
+  }
+
   /// Points at the anchor, where the position's `arrowOffset` says.
   public static func arrow() -> Slot<State, Api, Void> {
-    Slot("arrow", present: { $0.state.popup.isMounted }, semantics: { _ in Semantics { $0.isHidden = true } })
+    var slot = Slot<State, Api, Void>("arrow", present: { $0.state.popup.isMounted }, semantics: { _ in Semantics { $0.isHidden = true } })
+    slot.transition = { transition($0) }
+    return slot
   }
 
   /// Covers what's beneath. A press on it is an outside press.
   public static func backdrop() -> Slot<State, Api, Void> {
-    Slot("backdrop", present: { $0.state.popup.isMounted }, semantics: { _ in Semantics { $0.isHidden = true } })
+    var slot = Slot<State, Api, Void>("backdrop", present: { $0.state.popup.isMounted }, semantics: { _ in Semantics { $0.isHidden = true } })
+    slot.transition = { transition($0) }
+    return slot
   }
 }

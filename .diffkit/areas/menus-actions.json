@@ -4,6 +4,7 @@
   "tagline": "Filter, act on a row, run a command",
   "summary": "The status filter menu and its chips, the menu on each invoice row and the Command-K list, with the actions they run.",
   "paths": [
+    "Sources/SubstrateCore/Controls/MenuControls.swift",
     "Sources/SubstrateCore/Menus.swift",
     "Sources/SubstrateCore/Geometry/MenuLayout.swift",
     "Sources/SubstrateCore/Model/{MenuItems,Invoices,InvoicePDF}.swift",

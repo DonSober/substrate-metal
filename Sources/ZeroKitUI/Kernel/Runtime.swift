@@ -111,7 +111,10 @@ import Foundation
   public var hasFocusElsewhere: Bool { focused == nil && focusIsElsewhere() }
   public func part(_ ref: PartRef) -> AnyPart? { tree[ref]?.part }
   public func isInside(_ ref: PartRef, _ ancestor: PartRef) -> Bool { tree.isInside(ref, ancestor) }
-  public func reveal(_ ref: PartRef) { onReveal(ref) }
+  public func reveal(_ ref: PartRef) {
+    for entry in observers { entry.observer.reveal(ref) }
+    onReveal(ref)
+  }
   public func invalidate() { onInvalidate() }
   public func announce(_ message: String, priority: AnnouncementPriority) { onAnnounce(message, priority) }
 

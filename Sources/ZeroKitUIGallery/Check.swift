@@ -36,11 +36,13 @@ final class CheckRun {
     try frames()
     try checkCanvas()
     try checkControls()
+    try checkActions()
     try checkNavigation()
     try checkLists()
     try checkSurfaces()
     try checkPopups()
     try checkMenus()
+    try checkPickers()
     try checkIdle()
     let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]

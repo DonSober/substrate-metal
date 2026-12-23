@@ -12,8 +12,11 @@ private final class PeriodControl {
   private var select: PeriodSelectMotion
   private var scene: PeriodSelectScene?
 
-  init(_ env: StoryEnvironment) {
+  private let story: String
+
+  init(_ env: StoryEnvironment, story: String) {
     self.env = env
+    self.story = story
     state = PageState(today: env.days.today)
     bar = PageMotion(labels: state.labels, widths: Self.resting(state, env), layout: state.layout)
     select = PeriodSelectMotion(selected: state.period.index, count: PeriodKind.allCases.count)
@@ -39,12 +42,20 @@ private final class PeriodControl {
     if open != state.isPeriodMenuOpen { apply(.togglePeriodMenu) }
   }
 
+  private lazy var selectControls: PageControls = {
+    let controls = env.pageControls(story) { _ in }
+    controls.periodAction = { [unowned self] in apply($0) }
+    return controls
+  }()
+
   /// Draws the select with its trigger's top left at `origin`.
   func drawSelect(_ ctx: RenderContext, at origin: CGPoint, stage: CGRect) {
     let widths = bar.periodBarWidths
-    let scene = PeriodSelectScene(
+    var scene = PeriodSelectScene(
       origin: CGRect(origin: origin, size: CGSize(width: widths.trigger, height: PeriodBarMetrics.height)),
       closedPill: widths.triggerPill, motion: select, appearance: env.appearance)
+    selectControls.syncPeriod(state.period, open: state.isPeriodMenuOpen)
+    scene.controls = selectControls
     self.scene = scene
     if select.isAtRest { scene.drawAtRest(in: ctx) } else { scene.drawFloating(in: ctx, clip: stage) }
   }
@@ -54,21 +65,6 @@ private final class PeriodControl {
     // Between rows the highlight stays; off the list it goes back to the unit.
     let kind = point.flatMap { scene?.kind(at: $0) } ?? state.period
     if kind != state.periodHighlight { apply(.highlightPeriod(kind)) }
-  }
-
-  /// Returns whether the select took the press.
-  func press(at point: CGPoint) -> Bool {
-    guard let scene, scene.shell.contains(point) else {
-      guard state.isPeriodMenuOpen else { return false }
-      apply(.closePeriodMenu)
-      return true
-    }
-    if let kind = scene.kind(at: point), kind != state.period {
-      apply(.choosePeriod(kind))
-    } else {
-      apply(.togglePeriodMenu)
-    }
-    return true
   }
 
   func key(_ event: KeyEvent) -> Bool {
@@ -106,7 +102,7 @@ final class PeriodSelectStory: ComponentStory {
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = PeriodControl(env)
+    control = PeriodControl(env, story: info.id)
   }
 
   var controls: [StoryControl] { [control.unit, control.open, StoryBackdrop.control(backdrop)] }
@@ -139,7 +135,6 @@ final class PeriodSelectStory: ComponentStory {
   }
 
   func pointerMoved(to point: CGPoint?) { control.pointerMoved(to: point) }
-  func press(at point: CGPoint) { _ = control.press(at: point) }
   func key(_ event: KeyEvent) -> Bool { control.key(event) }
   func advance(dtMs: Double) -> Bool { control.advance(dtMs: dtMs) }
   func tokensChanged() { control.relayout() }
@@ -155,10 +150,14 @@ final class PeriodBarStory: ComponentStory {
   private var width: CGFloat = 560
   private var bar: CGRect = .zero
   private var pressedNew = false
+  private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
+    pressedNew = id == HitID.newInvoice
+    if let action = InputMap.action(forHit: id), !pressedNew { control.apply(action) }
+  }
 
   init(_ env: StoryEnvironment) {
     self.env = env
-    control = PeriodControl(env)
+    control = PeriodControl(env, story: info.id)
   }
 
   var controls: [StoryControl] {
@@ -198,27 +197,16 @@ final class PeriodBarStory: ComponentStory {
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let w = min(width, stage.width), h = PeriodBarMetrics.height
     bar = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
-    PeriodBarScene(bar: bar, newInvoice: PageLayout.newInvoice(in: bar), period: control.state.period,
+    var scene = PeriodBarScene(bar: bar, newInvoice: PageLayout.newInvoice(in: bar), period: control.state.period,
                    labels: control.state.labels, previousLabels: control.bar.previousLabels,
                    widths: control.bar.periodBarWidths, labelProgress: control.bar.labelProgress,
-                   rangeAlpha: control.bar.rangeAlpha, appearance: env.appearance).draw(in: ctx)
+                   rangeAlpha: control.bar.rangeAlpha, appearance: env.appearance)
+    scene.controls = buttons
+    scene.draw(in: ctx)
     control.drawSelect(ctx, at: bar.origin, stage: stage)
   }
 
   func pointerMoved(to point: CGPoint?) { control.pointerMoved(to: point) }
-
-  func press(at point: CGPoint) {
-    pressedNew = false
-    if control.press(at: point) { return }
-    let pager = PeriodBarScene.pager(in: bar, widths: control.bar.periodBarWidths)
-    if pager.previous.contains(point) {
-      control.apply(.stepPeriod(-1))
-    } else if pager.next.contains(point) {
-      control.apply(.stepPeriod(1))
-    } else {
-      pressedNew = PageLayout.newInvoice(in: bar).contains(point)
-    }
-  }
 
   func key(_ event: KeyEvent) -> Bool { control.key(event) }
   func advance(dtMs: Double) -> Bool { control.advance(dtMs: dtMs) }
@@ -233,7 +221,9 @@ final class LayoutToggleStory: ComponentStory {
   private let env: StoryEnvironment
   private var mode = LayoutMode.list
   private var motion: PageMotion
-  private var toggle: CGRect = .zero
+  private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
+    if let mode = LayoutMode.allCases.first(where: { HitID.layout($0) == id }) { set("layout", to: Double(mode.rawValue)) }
+  }
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -263,15 +253,9 @@ final class LayoutToggleStory: ComponentStory {
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let w = PageLayout.viewToggleWidth, h = PageLayout.controlHeight
-    toggle = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
+    let toggle = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
     ToolbarScene.drawViewToggle(ctx, in: toggle, selected: mode, indicatorPosition: motion.layoutIndicatorPosition,
-                                appearance: env.appearance, layer: ToolbarScene.layer)
-  }
-
-  func press(at point: CGPoint) {
-    guard toggle.contains(point) else { return }
-    let i = Int(((point.x - toggle.minX - PeriodBarMetrics.inset) / ToolbarScene.toggleItemWidth).rounded(.down))
-    set("layout", to: Double(min(max(0, i), LayoutMode.allCases.count - 1)))
+                                appearance: env.appearance, layer: ToolbarScene.layer, controls: buttons)
   }
 
   func advance(dtMs: Double) -> Bool { motion.advance(dtMs: dtMs) }

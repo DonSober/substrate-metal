@@ -1,40 +1,46 @@
 import CoreGraphics
 import Foundation
 import ZeroKitCore
+import ZeroKitUI
+import ZeroKitUIAdapter
 
 /// The search field over the component browser's list of stories (⌘K). Typing keeps the stories whose
-/// name, tier or scenes hold every word; `ComponentBrowser` routes the presses and keys, and moves
+/// name, tier or scenes hold every word; `ComponentBrowser` routes the keys, and moves
 /// the highlight.
 @MainActor
 final class StoryFind {
-  static let id = "cb.find", clearID = "cb.find.clear"
+  static let id = "cb.find"
 
   private(set) var isFocused = false
-  private(set) var text = TextEditorState()
+  private(set) var text = ""
   /// The story Return opens, once there is something typed or an arrow key was pressed.
   var highlight: String?
-  /// Where the field and its × were last drawn.
-  private(set) var field: CGRect = .zero
-  private(set) var clear: CGRect = .null
-  private var layout: TextEditorLayout?
+  /// What was typed, or cleared, has changed.
+  var changed: () -> Void = {}
+  private let ui: ZeroKitRenderer
+  private lazy var field: FieldControl = {
+    let field = FieldControl(
+      ui: ui, id: Self.id, label: "Find a component", placeholder: "Find a component", isSearch: true,
+      text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in
+        text = new
+        changed()
+      }),
+      isFocused: { [unowned self] in isFocused },
+      focusChanged: { [unowned self] focused in if focused { isFocused = true } else { blur() } })
+    field.selectsAll = true
+    return field
+  }()
 
-  var input: StoryTextInput? {
-    guard isFocused, let layout else { return nil }
-    return StoryTextInput(id: Self.id, rect: field, layout: layout, state: text, multiline: false)
-  }
+  init(ui: ZeroKitRenderer) { self.ui = ui }
 
-  var words: [String] { text.text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
+  var words: [String] { text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init) }
 
   func matches(_ info: StoryInfo) -> Bool {
     let all = ([info.name, info.tier.rawValue] + info.covers).joined(separator: " ").lowercased()
     return words.allSatisfy(all.contains)
   }
 
-  func focus() {
-    guard !isFocused else { return }
-    isFocused = true
-    text.setText(text.text, selectAll: true)
-  }
+  func focus() { isFocused = true }
 
   /// Leaves the field; what's typed keeps filtering.
   func blur() {
@@ -44,39 +50,34 @@ final class StoryFind {
 
   func end() {
     blur()
-    text = TextEditorState()
-  }
-
-  /// Returns whether the words changed.
-  func edit(_ mutate: (inout TextEditorState) -> Void) -> Bool {
-    let before = text.text
-    mutate(&text)
-    return text.text != before
+    text = ""
   }
 
   func draw(_ ctx: RenderContext, in rect: CGRect, hovered: String?) -> [DialHit] {
-    field = rect
-    let isEmpty = text.text.isEmpty
-    ctx.addRect(rect, radiusPt: DialStyle.radius, fill: hovered == Self.id && !isFocused ? DialStyle.surfaceHover : DialStyle.surface,
+    let isEmpty = text.isEmpty
+    ctx.addRect(rect, radiusPt: DialStyle.radius, fill: hovered == "\(Self.id)/control" && !isFocused ? DialStyle.surfaceHover : DialStyle.surface,
                 border: isFocused ? DialStyle.focus : .zero, borderWidthPt: isFocused ? 1 : 0)
-    layout = ctx.textEditor(id: Self.id, rect: rect, state: text, placeholder: "Find a component", role: .systemMedium,
-                            fontSizePt: 13, multiline: false, isFocused: isFocused, drawsField: false, axRole: .textField,
-                            trailingInsetPt: isEmpty ? 14 : 18, leadingInsetPt: -2)
-    var hits = [DialHit(id: Self.id, rect: rect, kind: .button)]
+    let style = TextEditorStyle {
+      $0.font = .systemMedium
+      $0.fontSizePt = 13
+      $0.drawsField = false
+      $0.leadingInsetPt = -2
+    }
+    field.draw(frame: rect, style: style, trailingInsetPt: isEmpty ? 14 : 18)
     let scale = CGFloat(ctx.scale)
-    clear = .null
     if !isEmpty {
-      clear = CGRect(x: rect.maxX - 28, y: rect.minY, width: 28, height: rect.height)
-      _ = ctx.drawSymbol("xmark", centerXPt: Float(clear.midX), centerYPt: Float(clear.midY), pointSize: 10, role: .semibold,
-                         color: hovered == Self.clearID ? DialStyle.textPrimary : DialStyle.textSecondary)
-      ctx.registerHit(HitRegion(id: Self.clearID, rectPt: clear, zOrder: 20, role: .button, label: "Clear the search"))
-      hits.append(DialHit(id: Self.clearID, rect: clear, kind: .button))
+      let clear = CGRect(x: rect.maxX - 28, y: rect.minY, width: 28, height: rect.height)
+      field.clearButton(frame: clear) { look in
+        _ = ctx.drawSymbol("xmark", centerXPt: Float(clear.midX), centerYPt: Float(clear.midY), pointSize: 10, role: .semibold,
+                           color: look.isHovered ? DialStyle.textPrimary : DialStyle.textSecondary)
+      }
     } else if !isFocused {
       let w = ctx.atlas.measureWidth(text: "⌘K", role: .systemMedium, sizePt: 12)
       _ = ctx.drawText("⌘K", xPt: Float(rect.maxX - 9 - w), yPt: DialStyle.top(centringCapsOn: rect.midY, size: 12, scale: scale),
                        role: .systemMedium, sizePt: 12, color: DialStyle.textTertiary)
     }
-    return hits
+    // For its hover fill; the field takes its own presses.
+    return [DialHit(id: "\(Self.id)/control", rect: rect, kind: .button)]
   }
 
   /// The app's scenes, read from the source they're written in: none where that isn't on this Mac.

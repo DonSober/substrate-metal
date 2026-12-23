@@ -15,6 +15,9 @@ public struct ButtonOptions {
   public var action: ButtonAction
   /// Names the button when its content doesn't.
   public var label: String?
+  /// For a button that is one of a set, like a row of a list: whether it's the chosen one, which
+  /// VoiceOver then says. Leave nil for a button that isn't.
+  public var isSelected: Bool?
   public var isDisabled = false
   /// Keeps a disabled button on the Tab path, so it can say why it's disabled.
   public var isFocusableWhenDisabled = false
@@ -28,6 +31,7 @@ public struct ButtonOptions {
 
 public struct ButtonState: Equatable {
   public var label: String?
+  public var isSelected: Bool?
   public var isDisabled = false
   public var isFocusableWhenDisabled = false
   public var isPending = false
@@ -88,6 +92,7 @@ public struct ButtonState: Equatable {
     semantics: { part in
       Semantics {
         $0.label = part.state.label
+        $0.isSelected = part.state.isSelected
         $0.isDisabled = part.state.isDisabled || part.state.isPending
         $0.isBusy = part.state.isPending
       }
@@ -100,6 +105,7 @@ public struct ButtonState: Equatable {
   state: { _ in ButtonState() },
   sync: { (options: ButtonOptions, state: inout ButtonState) in
     state.label = options.label
+    state.isSelected = options.isSelected
     state.isDisabled = options.isDisabled
     state.isFocusableWhenDisabled = options.isFocusableWhenDisabled
   },

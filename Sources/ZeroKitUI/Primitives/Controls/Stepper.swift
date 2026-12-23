@@ -90,11 +90,16 @@ public struct StepperState: Equatable {
                                           event: InputEvent? = nil) -> Bool {
     context.state.isReachable(value) && context.change(\.value, \.value, to: value, reason: reason, event: event)
   }
+  private var latestState: StepperState {
+    var state = context.state
+    state.value = context.latest(\.value)
+    return state
+  }
   @discardableResult public func next(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    context.state.step(1).map { setValue($0, reason: reason, event: event) } ?? false
+    latestState.step(1).map { setValue($0, reason: reason, event: event) } ?? false
   }
   @discardableResult public func previous(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    context.state.step(-1).map { setValue($0, reason: reason, event: event) } ?? false
+    latestState.step(-1).map { setValue($0, reason: reason, event: event) } ?? false
   }
   @discardableResult public func focus() -> Bool {
     context.state.current.map { context.host.focus(context.ref("trigger", $0)) } ?? false

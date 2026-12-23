@@ -126,7 +126,7 @@ import Foundation
     guard state.isEditable, state.value.contains(key) else { return }
     let label = valueLabel(key)
     // It leaves no trace on screen, so VoiceOver hears it went.
-    if setValue(state.value.filter { $0 != key }, reason: .removePress, event: event) { announcer.say(.removed(label: label)) }
+    if setValue(context.latest(\.value).filter { $0 != key }, reason: .removePress, event: event) { announcer.say(.removed(label: label)) }
   }
   /// The editor's text changed: it filters, and the list opens. Returns false when that was refused;
   /// the editor then goes back to `text`.
@@ -174,7 +174,7 @@ import Foundation
     listbox.remember(item)
     if state.isMultiple {
       // Canceled, the text stays, since it's what the list is filtered with.
-      guard setValue(SelectionMath.toggling(key, in: state.value), reason: .itemPress, event: event) else { return }
+      guard setValue(SelectionMath.toggling(key, in: context.latest(\.value)), reason: .itemPress, event: event) else { return }
       if options.keepsQuery || state.query.isEmpty {
         context.store.update { $0.isDirty = false }
       } else {
@@ -219,7 +219,7 @@ import Foundation
     guard options.allowsCustomValue, !text.isEmpty else { return false }
     listbox.remember(ListItem(text))
     if state.isMultiple {
-      if !state.value.contains(text), !isFull { setValue(state.value + [text], reason: .inputChange, event: event) }
+      if !state.value.contains(text), !isFull { setValue(context.latest(\.value) + [text], reason: .inputChange, event: event) }
       if !options.keepsQuery { write("", reason, event) }
     } else if commit([text], .inputChange, event) {
       context.store.update { $0.isDirty = false }

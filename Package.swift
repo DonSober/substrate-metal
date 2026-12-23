@@ -37,7 +37,7 @@ let package = Package(
     .target(name: "ZeroKitUIAdapter", dependencies: ["ZeroKitUI", "ZeroKitCore"], path: "Sources/ZeroKitUIAdapter"),
     .target(
       name: "ZeroKitMac",
-      dependencies: ["ZeroKitCore", "ZeroKitUI"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"],
       path: "Sources/ZeroKitMac",
       swiftSettings: [.swiftLanguageMode(.v5)],
       linkerSettings: [
@@ -47,14 +47,14 @@ let package = Package(
     .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")]),
     .target(
       name: "SubstrateCore",
-      dependencies: ["ZeroKitCore", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "SubstrateMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
                   .copy("Resources/glass-presets.json")]
     ),
     .executableTarget(
       name: "Substrate",
-      dependencies: ["SubstrateCore", "ZeroKitCore", "ZeroKitMac"],
+      dependencies: ["SubstrateCore", "ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter"],
       path: "Sources/Substrate",
       resources: [.copy("Resources/Fonts"), .copy("Resources/Icons")],
       swiftSettings: [.swiftLanguageMode(.v5)]

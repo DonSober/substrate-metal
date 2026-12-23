@@ -4,6 +4,7 @@
   "tagline": "Switch layouts, filter and search invoices",
   "summary": "A sticky toolbar with a list, grid or timeline toggle, a filter button and a real search field that filters the invoice tables as you type.",
   "paths": [
+    "Sources/SubstrateCore/Controls/SearchControl.swift",
     "Sources/SubstrateCore/Scene/ToolbarScene.swift"
   ],
   "flow": [

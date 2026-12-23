@@ -26,16 +26,21 @@ extension CheckedState {
   }
 
   private let status: @MainActor () -> Status
+  private let latest: @MainActor () -> CheckedState
   private let write: @MainActor (CheckedState, ChangeReason, InputEvent?) -> Bool
   private let submit: @MainActor () -> Void
 
   /// - Parameters:
+  ///   - latest: The state a press flips, when that's ahead of `status`, like one a controlled owner
+  ///     was just asked for.
   ///   - write: Asks for a new state. Returns false when that was refused.
   ///   - submit: Submits the form the control is in, if any.
   public init(status: @escaping @MainActor () -> Status,
+              latest: (@MainActor () -> CheckedState)? = nil,
               write: @escaping @MainActor (CheckedState, ChangeReason, InputEvent?) -> Bool,
               submit: @escaping @MainActor () -> Void = {}) {
     self.status = status
+    self.latest = latest ?? { status().checked }
     self.write = write
     self.submit = submit
   }
@@ -45,7 +50,7 @@ extension CheckedState {
     !status().isLocked && write(checked, reason, event)
   }
   @discardableResult public func toggle(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    set(CheckedState(status().checked != .on), reason: reason, event: event)
+    set(CheckedState(latest() != .on), reason: reason, event: event)
   }
 
   /// Takes Enter before it becomes a press.

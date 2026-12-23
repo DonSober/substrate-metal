@@ -70,10 +70,8 @@ public enum Action: Equatable, Sendable {
   case closeMenu
   /// Moves the open menu's highlight to a row (the pointer), or to none.
   case highlightMenuItem(String?)
-  /// Moves the highlight by rows that can be picked, wrapping (the arrow keys).
-  case stepMenuHighlight(Int)
-  /// To the first or last of them (Home, End).
-  case edgeMenuHighlight(last: Bool)
+  /// To the first row that can be picked.
+  case edgeMenuHighlight
   /// Picks a row: closes the menu, then does what the row says (`Page.apply`).
   case chooseMenuItem(String)
   /// Takes back the last change made to the invoices, or puts back the last one undone (`Page.apply`).

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import SubstrateMotion
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// The component browser (the third rail item, `.clients`), after the SolidJS playground's
 /// shell: a sidebar of stories by tier, the story's stage, and its DialKit panel. Design values
@@ -25,11 +26,15 @@ final class ComponentBrowser {
   /// The right panel's help mode, shared by every story.
   let help: DialHelp
   /// The slider value being typed, in any story's panel.
-  private let entry = DialEntry()
+  private let entry: DialEntry
+  private let ui: ZeroKitRenderer
   private let history = TuningHistory()
   private let settings = StageSettings()
   /// The sidebar's search field.
-  private let find = StoryFind()
+  private let find: StoryFind
+  private let panel: PanelControls
+  /// A slider is being moved: one step to undo.
+  private var isSliding = false
   /// The app's scenes no story shows.
   private let missing: [String]
   /// Whether the stage reduces motion: as set in its Stage folder, else as the system does.
@@ -40,7 +45,6 @@ final class ComponentBrowser {
   /// While S is held the app shows the saved values; these are the ones to go back to.
   private var tuned: Tuning?
   /// A press on a slider's number: a click types a value, a drag moves the slider.
-  private var pressedNumber: (hit: DialHit, point: CGPoint)?
   let motion: MotionPlayground
   let glass: GlassStory
   /// The stage's zoom, shared by every story and reset when the story changes.
@@ -63,22 +67,23 @@ final class ComponentBrowser {
 
   // Pointer.
   private var pointer: CGPoint?
-  private var pressed: String?
   /// A press on the story's stage, held.
   private var holdsStage = false
   private var hits: [DialHit] = []
-  private var panelScroll: CGFloat = 0
-  private var panelContent: CGFloat = 0
-  private var sidebarScroll: CGFloat = 0
-  private var sidebarContent: CGFloat = 0
+  private static let listID = "cb.list"
+  private static let panelID = "cb.panel"
   /// The story whose sidebar row the next frame scrolls to.
   private var revealing: String?
   private var lastArea: CGRect = .zero
 
   init(_ env: StoryEnvironment) {
     help = DialHelp()
+    ui = env.ui
+    entry = DialEntry(ui: env.ui)
+    find = StoryFind(ui: env.ui)
+    panel = PanelControls(ui: env.ui)
     motion = MotionPlayground(help: help, entry: entry)
-    glass = GlassStory(help: help, entry: entry, settings: settings)
+    glass = GlassStory(help: help, entry: entry, settings: settings, ui: env.ui)
     var env = env
     let system = env.reduceMotion
     env.reduceMotion = { [settings] in settings.reduceMotion ?? system() }
@@ -125,7 +130,7 @@ final class ComponentBrowser {
   private func panel(in story: CGRect) -> CGRect {
     let maxH = story.height - Self.inset * 2
     return CGRect(x: story.maxX - Self.inset - DialStyle.panelWidth, y: story.minY + Self.inset,
-                  width: DialStyle.panelWidth, height: max(120, min(maxH, panelContent + 20 + help.footerHeight)))
+                  width: DialStyle.panelWidth, height: max(120, min(maxH, max(0, panel.contentHeight(Self.panelID) - 6) + 20 + help.footerHeight)))
   }
 
   private func stage(in story: CGRect) -> CGRect {
@@ -139,6 +144,9 @@ final class ComponentBrowser {
   func draw(in ctx: RenderContext, area: CGRect) {
     lastArea = area
     findUnsaved()
+    panel.send = { [weak self] in self?.handle($0) }
+    entry.left = { [weak self] in self?.finishEntry() }
+    find.changed = { [weak self] in self?.findChanged() }
     entry.beginFrame()
     defer { entry.endFrame() }
     let hovered = pointer.flatMap { p in hits.last(where: { $0.rect.contains(p) })?.id }
@@ -146,9 +154,9 @@ final class ComponentBrowser {
     drawSidebar(ctx, sidebar(in: area), hovered: hovered, into: &collected)
     let storyRect = storyArea(in: area)
     if showsMotion {
-      motion.draw(in: ctx, area: storyRect, zoom: zoom)
+      motion.draw(in: ctx, area: storyRect, zoom: zoom, panel: panel)
     } else if showsGlass {
-      glass.draw(in: ctx, area: storyRect, zoom: zoom)
+      glass.draw(in: ctx, area: storyRect, zoom: zoom, panel: panel)
     } else if let story {
       let stage = stage(in: storyRect)
       drawHeading(ctx, stage, story.info)
@@ -161,7 +169,7 @@ final class ComponentBrowser {
       drawNote(ctx, canvas, story.note)
       drawPanel(ctx, panel(in: storyRect), story, hovered: hovered, into: &collected)
     }
-    zoom.drawControl(ctx, hovered: pointer)
+    zoom.drawControl(ctx, hovered: pointer, panel: panel)
     hits = collected
   }
 
@@ -208,27 +216,31 @@ final class ComponentBrowser {
     drawHeader(ctx, rect, hovered: hovered, into: &hits)
     let clip = CGRect(x: rect.minX + 1, y: rect.minY + Self.headerHeight, width: rect.width - 2,
                       height: rect.height - Self.headerHeight - 1 - Self.footerHeight)
-    revealRow(in: clip.height)
-    let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: clip.minY - sidebarScroll, clip: clip, hovered: hovered, active: pressed)
-    let start = b.y
-    ctx.withClip(clip) {
-      let marked = find.isFocused ? find.highlight ?? storyID : storyID
-      for (tier, stories) in sections {
-        b.caption(tier.rawValue)
-        for s in stories {
-          b.listRow("cb.story.\(s.id)", s.name, detail: "", selected: s.id == marked, modified: unsaved.contains(s.id))
+    var rows: [DialHit] = []
+    panel.scroll(ctx, Self.listID, box: clip) { offset in
+      let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
+                          top: clip.minY - offset, clip: clip, hovered: hovered, panel: panel)
+      let start = b.y
+      ctx.withClip(clip) {
+        let marked = find.isFocused ? find.highlight ?? storyID : storyID
+        for (tier, stories) in sections {
+          b.caption(tier.rawValue)
+          for s in stories {
+            b.listRow("cb.story.\(s.id)", s.name, detail: "", selected: s.id == marked, modified: unsaved.contains(s.id))
+          }
         }
+        if sections.isEmpty { b.note("No components match.") }
+        if find.words.isEmpty, !missing.isEmpty {
+          b.caption("Not in the playground yet")
+          for name in missing { b.dimmedRow(name) }
+        }
+        b.space(4)
       }
-      if sections.isEmpty { b.note("No components match.") }
-      if find.words.isEmpty, !missing.isEmpty {
-        b.caption("Not in the playground yet")
-        for name in missing { b.dimmedRow(name) }
-      }
-      b.space(4)
+      rows = b.hits
+      return b.y - start + 7
     }
-    sidebarContent = b.y - start
-    hits.append(contentsOf: b.hits)
+    revealRow(in: clip.height)
+    hits.append(contentsOf: rows)
     drawFooter(ctx, rect, hovered: hovered, into: &hits)
   }
 
@@ -236,10 +248,10 @@ final class ComponentBrowser {
   private func drawHeader(_ ctx: RenderContext, _ rect: CGRect, hovered: String?, into hits: inout [DialHit]) {
     let area = CGRect(x: rect.minX + 1, y: rect.minY + 1, width: rect.width - 2, height: Self.headerHeight - 1)
     let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: rect.minY + 4, clip: area, hovered: hovered, active: pressed)
+                        top: rect.minY + 4, clip: area, hovered: hovered, panel: panel)
     b.title("Components", note: "\(infos.count)")
     hits.append(contentsOf: find.draw(ctx, in: CGRect(x: b.x, y: b.y, width: b.width, height: 32), hovered: hovered))
-    if sidebarScroll > 0 {
+    if panel.offset(Self.listID) > 0 {
       ctx.addRect(CGRect(x: b.x, y: rect.minY + Self.headerHeight - 1, width: b.width, height: 1), fill: DialStyle.border)
     }
   }
@@ -262,7 +274,8 @@ final class ComponentBrowser {
       if let i = stories.firstIndex(where: { $0.id == id }) {
         top += CGFloat(i) * DialBuilder.listStep
         // Its tier's heading comes along with the first row.
-        sidebarScroll = max(0, min(max(sidebarScroll, top + DialBuilder.listStep + 4 - height), i == 0 ? top - DialBuilder.captionStep : top))
+        panel.scroll(Self.listID, to: min(max(panel.offset(Self.listID), top + DialBuilder.listStep + 4 - height),
+                                          i == 0 ? top - DialBuilder.captionStep : top))
         return
       }
       top += CGFloat(stories.count) * DialBuilder.listStep
@@ -275,7 +288,7 @@ final class ComponentBrowser {
     ctx.addRect(CGRect(x: rect.minX + DialStyle.insetX, y: area.minY, width: rect.width - DialStyle.insetX * 2, height: 1),
                 fill: DialStyle.border)
     let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: area.minY + 11, clip: area, hovered: hovered, active: pressed, help: PanelHelp.browser)
+                        top: area.minY + 11, clip: area, hovered: hovered, panel: panel, help: PanelHelp.browser)
     b.buttons([(id: "cb.undo", label: "Undo", style: history.canUndo ? .plain : .disabled),
                (id: "cb.redo", label: "Redo", style: history.canRedo ? .plain : .disabled)])
     let x = rect.minX + DialStyle.insetX + 2, midY = b.y + 9
@@ -306,78 +319,84 @@ final class ComponentBrowser {
     let clip = help.content(of: rect)
     let controls = story.controls, tokens = story.tokens, motions = story.motions
     let paints = story.paints, styles = story.styles, all = story.allTokens
-    let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
-                        top: rect.minY + 4 - panelScroll, clip: clip, hovered: hovered, active: pressed,
-                        entry: entry, help: { id in Self.help(id, controls, all, paints, styles) })
-    let start = b.y
-    ctx.withClip(clip) {
-      b.title(story.info.name, note: story.info.tier.rawValue)
-      if !all.isEmpty {
-        b.buttons([(id: "cb.save", label: "Save", style: .primary), (id: "cb.copy", label: "Copy", style: .plain),
-                   (id: "cb.reset", label: "Reset", style: .plain)])
-        if let status { b.note(status) }
-      }
-      if !controls.isEmpty, b.folder("cb.folder.content", "Content", open: openFolders.contains("content")) {
-        for (i, c) in controls.enumerated() {
-          switch c.kind {
-          case .button:
-            // The first of a run draws the whole row.
-            if i > 0, case .button = controls[i - 1].kind { continue }
-            let run = controls[i...].prefix { if case .button = $0.kind { true } else { false } }
-            b.buttons(run.map { (id: "cb.\($0.key)", label: $0.label, style: .plain) })
-          case .slider(let range, let step, let format):
-            b.slider("cb.\(c.key)", c.label, value: c.value, range: range, step: step, format: format)
-          case .choice(let options, let showsLabel):
-            b.segmented("cb.\(c.key)", showsLabel ? c.label : nil, options: options, selected: Int(c.value))
+    var rows: [DialHit] = []
+    var drawn: [DialControl] = []
+    panel.scroll(ctx, Self.panelID, box: clip) { offset in
+      let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
+                          top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panel,
+                          entry: entry, help: { id in Self.help(id, controls, all, paints, styles) })
+      let start = b.y
+      ctx.withClip(clip) {
+        b.title(story.info.name, note: story.info.tier.rawValue)
+        if !all.isEmpty {
+          b.buttons([(id: "cb.save", label: "Save", style: .primary), (id: "cb.copy", label: "Copy", style: .plain),
+                     (id: "cb.reset", label: "Reset", style: .plain)])
+          if let status { b.note(status) }
+        }
+        if !controls.isEmpty, b.folder("cb.folder.content", "Content", open: openFolders.contains("content")) {
+          for (i, c) in controls.enumerated() {
+            switch c.kind {
+            case .button:
+              // The first of a run draws the whole row.
+              if i > 0, case .button = controls[i - 1].kind { continue }
+              let run = controls[i...].prefix { if case .button = $0.kind { true } else { false } }
+              b.buttons(run.map { (id: "cb.\($0.key)", label: $0.label, style: .plain) })
+            case .slider(let range, let step, let format):
+              b.slider("cb.\(c.key)", c.label, value: c.value, range: range, step: step, format: format)
+            case .choice(let options, let showsLabel):
+              b.segmented("cb.\(c.key)", showsLabel ? c.label : nil, options: options, selected: Int(c.value))
+            }
           }
         }
-      }
-      if b.folder("cb.folder.stage", "Stage", open: openFolders.contains("stage")) {
-        b.segmented("cb.stage.width", "Width", options: StageSettings.widths.map { "\(Int($0))" } + ["Full"],
-                    selected: settings.width.flatMap(StageSettings.widths.firstIndex) ?? StageSettings.widths.count)
-        b.segmented("cb.stage.reduceMotion", "Reduce motion", options: ["Off", "On"], selected: reduceMotion() ? 1 : 0)
-        b.segmented("cb.stage.reduceTransparency", "Reduce transparency", options: ["Off", "On"],
-                    selected: settings.reduceTransparency ?? ctx.reduceTransparency ? 1 : 0)
-      }
-      if !tokens.isEmpty, b.folder("cb.folder.tokens", "Tokens", open: openFolders.contains("tokens")) {
-        for token in tokens { tokenRow(b, token) }
-      }
-      if !paints.isEmpty, b.folder("cb.folder.colour", "Colour", open: openFolders.contains("colour")) {
-        for paint in paints {
-          switch paint {
-          case .strength(let token): tokenRow(b, token)
-          case .color(let color):
-            let detail = String(format: "%.2f  %.3f  %.0f°", color.l.value, color.c.value, color.h.value)
-            if b.disclosure("cb.open.\(color.name)", Self.marked(color.label, color.parts), detail: detail, swatch: color.value,
-                            open: openRows.contains(color.name)) {
-              for part in color.parts { tokenRow(b, part) }
+        if b.folder("cb.folder.stage", "Stage", open: openFolders.contains("stage")) {
+          b.segmented("cb.stage.width", "Width", options: StageSettings.widths.map { "\(Int($0))" } + ["Full"],
+                      selected: settings.width.flatMap(StageSettings.widths.firstIndex) ?? StageSettings.widths.count)
+          b.segmented("cb.stage.reduceMotion", "Reduce motion", options: ["Off", "On"], selected: reduceMotion() ? 1 : 0)
+          b.segmented("cb.stage.reduceTransparency", "Reduce transparency", options: ["Off", "On"],
+                      selected: settings.reduceTransparency ?? ctx.reduceTransparency ? 1 : 0)
+        }
+        if !tokens.isEmpty, b.folder("cb.folder.tokens", "Tokens", open: openFolders.contains("tokens")) {
+          for token in tokens { tokenRow(b, token) }
+        }
+        if !paints.isEmpty, b.folder("cb.folder.colour", "Colour", open: openFolders.contains("colour")) {
+          for paint in paints {
+            switch paint {
+            case .strength(let token): tokenRow(b, token)
+            case .color(let color):
+              let detail = String(format: "%.2f  %.3f  %.0f°", color.l.value, color.c.value, color.h.value)
+              if b.disclosure("cb.open.\(color.name)", Self.marked(color.label, color.parts), detail: detail, swatch: color.value,
+                              open: openRows.contains(color.name)) {
+                for part in color.parts { tokenRow(b, part) }
+                b.space(DialStyle.gap)
+              }
+            }
+          }
+        }
+        if !styles.isEmpty, b.folder("cb.folder.text", "Text", open: openFolders.contains("text")) {
+          for style in styles {
+            let detail = String(format: "%.0f  %g pt", style.weight.value, style.size.value)
+            if b.disclosure("cb.open.\(style.name)", Self.marked(style.label, style.parts), detail: detail,
+                            open: openRows.contains(style.name)) {
+              for part in style.parts { tokenRow(b, part) }
               b.space(DialStyle.gap)
             }
           }
         }
-      }
-      if !styles.isEmpty, b.folder("cb.folder.text", "Text", open: openFolders.contains("text")) {
-        for style in styles {
-          let detail = String(format: "%.0f  %g pt", style.weight.value, style.size.value)
-          if b.disclosure("cb.open.\(style.name)", Self.marked(style.label, style.parts), detail: detail,
-                          open: openRows.contains(style.name)) {
-            for part in style.parts { tokenRow(b, part) }
-            b.space(DialStyle.gap)
+        if !motions.isEmpty, b.folder("cb.folder.motion", "Motion", open: openFolders.contains("motion")) {
+          b.slider("cb.speed", "Playback speed", value: speed, range: 0.1...1, step: 0.05) { String(format: "%.2f×", $0) }
+          for preset in motions {
+            b.listRow("cb.motion.\(preset.name)", preset.label, detail: MotionPlayground.summary(preset.spec), selected: false,
+                      modified: MotionLibrary.shared.isUnsaved(preset))
           }
         }
+        b.space(4)
       }
-      if !motions.isEmpty, b.folder("cb.folder.motion", "Motion", open: openFolders.contains("motion")) {
-        b.slider("cb.speed", "Playback speed", value: speed, range: 0.1...1, step: 0.05) { String(format: "%.2f×", $0) }
-        for preset in motions {
-          b.listRow("cb.motion.\(preset.name)", preset.label, detail: MotionPlayground.summary(preset.spec), selected: false,
-                    modified: MotionLibrary.shared.isUnsaved(preset))
-        }
-      }
-      b.space(4)
+      rows = b.hits
+      drawn = b.controls
+      return b.y - start + 6
     }
-    panelContent = b.y - start
-    help.draw(ctx, panel: rect, controls: b.controls, pointer: pointer, pressed: pressed != nil)
-    hits.append(contentsOf: b.hits)
+    help.draw(ctx, panel: rect, controls: drawn, pointer: pointer, pressed: panel.isDragging)
+    hits.append(contentsOf: rows)
   }
 
   /// A label with a dot after it while any of its values is unsaved.
@@ -438,38 +457,20 @@ final class ComponentBrowser {
     pointer = point
     entry.pointer = point
     showSaved(false)
-    if entry.isEditing {
-      if entry.rect.contains(point) { return true }
-      finishEntry()
-    }
-    if find.isFocused {
-      // The text system places the caret.
-      if find.field.contains(point), !find.clear.contains(point) { return true }
-      if !sidebar(in: area).contains(point) { find.blur() }
-    }
+    if entry.isEditing { finishEntry() }
     history.begin(at: place)
-    if zoom.press(at: point) { return true }
-    if let hit = panelHits.last(where: { $0.rect.contains(point) }), hit.valueRect?.contains(point) == true {
-      pressedNumber = (hit, point)
-      return true
-    }
     return press(at: point, in: area)
   }
 
   /// Everything pressable in the panels showing.
   private var panelHits: [DialHit] { hits + (showsMotion ? motion.lastHits : showsGlass ? glass.hits : []) }
 
+  /// A press no control took: on a story's stage, or what the Motion and Liquid Glass stories drag.
   private func press(at point: CGPoint, in area: CGRect) -> Bool {
     if showsGlass, !sidebar(in: area).contains(point) {
       return glass.pointerDown(at: point, in: storyArea(in: area)) || area.contains(point)
     }
     glass.endEditingText()
-    if let hit = hits.last(where: { $0.rect.contains(point) }) {
-      pressed = hit.id
-      if case .slider = hit.kind { drag(hit, to: point) }
-      if hit.id == StoryFind.id { focusFind() }
-      return true
-    }
     if showsMotion { return motion.pointerDown(at: point, in: storyArea(in: area)) || area.contains(point) }
     if let p = stagePoint(point), let story {
       holdsStage = true
@@ -478,17 +479,68 @@ final class ComponentBrowser {
     return area.contains(point)
   }
 
+  /// What a panel's control asked for.
+  private func handle(_ event: PanelControls.Event) {
+    showSaved(false)
+    switch event {
+    case .press(let id):
+      if entry.isEditing { finishEntry() }
+      if id.hasPrefix("zoom.") { return zoom.press(id) }
+      if let slider = id.hasSuffix(".type") ? String(id.dropLast(".type".count)) : nil,
+         let hit = panelHits.last(where: { $0.id == slider }) {
+        glass.endEditingText()
+        return entry.begin(hit)
+      }
+      // Undo and Redo are not themselves steps.
+      if id == "cb.undo" || id == "cb.redo" { return press(id) }
+      step { if id.hasPrefix("pg.") { motion.press(id) } else if id.hasPrefix("gl.") { glass.press(id) } else { press(id) } }
+    case .choose(let row, let i):
+      step {
+        if row.hasPrefix("pg.") {
+          motion.choose(segment: i, of: row)
+        } else if row.hasPrefix("gl.") {
+          glass.choose(i, of: row)
+        } else if row.hasPrefix("cb.stage.") {
+          setStage(String(row.dropFirst("cb.stage.".count)), to: i)
+        } else if let token = token(row) {
+          TokenLibrary.shared.set(token.choices[i], for: token)
+          status = nil
+        } else {
+          story?.set(String(row.dropFirst("cb.".count)), to: Double(i))
+        }
+      }
+    case .set(let id, let value):
+      if !isSliding {
+        history.begin(at: place)
+        isSliding = true
+      }
+      if id.hasPrefix("pg.") {
+        motion.setSlider(id, to: value)
+      } else if id.hasPrefix("gl.") {
+        glass.setSlider(id, to: value)
+      } else {
+        setSlider(id, to: value)
+      }
+    case .commit(let id):
+      // A tuned value plays at once, as DialKit's preview does.
+      if id.hasPrefix("pg.") { motion.replay() }
+      isSliding = false
+      history.end()
+    case .type: break
+    }
+  }
+
+  /// One change, as one step to undo.
+  private func step(_ change: () -> Void) {
+    history.begin(at: place)
+    change()
+    history.end()
+  }
+
   func pointerDragged(to point: CGPoint) {
     pointer = point
     entry.pointer = point
-    if let number = pressedNumber {
-      guard abs(point.x - number.point.x) > 3 else { return }
-      pressedNumber = nil
-      _ = press(at: number.point, in: lastArea)
-    }
-    if let id = pressed, let hit = hits.last(where: { $0.id == id }) {
-      drag(hit, to: point)
-    } else if holdsStage {
+    if holdsStage {
       story?.dragged(to: zoom.content(point))
     } else if showsMotion {
       motion.pointerDragged(to: point)
@@ -498,62 +550,20 @@ final class ComponentBrowser {
   }
 
   func pointerUp(at point: CGPoint) {
-    if let number = pressedNumber {
-      pressedNumber = nil
-      glass.endEditingText()
-      entry.begin(number.hit)
-      return
+    if holdsStage {
+      holdsStage = false
+      story?.released()
     }
-    release(at: point)
-    history.end()
-  }
-
-  private func release(at point: CGPoint) {
-    guard let id = pressed, let hit = hits.last(where: { $0.id == id }) else {
-      pressed = nil
-      if holdsStage {
-        holdsStage = false
-        story?.released()
-      }
-      if showsMotion { motion.pointerUp(at: point) }
-      if showsGlass { glass.pointerUp(at: point) }
-      return
-    }
-    pressed = nil
-    guard hit.rect.contains(point) else { return }
-    switch hit.kind {
-    case .segment(let i):
-      let row = String(id.dropLast(String(i).count + 1))
-      if row.hasPrefix("cb.stage.") {
-        setStage(String(row.dropFirst("cb.stage.".count)), to: i)
-      } else if let token = token(row) {
-        TokenLibrary.shared.set(token.choices[i], for: token)
-        status = nil
-      } else {
-        story?.set(String(row.dropFirst("cb.".count)), to: Double(i))
-      }
-    case .button: press(id)
-    default: break
-    }
+    if showsMotion { motion.pointerUp(at: point) }
+    if showsGlass { glass.pointerUp(at: point) }
+    if !isSliding { history.end() }
   }
 
   func scroll(by dy: CGFloat, in area: CGRect) -> Bool {
     guard let p = pointer else { return false }
-    let side = sidebar(in: area)
-    if side.contains(p) {
-      let next = max(0, min(max(0, sidebarContent + 8 + Self.headerHeight + Self.footerHeight - side.height), sidebarScroll + dy))
-      defer { sidebarScroll = next }
-      return next != sidebarScroll
-    }
+    // The panels scroll as parts; this is what the stage does with the rest.
     if zoom.isZoomed, zoom.stage.contains(p) { return zoom.pan(dx: 0, dy: dy) }
-    let storyRect = storyArea(in: area)
-    if showsMotion { return motion.scroll(by: dy, in: storyRect) }
-    if showsGlass { return glass.scroll(by: dy, in: storyRect) }
-    let rect = panel(in: storyRect)
-    guard rect.contains(p) else { return zoom.stage.contains(p) && story?.scroll(by: dy) == true }
-    let next = max(0, min(max(0, panelContent + 8 + help.footerHeight - rect.height), panelScroll + dy))
-    defer { panelScroll = next }
-    return next != panelScroll
+    return !showsMotion && !showsGlass && zoom.stage.contains(p) && story?.scroll(by: dy) == true
   }
 
   /// A sideways swipe over the story's heat map or timeline. Returns whether to draw.
@@ -566,6 +576,9 @@ final class ComponentBrowser {
     story?.cursor(at: holdsStage ? point.map(zoom.content) : stagePoint(point))
   }
 
+  /// A value is being typed: its keys come before the controls', so Tab goes on to the next slider.
+  var isTypingValue: Bool { entry.isEditing }
+
   /// A key press for the story showing. Returns whether it used it.
   func key(_ event: KeyEvent) -> Bool {
     if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k" {
@@ -574,9 +587,9 @@ final class ComponentBrowser {
     }
     if entry.isEditing { return entryKey(event) }
     if find.isFocused { return findKey(event) }
-    if event.modifiers.contains(.command), textInput == nil, event.charactersIgnoringModifiers.lowercased() == "z",
+    if event.modifiers.contains(.command), ui.activeEditor == nil, event.charactersIgnoringModifiers.lowercased() == "z",
        event.modifiers.subtracting([.command, .shift]).isEmpty {
-      step(event.modifiers.contains(.shift) ? history.redo : history.undo)
+      revisit(event.modifiers.contains(.shift) ? history.redo : history.undo)
       return true
     }
     if showsGlass {
@@ -592,9 +605,13 @@ final class ComponentBrowser {
   private func focusFind() {
     if entry.isEditing { finishEntry() }
     glass.endEditingText()
-    // One caret at a time.
-    if story?.textInput != nil { story?.leave() }
     find.focus()
+  }
+
+  /// What's typed filters the list from its top, and Return opens the first match.
+  private func findChanged() {
+    panel.scroll(Self.listID, to: 0)
+    find.highlight = find.words.isEmpty ? nil : sections.first?.stories.first?.id
   }
 
   /// Keys while searching; the rest go to the text system.
@@ -652,7 +669,7 @@ final class ComponentBrowser {
       if let next, sliders.indices.contains(next) { entry.begin(sliders[next]) }
     default:
       // Until the field's first frame there's nothing to type into, and the key means nothing else.
-      return entry.input == nil
+      return !entry.isReady
     }
     return true
   }
@@ -679,7 +696,7 @@ final class ComponentBrowser {
   }
 
   /// Undoes or redoes, showing the story the change was made in.
-  private func step(_ move: () -> TuningHistory.Place?) {
+  private func revisit(_ move: () -> TuningHistory.Place?) {
     showSaved(false)
     guard let place = move() else { return }
     show(place.story)
@@ -697,34 +714,6 @@ final class ComponentBrowser {
       self.tuned = nil
       tuned.apply()
     }
-  }
-
-  // MARK: Text
-
-  /// The text field being typed in, placed on the canvas.
-  var textInput: StoryTextInput? {
-    if find.isFocused { return find.input }
-    if entry.isEditing { return entry.input }
-    if showsGlass {
-      guard glass.isEditingText, let layout = glass.textLayout else { return nil }
-      return StoryTextInput(id: "gl.copyText", rect: glass.textFieldRect, layout: layout, state: glass.text, multiline: true)
-    }
-    return story?.textInput
-  }
-
-  func editText(_ mutate: (inout TextEditorState) -> Void) {
-    if find.isFocused {
-      guard find.edit(mutate) else { return }
-      sidebarScroll = 0
-      find.highlight = find.words.isEmpty ? nil : sections.first?.stories.first?.id
-      return
-    }
-    if entry.isEditing { return entry.edit(mutate) }
-    if showsGlass { glass.editText(mutate) } else { story?.editText(mutate) }
-  }
-
-  private func drag(_ hit: DialHit, to point: CGPoint) {
-    if let v = hit.sliderValue(at: point.x) { setSlider(hit.id, to: v) }
   }
 
   /// The story's token a panel row tunes.
@@ -750,7 +739,7 @@ final class ComponentBrowser {
     zoom.reset()
     storyID = id
     revealing = id
-    panelScroll = 0
+    panel.scroll(Self.panelID, to: 0)
     status = nil
     if showsMotion { motion.replay() }
   }
@@ -771,10 +760,8 @@ final class ComponentBrowser {
     }
     let tokens = story?.allTokens ?? []
     switch id {
-    case StoryFind.id: break
-    case StoryFind.clearID: endFind(at: storyID)
-    case "cb.undo": step(history.undo)
-    case "cb.redo": step(history.redo)
+    case "cb.undo": revisit(history.undo)
+    case "cb.redo": revisit(history.redo)
     case "cb.save":
       do {
         try TokenLibrary.shared.save(AppTokens.all)

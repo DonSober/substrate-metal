@@ -5,6 +5,17 @@
 import CoreGraphics
 import Foundation
 
+/// Where a part is between appearing and gone, and the time there is to animate each way. The adapter
+/// eases it into a value the part's drawing reads.
+public struct Transition: Hashable, Sendable {
+  public var phase: Presence.Phase
+  public var durations: Presence.Durations
+  public init(phase: Presence.Phase, durations: Presence.Durations) {
+    self.phase = phase
+    self.durations = durations
+  }
+}
+
 /// Keeps content on screen while it animates out. The renderer owns the look: it draws `entering`
 /// and `leaving` as it likes, and calls `finish()` when it's done. A duration ends each at the
 /// latest, so content never stays because nobody said it finished.

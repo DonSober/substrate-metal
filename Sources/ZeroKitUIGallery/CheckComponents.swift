@@ -139,6 +139,36 @@ extension CheckRun {
     try frames()
     equal("until it's settled", page.name.api.value, "dictatedé")
 
+    element("name/control")?.setAccessibilityValue("one two three")
+    try frames()
+    /// The point just before the character at `offset`, in the field's one line.
+    func before(_ offset: Int) -> CGPoint {
+      guard let layout = canvas.controller?.activeTextInputContext?.layout else { return .zero }
+      let field = frame("name/control")
+      let x = layout.caretPoint(forUTF16: offset, atlas: canvas.compositor.atlas).xPt
+      return CGPoint(x: field.minX + 12 + CGFloat(x), y: field.midY)
+    }
+    var selected: String? { self.page.readActiveTextEditor()?.selectedText }
+    var caret: Int? { self.page.readActiveTextEditor()?.caretUTF16 }
+    try click(before(4))
+    equal("a click puts the caret there", caret, 4)
+    try type("X")
+    equal("and typing goes there", page.name.api.value, "one Xtwo three")
+    try press(.delete)
+    let middle = CGPoint(x: (before(5).x + before(6).x) / 2, y: before(5).y)
+    try click(middle, clicks: 2)
+    equal("two clicks take the word", selected, "two")
+    try click(middle, clicks: 3)
+    equal("three take the line", selected, "one two three")
+    try drag(before(4), by: [CGVector(dx: before(7).x - before(4).x, dy: 0)])
+    equal("dragging selects", selected, "two")
+    try drag(before(7), by: [CGVector(dx: before(0).x - before(7).x - 40, dy: 0)])
+    equal("backward too, past the edge", selected, "one two")
+    equal("with the caret on the pointer's side", caret, 0)
+    try click(before(3))
+    try click(before(7), [.shift])
+    equal("Shift-click stretches the selection", selected, " two")
+
     about("progress and meter")
     equal("progress is exported", says("upload/root"), "AXProgressIndicator \"Upload\" = 30")
     equal("with its spoken value", element("upload/root")?.accessibilityValueDescription(), "30%")
@@ -465,7 +495,7 @@ extension CheckRun {
 
   /// A trackpad swipe whose momentum the canvas hands over at once. The finger's own movement waits
   /// for the display, which a check has none of.
-  private func swipe(_ point: CGPoint, dx: Float, dy: Float) {
+  func swipe(_ point: CGPoint, dx: Float, dy: Float) {
     canvas.processScrollEvent(deltaX: 0, deltaY: 0, locationPt: point, isPrecise: true, phase: .mayBegin, momentumPhase: [])
     canvas.processScrollEvent(deltaX: dx, deltaY: dy, locationPt: point, isPrecise: true, phase: [], momentumPhase: .changed)
     canvas.processScrollEvent(deltaX: 0, deltaY: 0, locationPt: point, isPrecise: true, phase: [], momentumPhase: .ended)

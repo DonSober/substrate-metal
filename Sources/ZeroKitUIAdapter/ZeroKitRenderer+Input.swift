@@ -82,9 +82,15 @@ extension ZeroKitRenderer {
     pointerModifiers = Modifiers(modifiers)
     pointerButton = modifiers.contains(.control) ? 1 : 0
     let owner = owner(at: point)
+    textDrag = nil
     let taken = runtime.pointer(PointerInput(
       .down, at: owner == .scene ? Self.nowhere : point, button: pointerButton,
       clickCount: clickCount, modifiers: pointerModifiers, time: time))
+    // After the parts, so the field has focus. Not where something else of its own is on top or took it.
+    if pointerButton == 0, let id = topmost(at: point)?.id, editors[id] != nil,
+       runtime.captured == nil || runtime.captured?.description == id {
+      pressText(in: id, at: point, clickCount: clickCount, modifiers: modifiers)
+    }
     return taken || owner == .part
   }
 
@@ -92,11 +98,13 @@ extension ZeroKitRenderer {
     sync()
     pointer = point
     runtime.pointer(PointerInput(.move, at: point, button: pointerButton, modifiers: pointerModifiers, time: time))
+    dragText(to: point)
   }
 
   public func pointerUp(at point: CGPoint) {
     sync()
     pointer = point
+    textDrag = nil
     runtime.pointer(PointerInput(.up, at: point, button: pointerButton, modifiers: pointerModifiers, time: time))
   }
 
@@ -148,15 +156,18 @@ extension ZeroKitRenderer {
 
   /// Whose the topmost thing at a point is: a part's, or a hit region of the page's own.
   private func owner(at point: CGPoint) -> Owner? {
-    var top: (z: Int, owner: Owner)?
+    topmost(at: point).map { refs[$0.id] == nil ? .scene : .part }
+  }
+
+  private func topmost(at point: CGPoint) -> HitRegion? {
+    var top: HitRegion?
     for region in context?.hitRegions ?? [] {
-      let owner: Owner = refs[region.id] == nil ? .scene : .part
       // A disabled part still covers what's under it; the canvas ignores disabled regions.
-      guard region.isInteractive, region.isEnabled || owner == .part, region.zOrder >= top?.z ?? .min,
+      guard region.isInteractive, region.isEnabled || refs[region.id] != nil, region.zOrder >= top?.zOrder ?? .min,
             region.clipRectPt?.contains(point) ?? true, region.containsScreenPoint(point) else { continue }
-      top = (region.zOrder, owner)
+      top = region
     }
-    return top?.owner
+    return top
   }
 
   // MARK: Keys

@@ -24,6 +24,8 @@ import ZeroKitUIAdapter
   /// What was pressed, and the file the alert dialog asks about.
   private(set) var presses: [String] = []
   private(set) var isFileDeleted = false
+  /// How far the Filters popover has appeared, as last drawn.
+  private(set) var filtersPresence: Float = 0
 
   private static let arrow = CGSize(width: 12, height: 6)
   private static let toastSize = CGSize(width: 260, height: 52)
@@ -34,13 +36,13 @@ import ZeroKitUIAdapter
     let beside = PopupPlacement(sideOffset: 8)
     dialog = ZeroKitUI.dialog.make(id: "dialog", host: host, options: .init())
     alert = alertDialog.make(id: "alert", host: host, options: .init())
-    filters = popover.make(id: "filters", host: host, options: .init(placement: beside, animation: .init(exit: 0.1)))
+    filters = popover.make(id: "filters", host: host, options: .init(placement: beside, animation: .init(enter: 0.15, exit: 0.1)))
     rename = popover.make(id: "rename", host: host, options: .init(placement: beside))
     let above = TooltipOptions(popup: .init(placement: PopupPlacement(side: .top, sideOffset: 8)))
     bold = tooltip.make(id: "bold", host: host, options: above)
     italic = tooltip.make(id: "italic", host: host, options: above)
     card = hoverCard.make(id: "card", host: host, options: .init(placement: beside))
-    toasts = toastRegion.make(id: "toasts", host: host, options: .init(toaster: toaster, isExpanded: true, exit: 0.1))
+    toasts = toastRegion.make(id: "toasts", host: host, options: .init(toaster: toaster, isExpanded: true, enter: 0.15, exit: 0.1))
   }
 
   /// Opens what can be open together: the popups beside something, or the dialog with one over it.
@@ -130,9 +132,10 @@ import ZeroKitUIAdapter
 
   private func renderPopover(_ draw: Draw, _ instance: PopoverInstance, _ title: String, _ description: String) {
     guard let place = instance.api.position(for: CGSize(width: 230, height: 104), arrow: Self.arrow) else { return }
-    draw.ctx.withOpacity(instance.state.phase == .leaving ? 0.5 : 1) {
-      ui.part(instance.part(\.content), frame: place.frame, z: 200) { look in
-        let frame = look.frame
+    ui.part(instance.part(\.content), frame: place.frame, z: 200) { look in
+      let frame = look.frame
+      if instance === filters { filtersPresence = look.presence }
+      draw.ctx.withOpacity(look.presence) {
         draw.panel(frame)
         renderArrow(draw, instance.part(\.arrow), place)
         draw.text(instance.part(\.title), title, at: CGPoint(x: frame.minX + 14, y: frame.minY + 20))
@@ -192,19 +195,24 @@ import ZeroKitUIAdapter
         let offset = stack.offsets[item.id] ?? CGFloat(item.index) * (toast.height + gap)
         let swipe = toasts.state.swipes[item.id]?.offset ?? .zero
         let frame = CGRect(region.minX + swipe.dx, size.height - 16 - offset - toast.height + swipe.dy, toast.width, toast.height)
-        draw.ctx.withOpacity(item.isLeaving ? 0.5 : 1) { renderToast(draw, item, frame) }
+        renderToast(draw, item, frame)
       }
     }
   }
 
   private func renderToast(_ draw: Draw, _ item: ToastItem, _ frame: CGRect) {
     ui.part(toasts.part(\.toast, item.id), frame: frame) { look in
-      draw.panel(frame)
-      draw.ring(frame, look.showsFocus, radius: 12)
-      draw.text(toasts.part(\.title, item.id), item.toast.title ?? "", at: CGPoint(x: frame.minX + 14, y: frame.minY + 17), width: 140)
-      draw.text(toasts.part(\.description, item.id), item.toast.description ?? "", at: CGPoint(x: frame.minX + 14, y: frame.minY + 36), width: 150, muted: true, size: 11)
-      ui.part(toasts.part(\.action, item.id), frame: CGRect(frame.maxX - 88, frame.minY + 12, 50, 28)) { draw.box($0, item.toast.action?.label ?? "") }
-      ui.part(toasts.part(\.close, item.id, ToastButton("Dismiss")), frame: CGRect(frame.maxX - 32, frame.minY + 14, 24, 24)) { draw.box($0, "x", inset: 8) }
+      draw.ctx.withOpacity(look.presence) { renderToast(draw, item, look) }
     }
+  }
+
+  private func renderToast(_ draw: Draw, _ item: ToastItem, _ look: PartVisuals) {
+    let frame = look.frame
+    draw.panel(frame)
+    draw.ring(frame, look.showsFocus, radius: 12)
+    draw.text(toasts.part(\.title, item.id), item.toast.title ?? "", at: CGPoint(x: frame.minX + 14, y: frame.minY + 17), width: 140)
+    draw.text(toasts.part(\.description, item.id), item.toast.description ?? "", at: CGPoint(x: frame.minX + 14, y: frame.minY + 36), width: 150, muted: true, size: 11)
+    ui.part(toasts.part(\.action, item.id), frame: CGRect(frame.maxX - 88, frame.minY + 12, 50, 28)) { draw.box($0, item.toast.action?.label ?? "") }
+    ui.part(toasts.part(\.close, item.id, ToastButton("Dismiss")), frame: CGRect(frame.maxX - 32, frame.minY + 14, 24, 24)) { draw.box($0, "x", inset: 8) }
   }
 }

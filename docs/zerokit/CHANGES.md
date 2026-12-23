@@ -253,3 +253,27 @@ blur on small groups.
     (nil by default, and then nothing changes) lets the canvas project a component tree to
     `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, wake for
     its timers, and send it the drag and release of a right press it took. `ZeroKitAXElement` is no longer `final`, so component elements can subclass it.
+55. **`ZeroKitUIPage`** (`ZeroKitMac/ZeroKitUIPage.swift`): a `ZeroKitPageController` that forwards every
+    input call to its `ZeroKitRenderer`. `ZeroKitMac` now depends on `ZeroKitUIAdapter`. In `ZeroKitUI`,
+    `Control(get:set:)` binds a value the owner keeps, and commands build on a value just asked of a
+    controlled owner (`PrimitiveContext.latest`), as UI SDK does since `8485a13` (#2373).
+56. **Text in ZeroKitUI's fields.** `ui.textEditor` takes a `TextEditorStyle` and a `background`, shows a
+    caret (a steady one), and selects with the pointer. In `ZeroKitCore`, `textEditor(colors:)` takes
+    `TextEditorColors`, and `textEditorTextRect` says where a field's text goes. A focused `textEditor` now
+    shows its caret unless `showSolidCaret` is false; before, nothing passed it, so no field had one.
+57. **Eased values in ZeroKitUI's parts.** `PartVisuals` has `hover`, `press`, `focus` and `presence`, from
+    0 to 1 (`ZeroKitRenderer+Motion.swift`), timed by `ui.motion` and each popup's `animation`. In
+    `ZeroKitUI`, a part says where it is with `Transition`, `ToastRegionOptions` takes `enter`, and a
+    popup's first open now enters like the rest; before, it was never `entering`.
+58. **A default look for ZeroKitUI.** `ui.drawControl`, `drawFocusRing` and `drawPanel` draw a plain
+    one, sized by `ui.tokens` (`LookTokens`, in `ZeroKitRenderer+Look.swift`), in the palette's colors.
+59. **`scrollArea` in ZeroKitUI** (`Primitives/Controls/ScrollArea.swift`): scrolling with its own
+    scrollbars, keys, focus reveal and follow-to-end. `HostObserver` gains `reveal`, so a primitive hears
+    what `host.reveal` asks for.
+60. **More of ZeroKitUI.** `autocomplete`, `calendar`, `datePicker`, `drawer`, `avatar` and `separator`,
+    drawn on the gallery's new Pickers page. `DialogOptions` and `DialogState` gain `sheet`,
+    `PopupRules` gains `exitDuration`, and `ui.textEditor` takes a `selection`.
+61. **What moving Substrate's own controls onto ZeroKitUI needed.** `MenuOptions.onHighlight`;
+    `ButtonOptions.isSelected`, for a button that is one row of a list; `ui.textEditor` takes a `clip`, and
+    `ui.moveCaretToEnd(in:)` is new. Parts rendered inside `RenderContext.withZoom` are now measured where
+    they show on the canvas, so they take presses at any zoom (`RenderContext.zoomed` is public).

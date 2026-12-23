@@ -82,13 +82,14 @@ import Foundation
     }
 
     public var value: [String] { context.state.value }
+    private var latest: [String] { context.latest(\.value) }
     public func isOpen(_ key: String) -> Bool { value.contains(key) }
 
     /// Sets the open items. Only the first counts unless several may be open.
     @discardableResult public func setValue(
       _ value: [String], reason: ChangeReason = .imperative, event: InputEvent? = nil
     ) -> Bool {
-      let old = self.value
+      let old = latest
       let next = context.state.allowsMultiple ? value : Array(value.prefix(1))
       // Every item hears first, and any of them can stop the change.
       for key in old.filter({ !next.contains($0) }) + next.filter({ !old.contains($0) }) {
@@ -101,26 +102,26 @@ import Foundation
     }
 
     @discardableResult public func open(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-      guard !isOpen(key) else { return false }
-      return setValue(context.state.allowsMultiple ? value + [key] : [key], reason: reason, event: event)
+      guard !latest.contains(key) else { return false }
+      return setValue(context.state.allowsMultiple ? latest + [key] : [key], reason: reason, event: event)
     }
     /// Closes an item, unless it's the one that must stay open.
     @discardableResult public func close(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-      guard isOpen(key), !isLocked(key) else { return false }
-      return setValue(value.filter { $0 != key }, reason: reason, event: event)
+      guard latest.contains(key), !isLocked(key, among: latest) else { return false }
+      return setValue(latest.filter { $0 != key }, reason: reason, event: event)
     }
     @discardableResult public func toggle(_ key: String, reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-      isOpen(key) ? close(key, reason: reason, event: event) : open(key, reason: reason, event: event)
+      latest.contains(key) ? close(key, reason: reason, event: event) : open(key, reason: reason, event: event)
     }
     /// Opens every enabled item, when several may be open.
     @discardableResult public func openAll(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
       guard context.state.allowsMultiple else { return false }
-      let closed = context.options.items.map(\.key).filter { !isOpen($0) && !isDisabled($0) }
-      return setValue(value + closed, reason: reason, event: event)
+      let closed = context.options.items.map(\.key).filter { !latest.contains($0) && !isDisabled($0) }
+      return setValue(latest + closed, reason: reason, event: event)
     }
     /// Closes every item that may close.
     @discardableResult public func closeAll(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-      setValue(value.filter { isLocked($0) || isDisabled($0) }, reason: reason, event: event)
+      setValue(latest.filter { isLocked($0, among: latest) || isDisabled($0) }, reason: reason, event: event)
     }
 
     /// Moves focus to an item's trigger, or the first.
@@ -134,8 +135,9 @@ import Foundation
     func item(_ key: String) -> Item? { context.options.items.first { $0.key == key } }
     func isDisabled(_ key: String) -> Bool { context.state.isDisabled || item(key)?.isDisabled ?? false }
     /// Only one may be open, and it can't close.
-    func isLocked(_ key: String) -> Bool {
-      !context.state.allowsMultiple && !context.state.isCollapsible && isOpen(key)
+    func isLocked(_ key: String) -> Bool { isLocked(key, among: value) }
+    private func isLocked(_ key: String, among open: [String]) -> Bool {
+      !context.state.allowsMultiple && !context.state.isCollapsible && open.contains(key)
     }
     var headingLevel: Int { context.options.headingLevel }
 

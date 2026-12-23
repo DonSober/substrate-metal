@@ -14,10 +14,7 @@ public enum HitID {
   /// The filter bar's Clear all, and a chip's ×.
   public static let filterClear = "toolbar.filter.clear"
   public static func filterRemove(_ status: Doc.Status) -> String { "toolbar.filter.remove.\(status.rawValue)" }
-  /// An open menu's panel, its rows, and the ⌘ Actions palette's text field.
-  public static let menu = "menu"
-  public static func menuItem(_ id: String) -> String { menuItemPrefix + id }
-  static let menuItemPrefix = "menu.item."
+  /// The ⌘ Actions palette's text field, as it closes.
   public static let commandField = "menu.field"
 
   public static func layout(_ mode: LayoutMode) -> String { "toolbar.layout.\(mode.rawValue)" }
@@ -64,7 +61,6 @@ public enum InputMap {
     case HitID.filter: return .toggleMenu(.filter)
     case HitID.filterClear: return .clearStatuses
     default:
-      if id.hasPrefix(HitID.menuItemPrefix) { return .chooseMenuItem(String(id.dropFirst(HitID.menuItemPrefix.count))) }
       if let status = Doc.Status.filterable.first(where: { HitID.filterRemove($0) == id }) { return .removeStatus(status) }
       if let (group, part) = HitID.table(id) {
         if part == "more" { return .showMore(group) }
@@ -107,10 +103,8 @@ public enum InputMap {
   /// picks the unit (`period-bar.tsx` `shortcutKind`). A press with any modifier, or a key held
   /// down, is left alone, so Command-W still closes the window.
   ///
-  /// Command-K opens the ⌘ Actions palette from anywhere on the page. In an open menu the arrow keys
-  /// move the highlight over the rows that can be picked, Return picks it and Escape closes the
-  /// menu; the palette leaves every other key to its text field, and the other menus take Home, End
-  /// and Space too and let nothing else through to the page.
+  /// Command-K opens the ⌘ Actions palette from anywhere on the page. An open menu has the keys
+  /// first, as ZeroKitUI's `menu` and `command` do; what they leave goes no further.
   ///
   /// Command-Z undoes the last change to the invoices and Shift-Command-Z puts it back, except while
   /// typing, when they are the text's.
@@ -122,7 +116,10 @@ public enum InputMap {
        state.activeNav != .clients, !state.isSearchFocused, state.menu != .commands {
       return event.modifiers.contains(.shift) ? .redo : .undo
     }
-    if let menu = state.menu, event.modifiers.isEmpty { return menuAction(event, in: menu, highlight: state.menuHighlight) }
+    if state.menu != nil, event.modifiers.isEmpty {
+      // The palette's other keys are its field's.
+      return state.menu == .commands ? nil : .highlightMenuItem(state.menuHighlight)
+    }
     if state.isSearchFocused {
       guard event.keyCode == escapeKeyCode, !state.search.text.isEmpty else { return nil }
       return .clearSearch
@@ -142,24 +139,5 @@ public enum InputMap {
     guard !event.isRepeat, event.modifiers.isEmpty else { return nil }
     let key = event.charactersIgnoringModifiers.lowercased()
     return PeriodKind.allCases.first { $0.shortcut == key }.map(Action.choosePeriod)
-  }
-
-  private static func menuAction(_ event: KeyEvent, in menu: OpenMenu, highlight: String?) -> Action? {
-    // Held down, a key that picks or closes acts once; taking it does nothing more.
-    let nothing = Action.highlightMenuItem(highlight)
-    switch event.keyCode {
-    case upKeyCode: return .stepMenuHighlight(-1)
-    case downKeyCode: return .stepMenuHighlight(1)
-    case escapeKeyCode: return .closeMenu
-    case returnKeyCode, enterKeyCode: return event.isRepeat ? nothing : highlight.map(Action.chooseMenuItem) ?? nothing
-    default: break
-    }
-    if menu == .commands { return event.keyCode == tabKeyCode ? nothing : nil }
-    switch event.keyCode {
-    case homeKeyCode: return .edgeMenuHighlight(last: false)
-    case endKeyCode: return .edgeMenuHighlight(last: true)
-    case spaceKeyCode: return event.isRepeat ? nothing : highlight.map(Action.chooseMenuItem) ?? nothing
-    default: return nothing
-    }
   }
 }

@@ -32,7 +32,7 @@ public struct ToggleState: Equatable {
       && context.change(\.pressed, \.pressed, to: CheckedState(isPressed), reason: reason, event: event)
   }
   @discardableResult public func toggle(reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
-    setPressed(!isPressed, reason: reason, event: event)
+    setPressed(context.latest(\.pressed) != .on, reason: reason, event: event)
   }
 }
 

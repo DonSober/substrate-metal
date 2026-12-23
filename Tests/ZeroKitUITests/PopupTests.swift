@@ -107,6 +107,17 @@ import XCTest
 
   // MARK: Popover and dialog
 
+  /// Nothing else fails when it doesn't: the popup is just there, without animating in.
+  func testTheFirstOpenEntersLikeAnyOther() {
+    let screen = Screen()
+    let popover = popover.make(id: "p", host: screen.host, options: PopupOptions(animation: .init(enter: 0.2)))
+    for _ in 0..<2 {
+      _ = popover.api.popup.open(PopupOpenRequest())
+      XCTAssertEqual(popover.state.phase, .entering)
+      _ = popover.api.popup.close(PopupCloseRequest())
+    }
+  }
+
   func testAPopoverSharesTheTabOrderAndLetsPressesThrough() {
     let screen = Screen()
     var reasons: [ChangeReason] = []
