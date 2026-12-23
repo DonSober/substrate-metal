@@ -9,8 +9,9 @@ looks. You render its parts and draw them.
     tools/check.sh
 
 It builds, runs the tests, plays input through the gallery and inspects the app, then says what failed and
-how to fix it. Run it before you say something works. A Git hook runs it before every push. Never skip the
-hook, turn it off, or loosen a check to get through: fix the cause, or say what you couldn't fix.
+how to fix it. Run it before you say something works. A Git hook runs it before every push; in a fresh
+clone, turn it on once with `git config core.hooksPath .githooks`. Never skip the hook, turn it off, or
+loosen a check to get through: fix the cause, or say what you couldn't fix.
 
 ## Before you write any UI
 
@@ -50,18 +51,24 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Page through results | `pagination` | Controls/Pagination | none yet |
 | Group controls under one Tab stop | `Toolbar.primitive` | Navigation/Toolbar | NavigationPage |
 | Resize panels | `resizable` | Manipulation/Resizable | CanvasPage |
-| Confirm before an action | `alertDialog` | Popups/Dialog | `docs/ui/dialog.md` |
-| Do a focused task over the page | `dialog` | Popups/Dialog | `docs/ui/dialog.md` |
-| Edit something beside its trigger | `popover` | Popups/Popover | none yet |
-| Name a control or add a hint | `tooltip` | Popups/Tooltip | none yet |
-| Preview a link | `hoverCard` | Popups/HoverCard | none yet |
-| Notify | `toastRegion`, with `Toaster` | Popups/ToastRegion | none yet |
+| Open a menu from a button | `menu` | Menus/Menu | MenusPage |
+| Open a menu on right click | `contextMenu` | Menus/ContextMenu | MenusPage |
+| Put menus in a menu bar | `menubar` | Menus/Menubar | MenusPage |
+| Choose one from a menu | `select` | Pickers/Select | MenusPage |
+| Type to filter and choose | `combobox` | Pickers/Combobox | MenusPage |
+| Search and run a command | `command` | Pickers/Command | MenusPage |
+| Confirm before an action | `alertDialog` | Popups/Dialog | PopupsPage, `docs/ui/dialog.md` |
+| Do a focused task over the page | `dialog` | Popups/Dialog | MenusPage, PopupsPage, `docs/ui/dialog.md` |
+| Edit something beside its trigger | `popover` | Popups/Popover | PopupsPage |
+| Name a control or add a hint | `tooltip` | Popups/Tooltip | PopupsPage |
+| Preview a link | `hoverCard` | Popups/HoverCard | PopupsPage |
+| Notify | `toastRegion`, with `Toaster` | Popups/ToastRegion | PopupsPage |
 
 The gallery's own `modal` only stands in for `dialog`. Don't copy it.
 
-**Not ported:** menu, menubar, select, combobox, autocomplete, command, drawer, scroll area, calendar,
-date input, date picker, color picker, file, password and one-time-code inputs, token input, trigger menu,
-navigation menu, carousel, image cropper, avatar, label, separator, timeline, waterfall.
+**Not ported:** autocomplete, drawer, scroll area, calendar, date input, date picker, color picker, file,
+password and one-time-code inputs, token input, trigger menu, navigation menu, carousel, image cropper,
+avatar, label, separator, timeline, waterfall.
 
 For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, use a behavior from
 `Sources/ZeroKitUI/Behaviors` before writing your own.

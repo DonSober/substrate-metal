@@ -6,8 +6,7 @@ import XCTest
 final class RepositoryTests: XCTestCase {
   /// Primitives no gallery page draws yet. Only ever take names out.
   private let undrawn: Set<String> = [
-    "alertDialog", "button", "checkbox", "dialog", "hoverCard", "pagination", "popover", "stepper", "toastRegion",
-    "toggle", "tooltip",
+    "button", "checkbox", "pagination", "stepper", "toggle",
   ]
 
   func testTheIndexNamesEveryPrimitive() throws {
