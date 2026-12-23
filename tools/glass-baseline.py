@@ -35,9 +35,95 @@ def table_check_id():
     raise SystemExit("glass-baseline: no row checkbox in the page")
 
 
+def click(target):
+    return {"op": "click", "id": target}
+
+
+def hover(target):
+    return {"op": "hover", "id": target}
+
+
+def step(frames):
+    """`frames` at 120 Hz."""
+    return {"op": "step", "frames": frames}
+
+
+def settled(action, frames=120):
+    return [action, step(frames)]
+
+
+def token_scenes(check):
+    """The page's own states that draw the values in the Color, Ink, Shape and Motion families:
+    hovers, filter chips, sort headers, focus, and motions caught part way."""
+    doc = check.split(".check.")[1].split("/")[0]
+    row_menu = f"menu.row/trigger:0.{doc}"
+    select = settled(click(check), 60)
+    chips = settled(click("menu.filter/trigger")) + settled(click("menu.filter/item:status.unpaid"), 200)
+    commands = {"op": "key", "key": "k", "cmd": True}
+    sort = "table.0.sort.amount/root"
+    # Expanded, "Show less" is below the window: scroll it up.
+    more = settled(click("table.0.more/root"), 240) + settled({"op": "scroll", "dy": 300}, 200)
+    return {
+        # The rail: a section that isn't current, under the pointer.
+        "rail-hover": settled(hover("rail/item:3"), 60),
+        # The keyboard's focus ring on the rail, which has its own radius.
+        "rail-focus": settled(click("rail/item:0"), 30) + settled({"op": "key", "key": "down"}, 30),
+        # A row under the pointer: its fill, edge and unchecked box.
+        "row-hover": settled({"op": "hover", "x": 700, "y": 643}, 60),
+        "row-menu-hover": settled(hover(row_menu), 60),
+        "row-menu-open": settled(click(row_menu), 200),
+        "filter-button-hover": settled(hover("menu.filter/trigger"), 60),
+        "filter-menu-open": settled(click("menu.filter/trigger"), 200),
+        "show-more-hover": settled(hover("table.0.more/root"), 60),
+        # Every row shown, "Show less" (its chevron turned up) hovered.
+        "show-less-hover": more + settled(hover("table.0.less/root"), 60),
+        # Checked boxes and their tick, the selection fill and the bar over them.
+        "selected-rows": select + settled({"op": "hover", "clear": True}, 60),
+        "selection-button-hover": select + settled(hover("selection.agent/root"), 60),
+        "selection-clear-hover": select + settled(hover("selection.clear/root"), 60),
+        "chips": chips + settled({"op": "hover", "clear": True}, 60),
+        "chip-remove-hover": chips + settled(hover("toolbar.filter.remove.unpaid/root"), 60),
+        "chip-clear-hover": chips + settled(hover("toolbar.filter.clear/root"), 60),
+        "chip-add-hover": chips + settled(hover("menu.filter/trigger"), 60),
+        # A column header's tab and clearing glyph under the pointer, then sorted.
+        "sort-hover": settled(hover(sort), 90),
+        "sorted": settled(click(sort), 200),
+        # The command menu: the hairline under its field.
+        "commands-open": settled(commands, 200),
+        "search-typed": settled(click("search/control"), 40) + settled({"op": "type", "text": "north"}, 300),
+
+        # Motions caught part way. The clock is fixed, so a frame count is a moment.
+        "hover-fade-mid": settled(hover("table.0.more/root"), 7),
+        # The bar's first entry snaps; from the second it rises from where it left to.
+        "selection-bar-entering": (select + settled(click("selection.clear/root"), 120)
+                                   + [click(check), step(8)]),
+        "selection-bar-leaving": select + [click("selection.clear/root"), step(8)],
+        "row-batch-mid": [click("table.0.more/root"), step(18)],
+        "row-batch-less-mid": more + [click("table.0.less/root"), step(18)],
+        # "north" leaves only three results: letters and status icons change in the rows that stay,
+        # then the other tables, reflowed down to one row, fold away.
+        "search-morph-mid": settled(click("search/control"), 40) + [{"op": "type", "text": "north"}, step(20)],
+        "section-fold-mid": (settled(click("search/control"), 40) + settled({"op": "scroll", "dy": 300}, 60)
+                             + [{"op": "type", "text": "north"}, step(112)]),
+        # The next period: cell and header letters, statuses, rings and the period's own rows.
+        "period-step-early": [click("period.next/root"), step(8)],
+        "period-step-mid": [click("period.next/root"), step(24)],
+        "select-rows-arriving": [click("period/trigger"), step(24)],
+        # The command menu, which comes from where the selection bar would.
+        "commands-arriving": [commands, step(8)],
+        "menu-rows-arriving": [click(row_menu), step(7)],
+        "sort-clearing-mid": (settled(click(sort), 200) + settled(click(sort), 200)
+                              + [click(sort), step(12)]),
+        # The grid and card layouts' hairlines and shapes.
+        "layout-grid": settled(click("toolbar.layout/item:1"), 240),
+        "layout-third": settled(click("toolbar.layout/item:2"), 240),
+    }
+
+
 def scenes():
-    """Every glass surface the app draws, at rest and in motion, and the playground's panels. Points are in page points at the
-    reference viewport (1440 × 900)."""
+    """Every glass surface the app draws, at rest and in motion, the page states that draw the
+    tunable values, and the playground's panels. Points are in page points at the reference viewport
+    (1440 × 900)."""
     check = table_check_id()
 
     def story(name):
@@ -46,6 +132,7 @@ def scenes():
                 {"op": "click", "id": f"cb.story.{name}/root"}, {"op": "step", "frames": 30}]
 
     return {
+        **token_scenes(check),
         # The page at rest: the period trigger's pill, the pager, the layout indicator (liquid fields).
         "rest": [],
         # The period select opening (mid-animation) and open: field pill crossfading to the frosted
@@ -108,6 +195,7 @@ def capture(out_dir, runs):
                     failed = True
                 target.unlink()
         invariants = first["invariants"]
+        failed_checks = [c["name"] for c in invariants["checks"] if not c["passed"]]
         failed_actions = [a for a in first["actionLog"] if not a.get("ok", True)]
         record = {
             "actions": actions,
@@ -115,10 +203,11 @@ def capture(out_dir, runs):
             "gpuExecMsRuns": times,
             "metrics": first["metrics"],
             "invariantsPassed": invariants["allPassed"],
+            "failedChecks": failed_checks,
             "failedActions": failed_actions,
         }
         (out_dir / f"{name}.json").write_text(json.dumps(record, indent=2) + "\n")
-        flag = "" if invariants["allPassed"] and not failed_actions else "  (invariants or actions failed)"
+        flag = "" if invariants["allPassed"] and not failed_actions else f"  (failed: {failed_checks or failed_actions})"
         failed = failed or bool(flag)
         print(f"  {name}: gpu {record['gpuExecMsMedian']:.2f} ms median of {runs}{flag}")
     scratch.rmdir()
