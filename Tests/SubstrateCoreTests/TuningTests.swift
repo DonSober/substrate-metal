@@ -1,0 +1,122 @@
+import Foundation
+import SubstrateMotion
+import XCTest
+import ZeroKitCore
+@testable import SubstrateCore
+
+/// Guards what the playground would lose without a sound: a tuned value that undo doesn't put back,
+/// that holding S to compare leaves behind, or that doesn't come back from the file it was saved to.
+@MainActor
+final class TuningTests: XCTestCase {
+  private let token = AppTokens.all.first { $0.name == "docRow.height" }!
+  private let preset = AppMotion.all[0]
+  private var before: (tuning: Tuning, saved: Tuning)!
+
+  override func setUp() async throws {
+    before = (.current, .saved)
+    // Every test starts from nothing tuned and nothing saved.
+    try load(saved: Tuning(tokens: [:], motion: [:], glass: .init()))
+  }
+
+  override func tearDown() async throws {
+    try load(saved: before.saved)
+    before.tuning.apply()
+  }
+
+  /// Makes `saved` what each library holds as its file, without touching one.
+  private func load(saved: Tuning) throws {
+    struct TokensFile: Encodable { let tokens: [String: Double] }
+    struct MotionFile: Encodable { let presets: [String: MotionSpec] }
+    try TokenLibrary.shared.load(JSONEncoder().encode(TokensFile(tokens: saved.tokens)))
+    try MotionLibrary.shared.load(JSONEncoder().encode(MotionFile(presets: saved.motion)))
+    try GlassPresetLibrary.shared.load(JSONEncoder().encode(saved.glass))
+  }
+
+  /// One change to a value in each of the three libraries. Returns the new preset's id.
+  @discardableResult
+  private func tune() throws -> String {
+    TokenLibrary.shared.set(token.fallback + 4, for: token)
+    MotionLibrary.shared.set(.spring(visualDuration: 0.5, bounce: 0.3), for: preset)
+    let glass = GlassPresetLibrary.shared
+    glass.update("house") {
+      $0.material.tint.w = 0.7
+      $0.shadows = [GlassShadow(y: 2, blur: 6, opacity: 0.1)]
+      $0.merge = 9
+    }
+    let own = try XCTUnwrap(glass.duplicate("house"))
+    glass.rename(own, to: "Mine")
+    glass.assign(own, to: .searchField)
+    return own
+  }
+
+  private var place: TuningHistory.Place { .init(story: "docRow", motion: "", glass: "house") }
+
+  func testUndoAndRedoPutEveryLibraryBack() throws {
+    let history = TuningHistory()
+    let start = Tuning.current
+    history.begin(at: place)
+    try tune()
+    history.end()
+    let tuned = Tuning.current
+    XCTAssertNotEqual(tuned, start)
+
+    XCTAssertEqual(history.undo()?.story, "docRow")
+    XCTAssertEqual(Tuning.current, start)
+    XCTAssertNotNil(history.redo())
+    XCTAssertEqual(Tuning.current, tuned)
+  }
+
+  func testAChangeOfNothingIsNoStep() {
+    let history = TuningHistory()
+    history.begin(at: place)
+    TokenLibrary.shared.set(token.fallback, for: token)
+    history.end()
+    XCTAssertFalse(history.canUndo)
+  }
+
+  func testComparingWithSavedKeepsWhatWasTuned() throws {
+    try tune()
+    let tuned = Tuning.current
+
+    // What holding S does, then letting go.
+    Tuning.saved.apply()
+    XCTAssertEqual(token.value, token.fallback)
+    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .searchField), GlassSurface.searchField.defaultPreset)
+    tuned.apply()
+
+    XCTAssertEqual(Tuning.current, tuned)
+    XCTAssertTrue(TokenLibrary.shared.isUnsaved(token))
+    XCTAssertTrue(GlassPresetLibrary.shared.isUnsaved("house"))
+  }
+
+  func testSavedGlassPresetsLoadAsTheyWere() throws {
+    let own = try tune()
+    let file = temporaryFile()
+    try GlassPresetLibrary.shared.save(to: file)
+    XCTAssertFalse(GlassPresetLibrary.shared.hasUnsaved)
+
+    let loaded = GlassPresetLibrary()
+    try loaded.load(Data(contentsOf: file))
+    XCTAssertEqual(loaded.presets, GlassPresetLibrary.shared.presets)
+    XCTAssertEqual(loaded.preset(own)?.name, "Mine")
+    XCTAssertEqual(loaded.presetID(for: .searchField), own)
+  }
+
+  func testSavingAssignmentsLeavesTuningUnsaved() throws {
+    let own = try tune()
+    let file = temporaryFile()
+    try GlassPresetLibrary.shared.saveAssignments(to: file)
+
+    let loaded = GlassPresetLibrary()
+    try loaded.load(Data(contentsOf: file))
+    XCTAssertEqual(loaded.presetID(for: .searchField), own, "the assignment, and the preset it needs")
+    XCTAssertEqual(loaded.preset("house")?.style, GlassPreset.house.style)
+    XCTAssertTrue(GlassPresetLibrary.shared.isUnsaved("house"))
+  }
+
+  private func temporaryFile() -> URL {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("glass-\(UUID().uuidString).json")
+    addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+    return file
+  }
+}
