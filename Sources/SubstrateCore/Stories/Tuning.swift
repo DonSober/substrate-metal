@@ -40,11 +40,10 @@ struct Tuning: Equatable {
 /// them is one step, remembering where it was made so undoing it can show it.
 @MainActor
 final class TuningHistory {
-  /// What was showing: the story, and what the Motion and Liquid Glass stories were editing.
+  /// What was showing: the story, and what it was editing.
   struct Place {
     let story: String
-    let motion: String
-    let glass: String
+    var selection: String? = nil
   }
 
   private struct Step {

@@ -101,7 +101,7 @@ final class SelectionBarStory: ComponentStory {
   private var hover = HoverFades()
   private var layout: SelectionBarLayout?
   private var lastPress: String?
-  let glassSurfaces: [GlassSurface] = [.selectionBar, .selectionButtons]
+  let swaps = Swaps(glass: [.selectionBar, .selectionButtons])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -193,7 +193,7 @@ final class SearchFieldStory: ComponentStory {
   private var width: CGFloat = 320
   private var backdrop = StoryBackdrop.canvas
   private var field: CGRect = .zero
-  let glassSurfaces: [GlassSurface] = [.searchField]
+  let swaps = Swaps(glass: [.searchField])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -227,6 +227,11 @@ final class SearchFieldStory: ComponentStory {
     case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
     default: break
     }
+  }
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    let w = min(width, stage.width), h = PeriodBarMetrics.height
+    return CGRect(x: stage.midX - w / 2, y: stage.midY - h / 2, width: w, height: h)
   }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {

@@ -7,8 +7,11 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
 ## Adding a story
 
 1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`,
-   `tokens` and `motions`; `ComponentBrowser` builds the panel, saves the tokens, and handles zoom,
-   help and playback speed.
+   `tokens`, `motions` and `swaps`; its panel and stage come from them (`StoryPanel.swift`), and
+   `ComponentBrowser` handles undo, zoom, help and which folders are open. A page that lays itself
+   out, as Motion and Liquid Glass do, is a `LaidOutStory`: it draws its own stage, lists its panel's
+   `sections` and takes their events in `handle`. For the Liquid Glass canvas a story also gives
+   `contentBounds`, the part of its stage it draws in.
 2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as
    `RowParts` was) rather than copying it.
 3. Turn its constants into `AppTokens`, each with its help line, and list its `paints` and `styles`. Renders of the app before and after
@@ -52,7 +55,7 @@ app draws is a `GlassSurface`, drawn in the preset assigned to it.
 - Which preset a surface uses is picked in its component's Glass folder. That story's Save writes only the
   assignments (and any new preset they name), so unsaved tuning stays unsaved.
 - To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
-  `Chrome.glassFaces`, and list it in its story's `glassSurfaces`.
+  `Chrome.glassFaces`, and list it in its story's `swaps`.
 
 What the canvas shows (a story's Content, the glass story's backdrop and layout) isn't saved, so undo leaves
 it alone.
