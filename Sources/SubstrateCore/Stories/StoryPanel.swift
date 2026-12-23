@@ -62,6 +62,8 @@ final class StoryHost {
   /// The story with an id, and going to it.
   var storyNamed: (String) -> (any ComponentStory)? = { _ in nil }
   var showStory: (String) -> Void = { _ in }
+  /// Opens a folder of the panel, for a value picked outside it.
+  var openFolder: (String) -> Void = { _ in }
 
   init(settings: StageSettings, panel: PanelControls, reduceMotion: @escaping () -> Bool) {
     self.settings = settings
