@@ -5,8 +5,8 @@ import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// Color, the home of the 11 named colours and the 19 ink strengths, on the app's own pieces. A
-/// colour can be tried on glass and then linked to a preset.
+/// Color, the home of the named colours and the strengths of ink and white, on the app's own pieces.
+/// A colour can be tried on glass and then linked to a preset.
 ///
 /// The panel shows what's focused and never what's toggled on: with nothing picked, every colour
 /// and strength; with a piece ⌘-clicked, the ones it uses and the inks of its text.
@@ -21,7 +21,7 @@ final class ColorView: SystemView {
     CanvasToggle(id: "glass", name: "Glass", help: "The picked colour as a tint on House, Floating and Pill.",
                  startsOn: true, hasSettings: true),
     CanvasToggle(id: "text", name: "Text", help: "A heading, rows and a menu.", startsOn: true),
-    CanvasToggle(id: "fills", name: "Fills", help: "A table's fills, stacked."),
+    CanvasToggle(id: "fills", name: "Fills", help: "A table's fills, stacked, and the rail's avatars."),
     CanvasToggle(id: "heat", name: "Heat map", help: "The heat map and its timeline."),
     CanvasToggle(id: "page", name: "Page", help: "The invoice table behind everything."),
   ]
@@ -35,9 +35,11 @@ final class ColorView: SystemView {
   private let menu: CanvasItem
   private let fills: CanvasItem
   private let heat: CanvasItem
+  private let rail: CanvasItem
   /// The component a link came from, brought along.
   private var guest: CanvasItem?
-  var pieces: [CanvasItem] { [swatches, tint, table, menu, fills, heat] + (guest.map { [$0] } ?? []) }
+  private var fixed: [CanvasItem] { [swatches, tint, table, menu, fills, heat, rail] }
+  var pieces: [CanvasItem] { fixed + (guest.map { [$0] } ?? []) }
 
   /// The colour or strength open in the panel, by its token's name.
   private(set) var chosen = ""
@@ -74,13 +76,15 @@ final class ColorView: SystemView {
     let heatmap = HeatmapStory(env)
     heatmap.set("width", to: 420)
     heat = CanvasItem(heatmap, at: CGPoint(x: 0.5, y: 0.82))
-    canvas = CanvasStage(items: [swatches, tint, table, menu, fills, heat], ui: env.ui)
+    rail = CanvasItem(RailPiece(env), at: CGPoint(x: 0.06, y: 0.2))
+    canvas = CanvasStage(items: [swatches, tint, table, menu, fills, heat, rail], ui: env.ui)
     strip = ToggleStrip(ui: env.ui, prefix: "color", toggles: toggles)
     canvas.live = { [unowned self] in live }
     swatchPiece.picked = { [unowned self] in chosen }
     swatchPiece.pick = { [unowned self] in
       chosen = $0
       piece = nil
+      showUse(of: $0)
     }
     tintPiece.color = { [unowned self] in pickedColor }
     tintPiece.backdrop = { [unowned self] in onBackdrop ? canvas.backdrop : nil }
@@ -93,7 +97,7 @@ final class ColorView: SystemView {
     if on("swatches") { live.append(swatches) }
     if on("glass") { live.append(tint) }
     if on("text") { live += [table, menu] }
-    if on("fills") { live.append(fills) }
+    if on("fills") { live += [fills, rail] }
     if on("heat") { live.append(heat) }
     return live
   }
@@ -115,11 +119,16 @@ final class ColorView: SystemView {
     return live.filter { $0 !== guest && uses($0).contains(chosen) }
   }
 
-  /// Opens a value. If nothing on the canvas uses it, the toggle that shows it comes on.
+  /// Opens a value, or closes the open one.
   private func choose(_ name: String) {
     chosen = chosen == name && piece == nil ? "" : name
-    guard chosen == name, !live.contains(where: { uses($0).contains(name) }) else { return }
-    let shows: [(toggle: String, items: [CanvasItem])] = [("text", [table, menu]), ("fills", [fills]), ("heat", [heat])]
+    if chosen == name { showUse(of: name) }
+  }
+
+  /// If nothing on the canvas uses a value, the toggle that shows it comes on.
+  private func showUse(of name: String) {
+    guard !live.contains(where: { uses($0).contains(name) }) else { return }
+    let shows: [(toggle: String, items: [CanvasItem])] = [("text", [table, menu]), ("fills", [fills, rail]), ("heat", [heat])]
     if let toggle = shows.first(where: { $0.items.contains { uses($0).contains(name) } })?.toggle {
       strip.state.flip(toggle)
     }
@@ -133,7 +142,7 @@ final class ColorView: SystemView {
     var env = env
     env.idPrefix = "cv.guest."
     guest = makeStory(story, env).map { CanvasItem($0, at: CGPoint(x: 0.5, y: 0.6)) }
-    canvas.items = [swatches, tint, table, menu, fills, heat] + (guest.map { [$0] } ?? [])
+    canvas.items = pieces
     strip.state.set(["swatches"])
   }
 
@@ -141,7 +150,7 @@ final class ColorView: SystemView {
     guard let guest else { return }
     guest.story.leave()
     self.guest = nil
-    canvas.items = [swatches, tint, table, menu, fills, heat]
+    canvas.items = fixed
     strip.state.set(Set(toggles.filter(\.startsOn).map(\.id)))
   }
 
@@ -167,7 +176,7 @@ final class ColorView: SystemView {
     let rows = max(1, Int((stage.height - 90) / AppTokens.DocRow.height.cg))
     let state = DocRowStoryState(docs: Array(env.docs.prefix(rows)), selected: [], selecting: false, hovered: nil)
     ctx.addRect(stage, radiusPt: 12, fill: Theme.canvas)
-    let solid = live.filter { item in [swatches, table, fills, heat].contains { $0 === item } }
+    let solid = live.filter { item in [swatches, table, fills, heat, rail].contains { $0 === item } }
     for part in Self.around(solid.map { $0.bounds(in: stage).insetBy(dx: -8, dy: -8) }, in: stage) {
       ctx.withClip(part) { _ = env.drawRows(ctx, stage, state, nil) }
     }
@@ -197,7 +206,7 @@ final class ColorView: SystemView {
     let used = piece.map(uses)
     var sections = [PanelSection { [self] b in
       b.title(piece?.name ?? info.name,
-              note: piece == nil ? "\(AppTokens.namedColors.count) colors · \(AppTokens.strengths.count) inks" : info.name)
+              note: piece == nil ? "\(AppTokens.namedColors.count) colors · \(AppTokens.strengths.count) strengths" : info.name)
       var buttons: [(id: String, label: String, style: DialBuilder.ButtonStyle)] = [
         (id: "color.copy", label: "Copy", style: .plain),
       ]
@@ -221,7 +230,7 @@ final class ColorView: SystemView {
       })
     }
     if !strengths.isEmpty {
-      sections.append(PanelSection(folder: "color.folder.inks", title: "Ink strengths") { [self] b in
+      sections.append(PanelSection(folder: "color.folder.inks", title: "Strengths") { [self] b in
         for paint in strengths { row(b, paint) }
       })
     }

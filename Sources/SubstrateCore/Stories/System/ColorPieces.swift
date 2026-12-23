@@ -34,8 +34,8 @@ private func caption(_ ctx: RenderContext, _ text: String, x: CGFloat, midY: CGF
                    role: .systemMedium, sizePt: size, color: color, layer: layer)
 }
 
-/// The 11 colours in one strip, and the 19 ink strengths beside them as ramps, faintest first.
-/// Pressing a chip picks it.
+/// The colours in one strip, and under them the strengths of ink and white as ramps, faintest first.
+/// Both wrap. Pressing a chip picks it.
 @MainActor
 final class SwatchPiece: DrawnPiece {
   let info = StoryInfo(id: "swatchPiece", name: "Swatches", tier: .system, description: "The palette.")
@@ -47,8 +47,14 @@ final class SwatchPiece: DrawnPiece {
 
   init(_ env: StoryEnvironment) { self.env = env }
 
-  private static let chip: CGFloat = 28, step: CGFloat = 34, perRow = 10
-  var size: CGSize { CGSize(width: CGFloat(AppTokens.namedColors.count) * Self.step + 12, height: 180) }
+  private static let chip: CGFloat = 28, step: CGFloat = 34, perRow = 17
+  private static let colorRow: CGFloat = 40, strengthRow: CGFloat = 52
+  private static func rows(_ count: Int) -> CGFloat { CGFloat((count + perRow - 1) / perRow) }
+  private static var strengthsTop: CGFloat { 10 + rows(AppTokens.namedColors.count) * colorRow }
+  var size: CGSize {
+    CGSize(width: CGFloat(Self.perRow) * Self.step + 12,
+           height: Self.strengthsTop + Self.rows(AppTokens.strengths.count) * Self.strengthRow + 26)
+  }
 
   /// By the saved value, so a chip doesn't move from under a slider being dragged.
   private var ramp: [Token] {
@@ -71,11 +77,12 @@ final class SwatchPiece: DrawnPiece {
       controls_.button(ctx, id: paint.name, rect: rect, label: paint.label)
     }
     for (i, color) in AppTokens.namedColors.enumerated() {
-      chip(.color(color), at: CGPoint(x: box.minX + 9 + CGFloat(i) * Self.step, y: box.minY + 10))
+      chip(.color(color), at: CGPoint(x: box.minX + 9 + CGFloat(i % Self.perRow) * Self.step,
+                                      y: box.minY + 10 + CGFloat(i / Self.perRow) * Self.colorRow))
     }
     for (i, strength) in ramp.enumerated() {
       let origin = CGPoint(x: box.minX + 9 + CGFloat(i % Self.perRow) * Self.step,
-                           y: box.minY + 50 + CGFloat(i / Self.perRow) * 52)
+                           y: box.minY + Self.strengthsTop + CGFloat(i / Self.perRow) * Self.strengthRow)
       chip(.strength(strength), at: origin)
       let value = "\(Int((strength.value * 100).rounded()))%"
       let width = ctx.atlas.measureWidth(text: value, role: .systemMedium, sizePt: 10)
@@ -125,7 +132,9 @@ final class TintPiece: DrawnPiece {
   }
 }
 
-/// Tray, card, stripe, hover and selected, stacked as a table stacks them.
+/// Tray, card, stripe, hover and selected, stacked as a table stacks them, and under them the white
+/// a row's menu button, Show more and a selection bar button take under the pointer. Beside
+/// the tray's name, the focused search field's edge and a paid ring.
 @MainActor
 final class FillsPiece: DrawnPiece {
   let info = StoryInfo(id: "fillsPiece", name: "Fills", tier: .system, description: "A table's fills, stacked.")
@@ -133,22 +142,72 @@ final class FillsPiece: DrawnPiece {
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
-            .strength(P.stripe), .strength(P.rowHover), .strength(P.hairline)]
+            .strength(P.stripe), .strength(P.rowHover), .strength(P.hairline), .strength(P.rowButton),
+            .strength(P.moreHover), .strength(P.buttonHover), .strength(P.searchEdge), .strength(P.ringTrack), .color(P.overdue)]
   }
 
   func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?) {
     ctx.addRect(box, radiusPt: 15, fill: Theme.canvas)
     ctx.addRect(box, radiusPt: 15, fill: Theme.tray, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     caption(ctx, "Tray", x: box.minX + 12, midY: box.minY + 14)
-    let card = CGRect(x: box.minX + 3, y: box.minY + 28, width: box.width - 6, height: box.height - 31)
+    let search = CGRect(x: box.minX + 92, y: box.minY + 4, width: 114, height: 20)
+    ctx.addRect(search, radiusPt: 10, fill: .zero, border: Theme.searchEdge, borderWidthPt: Theme.hairlineWidth)
+    caption(ctx, "Search, focused", x: search.minX + 12, midY: search.midY, color: Theme.secondaryInk)
+    RowParts.ring(ctx, center: CGPoint(x: box.maxX - 17, y: box.minY + 14), fraction: 0.35)
+    let card = CGRect(x: box.minX + 3, y: box.minY + 28, width: box.width - 6, height: box.height - 70)
     ctx.addRect(card, radiusPt: 12, fill: Theme.card, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     let rows: [(String, SIMD4<Float>)] = [("Card", .zero), ("Stripe", Theme.stripe), ("Hover", Theme.rowHover),
                                           ("Selected", Theme.selectedTint)]
     for (i, row) in rows.enumerated() {
-      let rect = CGRect(x: card.minX + 2, y: card.minY + 2 + CGFloat(i) * 40, width: card.width - 4, height: 40)
+      let rect = CGRect(x: card.minX + 2, y: card.minY + 2 + CGFloat(i) * 30, width: card.width - 4, height: 30)
       if row.1.w > 0 { ctx.addRect(rect, radiusPt: 10, fill: row.1) }
       caption(ctx, row.0, x: rect.minX + 10, midY: rect.midY, size: 12, color: Theme.secondaryInk)
     }
+    // On a hovered row's fill, where the white shows.
+    let strip = CGRect(x: box.minX + 3, y: card.maxY + 4, width: box.width - 6, height: 35)
+    ctx.addRect(strip, radiusPt: 10, fill: Theme.rowHover)
+    func wash(_ name: String, x: CGFloat, width: CGFloat, radius: CGFloat, fill: SIMD4<Float>, edged: Bool = false) {
+      let rect = CGRect(x: strip.minX + x, y: strip.midY - 14, width: width, height: 28)
+      ctx.addRect(rect, radiusPt: Float(radius), fill: fill, border: edged ? Theme.hairline : .zero,
+                  borderWidthPt: edged ? Theme.hairlineWidth : 0)
+      let text = ctx.atlas.measureWidth(text: name, role: .systemMedium, sizePt: 11)
+      caption(ctx, name, x: rect.midX - text / 2, midY: rect.midY, color: Theme.secondaryInk)
+    }
+    wash("Menu", x: 6, width: 54, radius: 8, fill: Theme.rowButton)
+    wash("Show more", x: 68, width: 84, radius: DocTableMetrics.moreRadius, fill: Theme.moreHover, edged: true)
+    wash("Actions", x: 160, width: 68, radius: 14, fill: Theme.buttonHover)
+  }
+}
+
+/// The rail's parts: a section, the current one, your avatar, and a client's avatar as it shows
+/// before its picture is painted.
+@MainActor
+final class RailPiece: DrawnPiece {
+  let info = StoryInfo(id: "railPiece", name: "Rail", tier: .system, description: "The rail and the avatars.")
+  let size = CGSize(width: 52, height: 180)
+  private let env: StoryEnvironment
+  /// The rail is no story of its own, so its icons' ink is picked here.
+  let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    return [.color(P.ink), .color(P.canvas), .color(P.avatarStart), .color(P.avatarEnd), .color(P.avatarFill),
+            .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline), .strength(P.railHover),
+            .strength(P.railIconHover)]
+  }
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?) {
+    ctx.addRect(box, radiusPt: 12, fill: Theme.canvas, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
+    for (i, item) in [NavItem.clients, .invoices].enumerated() {
+      let rect = CGRect(x: box.midX - 18, y: box.minY + 8 + CGFloat(i) * 42, width: 36, height: 36)
+      ShellScene.item(ctx, item, in: rect, lit: i == 0 ? 1 : 0)
+    }
+    let client = DocTableMetrics.avatar
+    // No client has this id, so there is no picture: the backing shows.
+    RowParts.avatar(ctx, env.avatars, "", in: CGRect(x: box.midX - client / 2, y: box.minY + 118 - client / 2,
+                                                     width: client, height: client))
+    ShellScene.account(ctx, in: CGRect(x: box.midX - 12, y: box.maxY - 36, width: 24, height: 24))
   }
 }
 

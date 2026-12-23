@@ -133,7 +133,7 @@ final class PaidRingStory: ComponentStory {
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
-      .color(P.ink), .color(P.overdue),
+      .color(P.ink), .color(P.overdue), .strength(P.ringTrack),
     ]
   }
   var motions: [MotionPreset] { [AppMotion.ringSweep] }
@@ -173,6 +173,7 @@ final class ClientAvatarStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.avatar] }
+  var paints: [Paint] { [.color(AppTokens.Palette.avatarFill), .strength(AppTokens.Palette.avatarRing)] }
 
   func set(_ key: String, to value: Double) {
     if key == "client" {
@@ -226,6 +227,8 @@ final class CheckboxStory: ComponentStory {
     typealias P = AppTokens.Palette
     return [
       .color(P.checked), .strength(P.hairline),
+      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
+      .strength(P.unchecked),
     ]
   }
   private lazy var buttons = env.pageControls(info.id) { [unowned self] _ in set("checked", to: checked ? 0 : 1) }

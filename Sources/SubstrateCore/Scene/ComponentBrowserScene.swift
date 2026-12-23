@@ -154,7 +154,11 @@ final class ComponentBrowser {
   private static func tablePiece(_ env: StoryEnvironment) -> TablePiece {
     let row = DocRowStory(env), heading = SectionHeaderStory(env)
     let more = AppTokens.Inks.tableMore
-    return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: row.paints + heading.paints,
+    // A row draws these only under the pointer, before an avatar's picture is painted, or in the Paid
+    // column, which this table is too narrow for, so picking one brings on a piece that shows it.
+    let unseen = [AppTokens.Palette.rowButton.name, AppTokens.Palette.avatarFill.name, AppTokens.Palette.ringTrack.name]
+    let paints = row.paints.filter { !unseen.contains($0.name) } + heading.paints
+    return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: paints,
                       styles: row.styles + heading.styles + [AppTokens.Text.header])
   }
 

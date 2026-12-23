@@ -29,14 +29,14 @@ final class StoryOwnershipTests: XCTestCase {
   }
 
   /// The plan's "Every component's panel" table: the values each panel edits. SelectionBar's bottom
-  /// inset and DocTable's gap below stay until Shape and space takes them. The amounts things move by came later (phase 6), each
-  /// with the component that moves.
+  /// inset and DocTable's gap below stay until Shape and space takes them. Icons' inks and hover steps, and the
+  /// amounts things move by, which the plan makes tunable later (phase 6), are each counted with their component.
   func testEveryComponentPanelEditsOnlyItsOwn() {
     let expected = [
-      "icons": 0, "statusIcon": 4, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 12, "selectionBar": 15,
-      "searchField": 4, "periodSelect": 10, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
-      "timelineScrubber": 9, "filterMenu": 14, "filterChip": 10, "rowMenu": 2, "commands": 5, "heatmap": 11,
-      "docTable": 15, "morphingTable": 0, "scrollTable": 0,
+      "icons": 0, "statusIcon": 4, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 14, "selectionBar": 15,
+      "searchField": 5, "periodSelect": 10, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
+      "timelineScrubber": 9, "filterMenu": 16, "filterChip": 14, "rowMenu": 2, "commands": 5, "heatmap": 11,
+      "docTable": 16, "morphingTable": 0, "scrollTable": 0,
     ]
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
     for (id, count) in expected {
@@ -58,6 +58,16 @@ final class StoryOwnershipTests: XCTestCase {
         XCTAssertFalse(all[id]?.demo(preset.name).isEmpty ?? true, "\(id) has no run for \(preset.name)")
       }
       XCTAssertNotNil(AppMotion.job(of: preset.name), "\(preset.name) has no job")
+    }
+  }
+
+  /// A colour or strength no story lists is never outlined, and no panel links to it.
+  func testEveryColorAndStrengthIsPainted() {
+    let stories = stories
+    let pieces = stories.compactMap { $0 as? ColorView }.first?.pieces.map(\.story) ?? []
+    let painted = Set((stories + pieces).flatMap { $0.paints.map(\.name) })
+    for name in AppTokens.namedColors.map(\.name) + AppTokens.strengths.map(\.name) {
+      XCTAssertTrue(painted.contains(name), "Nothing lists \(name) in its paints")
     }
   }
 

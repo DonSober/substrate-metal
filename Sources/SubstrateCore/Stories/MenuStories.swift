@@ -108,7 +108,7 @@ private let menuMotions = [AppMotion.menuMorph, AppMotion.menuFollow, AppMotion.
 
 /// The toolbar's filter bar, as the filter stories show it.
 @MainActor
-private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, hover: HoverFades, at origin: CGPoint, stage: CGRect) {
+private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, hover: HoverFades, held: Set<String> = [], at origin: CGPoint, stage: CGRect) {
   let bar = CGRect(origin: origin, size: CGSize(width: control.menus.filterBar.width, height: PageLayout.controlHeight))
   control.places = Menus.Places(area: stage, filter: bar)
   var scene = FilterBarScene(bar: bar, motion: control.menus.filterBar, hover: hover, appearance: control.env.appearance,
@@ -117,6 +117,7 @@ private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, hover: 
     if !control.menus.isFilterOpen { control.menus.controls?.filterTrigger(frame: frame, label: label) }
   }
   scene.controls = control.buttons
+  scene.held = held
   scene.draw(in: ctx)
 }
 
@@ -134,9 +135,11 @@ final class FilterMenuStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: MenuControl
   private var hover = HoverFades()
+  private var forceHover = false
   private var backdrop = StoryBackdrop.invoices
   let swaps = Swaps(glass: [.filterTray, .filterButtons, .menuPanel, .menuHighlight],
-                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton])
+                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton,
+                           AppTokens.Inks.menuButtonIcon])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -146,12 +149,13 @@ final class FilterMenuStory: ComponentStory {
   var controls: [StoryControl] {
     [
       .toggle("open", "Open", control.state.menu == .filter, help: "Opens or closes the menu, as a press on the button does."),
+      .toggle("hovered", "Hovered", forceHover, help: "Draws the button as if the pointer were on it. Open, the menu covers it."),
       .button("clear", "Clear filters", help: "Takes every chip away."),
       StoryBackdrop.control(backdrop),
     ]
   }
 
-  var tokens: [Token] { AppTokens.Menu.shared }
+  var tokens: [Token] { AppTokens.Menu.shared + AppTokens.FilterMenu.all }
   var parts: [String] { ["filterChip"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
@@ -175,6 +179,7 @@ final class FilterMenuStory: ComponentStory {
   func set(_ key: String, to value: Double) {
     switch key {
     case "open": control.setOpen(.filter, value == 1 && control.state.statuses.count < Doc.Status.filterable.count)
+    case "hovered": forceHover = value == 1
     case "clear": control.apply(.clearStatuses)
     case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
     default: break
@@ -188,7 +193,7 @@ final class FilterMenuStory: ComponentStory {
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
-    drawFilterBar(ctx, control, hover: hover, at: CGPoint(x: (stage.midX - 180).rounded(), y: (stage.midY - 215).rounded()), stage: stage)
+    drawFilterBar(ctx, control, hover: hover, held: forceHover ? [HitID.filter] : [], at: CGPoint(x: (stage.midX - 180).rounded(), y: (stage.midY - 215).rounded()), stage: stage)
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 
@@ -211,9 +216,10 @@ final class FilterChipStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: MenuControl
   private var hover = HoverFades()
+  private var forceHover = false
   private var backdrop = StoryBackdrop.canvas
   let swaps = Swaps(glass: [.filterTray, .filterButtons],
-                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear])
+                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear, AppTokens.Inks.chipRemove, AppTokens.Inks.chipAdd])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -225,6 +231,7 @@ final class FilterChipStory: ComponentStory {
     [
       .slider("chips", "Chips", Double(control.state.statuses.count), 0...Double(Doc.Status.filterable.count),
               help: "How many filters are on. With none it's the filter button."),
+      .toggle("hovered", "Hovered", forceHover, help: "Draws every × and the + as if the pointer were on them."),
       StoryBackdrop.control(backdrop),
     ]
   }
@@ -232,7 +239,7 @@ final class FilterChipStory: ComponentStory {
   var tokens: [Token] { AppTokens.FilterChip.all }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
-    return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.hairline), .strength(P.group)]
+    return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.faint), .strength(P.hairline), .strength(P.group)]
   }
   var styles: [TextToken] { [AppTokens.Text.chip] }
   var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade, AppMotion.hoverFade] }
@@ -253,6 +260,7 @@ final class FilterChipStory: ComponentStory {
     case "chips":
       while control.state.statuses.count > Int(value) { control.apply(.removeStatus(control.state.statuses.last!)) }
       for status in Doc.Status.filterable where control.state.statuses.count < Int(value) { control.apply(.addStatus(status)) }
+    case "hovered": forceHover = value == 1
     case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
     default: break
     }
@@ -261,7 +269,8 @@ final class FilterChipStory: ComponentStory {
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
     let width = control.menus.filterBar.width
-    drawFilterBar(ctx, control, hover: hover, at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - 16).rounded()), stage: stage)
+    let held = forceHover ? [HitID.filter] + control.state.statuses.map(HitID.filterRemove) : []
+    drawFilterBar(ctx, control, hover: hover, held: Set(held), at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - 16).rounded()), stage: stage)
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 

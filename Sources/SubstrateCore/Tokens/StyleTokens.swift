@@ -102,6 +102,8 @@ public struct InkUse: Hashable, Sendable {
     return Float(AppTokens.Inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
   }
   public var color: SIMD4<Float> { Theme.ink(alpha) }
+  /// `alpha`, and `step` more by `hover` (0 to 1), as an icon darkens under the pointer.
+  func alpha(hover: Float, by step: Token) -> Float { min(1, alpha + Float(step.value) * hover) }
 }
 
 /// One colour or ink strength a story draws with.
@@ -133,13 +135,13 @@ enum Paint {
     }
   }
 
-  /// What it looks like: the colour, or the ink (white, for the card) at its strength.
+  /// What it looks like: the colour, or the ink (or white) at its strength.
   @MainActor
   var swatch: SIMD4<Float> {
     switch self {
     case .color(let c): c.value
     case .strength(let t):
-      t == AppTokens.Palette.card ? SIMD4(1, 1, 1, Float(t.value)) : Theme.ink(Float(t.value))
+      AppTokens.Palette.whites.contains(t) ? Theme.white(t) : Theme.ink(Float(t.value))
     }
   }
 
