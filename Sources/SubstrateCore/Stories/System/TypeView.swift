@@ -58,6 +58,7 @@ final class TypeView: SystemView {
     canvas = CanvasStage(items: [specimen, table, menu], ui: env.ui)
     strip = ToggleStrip(ui: env.ui, prefix: "type", toggles: toggles)
     canvas.live = { [unowned self] in live }
+    strip.setups.willApply = { [unowned self] in dropGuest() }
     specimenPiece.picked = { [unowned self] in chosen }
     specimenPiece.pick = { [unowned self] in
       chosen = $0
@@ -307,6 +308,31 @@ final class TypeView: SystemView {
     default:
       break
     }
+  }
+}
+
+// MARK: - The finder
+
+extension TypeView {
+  var values: [FoundValue] {
+    AppTokens.Text.all.map {
+      FoundValue(name: $0.name, label: $0.label, row: "ty.pick.\($0.name)", folder: "ty.folder.styles")
+    }
+  }
+
+  /// The specimen shows every style, so here the style is also put to work.
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    dropGuest()
+    piece = nil
+    chosen = name
+    if !live.contains(where: { uses($0).contains(name) }) {
+      if let shows = [("row", table), ("menu", menu)].first(where: { uses($0.1).contains(name) }) {
+        strip.state.flip(shows.0)
+      } else if let story {
+        show(name, from: story)
+      }
+    }
+    cameFrom = nil
   }
 }
 

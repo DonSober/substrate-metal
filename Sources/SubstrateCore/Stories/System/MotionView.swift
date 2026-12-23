@@ -655,3 +655,20 @@ final class MotionView: SystemView {
     return (samples, span)
   }
 }
+
+// MARK: - The finder
+
+extension MotionView {
+  var values: [FoundValue] {
+    (AppMotion.all + patterns).map {
+      FoundValue(name: $0.name, label: "\($0.label) · \($0.group)", row: "mo.pick.\($0.name)", folder: "mo.folder.list")
+    }
+  }
+
+  func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    cameFrom = nil
+    isFocused = false
+    if !strip.state.isOn("inPlace") { strip.state.flip("inPlace") }
+    pick(name, host)
+  }
+}

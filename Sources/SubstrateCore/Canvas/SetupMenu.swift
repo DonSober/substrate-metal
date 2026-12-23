@@ -16,6 +16,8 @@ final class SetupMenu {
   private let view: String
   private let library = SetupLibrary.shared
   private weak var canvas: CanvasStage?
+  /// Takes off a component a link brought on, which no setup has.
+  var willApply: () -> Void = {}
   /// The setup last chosen or made, which names a duplicate of what's been changed since.
   private var last: String?
   /// What the menu's entries were last made from.
@@ -45,6 +47,7 @@ final class SetupMenu {
   private func apply(_ name: String) {
     guard let canvas, let setup = library.setups(for: view).first(where: { $0.name == name }) else { return }
     last = name
+    willApply()
     strip.state.set(Set(setup.toggles))
     canvas.apply(setup)
   }

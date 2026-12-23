@@ -76,6 +76,13 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   Stagger in PeriodSelect, Letter stagger and spread in DocRow (headings use them too). Play them from the same
   panel: Next invoice in DocRow, Play swap in StatusIcon.
 - The fade behind every small hover (`HoverFades`) is the transition `hover.fade`, apart from Row hover's Fade.
+- The finder (⌘K) lists values under the components, by home: "hairline" opens Color with it picked and something
+  that uses it on the canvas; a size opens its component with its slider focused. A story lists what it's home to
+  in `values`, and a view opens one in `open(value:)` (`Dial/ValueFind.swift`). Views build theirs from
+  `AppTokens` and `AppMotion`, and a component's come from its `tokens`, so a new value needs nothing more.
+  Shape and space lists the sizes components share; a component's own are found in the component. Which ink a
+  text or an icon takes is listed under its component (the rail's, under Color), and opens with its choices
+  showing. Which preset a piece of glass takes isn't listed.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).
 
@@ -146,7 +153,7 @@ all connected in the app. StatsRow, DocCard and DocPage were dropped, so the gri
 
 **5. Shell. Done (December 21, 2026), but for dark mode, which waits for a dark theme.**
 - ⌘K (or a click) searches the list from the field above it, by name, tier and `covers`. Arrow keys and Return
-  open a component, Escape puts the whole list back. It is a field, not a floating palette, because a story's own
+  open a component, Escape puts the whole list back. It finds values too (below). It is a field, not a floating palette, because a story's own
   glass and text would draw over one.
 - "Not in the playground yet", at the list's end, names each `struct …Scene` in `Scene/` that no story is named
   after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.

@@ -18,7 +18,7 @@
     {
       "kind": "component",
       "label": "Component list",
-      "note": "Pick a component or search the list with Command-K."
+      "note": "Pick a component, or search for one or for a value with Command-K."
     },
     {
       "kind": "component",
@@ -72,6 +72,10 @@
     {
       "name": "One Save",
       "summary": "A list of everything changed from any view, with revert and built-in values, saved together."
+    },
+    {
+      "name": "Search",
+      "summary": "Command-K finds components and single values, and opens a value where it is tuned."
     },
     {
       "name": "Undo and compare",
