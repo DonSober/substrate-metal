@@ -1,248 +1,418 @@
 {
-  "presets" : {
-    "house" : {
-      "bevel" : [
-        0,
-        0,
-        -1,
-        -1
-      ],
-      "bevelAxis" : [
-        -0,
-        -1,
-        0,
-        0
-      ],
-      "bleedDark" : [
-        0,
-        0,
-        0,
-        0
-      ],
-      "bleedLight" : [
-        0,
-        0,
-        0,
-        0
-      ],
-      "blurProfile" : [
-        0,
-        1,
-        0,
-        9
-      ],
-      "diffuse" : [
-        1,
-        -0.5,
-        8,
-        3
-      ],
-      "edgeBleed" : [
-        0,
-        0,
-        0,
-        0
-      ],
-      "faceDark" : [
-        0,
-        1,
-        0,
-        1
-      ],
-      "faceLight" : [
-        0,
-        0.97,
-        0,
-        1
-      ],
-      "faceLightFill" : [
-        1,
-        1,
-        1,
-        0
-      ],
-      "frost" : [
-        0,
-        1,
-        20,
-        0.25
-      ],
-      "innerRefraction" : [
-        -50,
-        12,
-        0.25,
-        0.075
-      ],
-      "lens" : [
-        1,
-        1,
-        0,
-        0
-      ],
-      "outerRefraction" : [
-        0,
-        1,
-        0,
-        0
-      ],
-      "reducedDark" : [
-        0.16,
-        0.19,
-        0.25,
-        1
-      ],
-      "reducedLight" : [
-        0.92,
-        0.94,
-        0.97,
-        1
-      ],
-      "ringShadow" : [
-        0,
-        0.5,
-        0,
-        0
-      ],
-      "specular" : [
-        0.5,
-        0.8,
-        1.01,
-        0.33
-      ],
-      "tint" : [
-        1,
-        1,
-        1,
-        0.9
-      ],
-      "tintModel" : [
-        0.05,
-        0.5,
-        1,
-        1
+  "assignments" : {},
+  "presets" : [
+    {
+      "id" : "house",
+      "material" : {
+        "bevel" : [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        "bevelAxis" : [
+          0,
+          -1,
+          0,
+          0
+        ],
+        "bleedDark" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "bleedLight" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "blurProfile" : [
+          0,
+          1,
+          0,
+          9
+        ],
+        "diffuse" : [
+          1,
+          -0.5,
+          8,
+          3
+        ],
+        "edgeBleed" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "faceDark" : [
+          0,
+          1,
+          0,
+          1
+        ],
+        "faceLight" : [
+          0,
+          0.97,
+          0,
+          1
+        ],
+        "faceLightFill" : [
+          1,
+          1,
+          1,
+          0
+        ],
+        "frost" : [
+          0,
+          1,
+          20,
+          0.25
+        ],
+        "innerRefraction" : [
+          -50,
+          12,
+          0.25,
+          0.075
+        ],
+        "lens" : [
+          1,
+          1,
+          0,
+          0
+        ],
+        "outerRefraction" : [
+          0,
+          1,
+          0,
+          0
+        ],
+        "reducedDark" : [
+          0.16,
+          0.19,
+          0.25,
+          1
+        ],
+        "reducedLight" : [
+          0.92,
+          0.94,
+          0.97,
+          1
+        ],
+        "ringShadow" : [
+          0,
+          0.5,
+          0,
+          0
+        ],
+        "specular" : [
+          0.5,
+          0.8,
+          1.01,
+          0.33
+        ],
+        "tint" : [
+          1,
+          1,
+          1,
+          0.9
+        ],
+        "tintModel" : [
+          0.05,
+          0.5,
+          1,
+          1
+        ]
+      },
+      "merge" : 5,
+      "name" : "House",
+      "shadows" : []
+    },
+    {
+      "id" : "floating",
+      "material" : {
+        "bevel" : [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        "bevelAxis" : [
+          0,
+          -1,
+          0,
+          0
+        ],
+        "bleedDark" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "bleedLight" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "blurProfile" : [
+          0,
+          1,
+          0,
+          9
+        ],
+        "diffuse" : [
+          1,
+          -0.5,
+          8,
+          3
+        ],
+        "edgeBleed" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "faceDark" : [
+          0,
+          1,
+          0,
+          1
+        ],
+        "faceLight" : [
+          0,
+          0.97,
+          0,
+          1
+        ],
+        "faceLightFill" : [
+          1,
+          1,
+          1,
+          0
+        ],
+        "frost" : [
+          0,
+          1,
+          20,
+          0.25
+        ],
+        "innerRefraction" : [
+          -50,
+          12,
+          0.25,
+          0.075
+        ],
+        "lens" : [
+          1,
+          1,
+          0,
+          0
+        ],
+        "outerRefraction" : [
+          0,
+          1,
+          0,
+          0
+        ],
+        "reducedDark" : [
+          0.16,
+          0.19,
+          0.25,
+          1
+        ],
+        "reducedLight" : [
+          0.92,
+          0.94,
+          0.97,
+          1
+        ],
+        "ringShadow" : [
+          0,
+          0.5,
+          0,
+          0
+        ],
+        "specular" : [
+          0.5,
+          0.8,
+          1.01,
+          0.33
+        ],
+        "tint" : [
+          1,
+          1,
+          1,
+          0.9
+        ],
+        "tintModel" : [
+          0.05,
+          0.5,
+          1,
+          1
+        ]
+      },
+      "merge" : 5,
+      "name" : "Floating",
+      "shadows" : [
+        {
+          "blur" : 24,
+          "chroma" : 0,
+          "hue" : 0,
+          "lightness" : 0.3092,
+          "opacity" : 0.12,
+          "x" : 0,
+          "y" : 8
+        }
       ]
     },
-    "pill" : {
-      "bevel" : [
-        1,
-        0,
-        -1,
-        -1
-      ],
-      "bevelAxis" : [
-        -0,
-        -1,
-        0,
-        0
-      ],
-      "bleedDark" : [
-        0.5,
-        0.125,
-        1,
-        0
-      ],
-      "bleedLight" : [
-        1,
-        0.9,
-        1.2,
-        0
-      ],
-      "blurProfile" : [
-        0,
-        0,
-        0,
-        1
-      ],
-      "diffuse" : [
-        5,
-        -1,
-        0,
-        2
-      ],
-      "edgeBleed" : [
-        68,
-        0,
-        0,
-        0
-      ],
-      "faceDark" : [
-        0.18,
-        1,
-        0,
-        1.24
-      ],
-      "faceLight" : [
-        0,
-        1.02,
-        0,
-        1.25
-      ],
-      "faceLightFill" : [
-        1,
-        1,
-        1,
-        0
-      ],
-      "frost" : [
-        0,
-        0,
-        0,
-        0
-      ],
-      "innerRefraction" : [
-        -60,
-        18,
-        0.25,
-        0.075
-      ],
-      "lens" : [
-        1,
-        1,
-        0,
-        0
-      ],
-      "outerRefraction" : [
-        0,
-        1,
-        0,
-        0
-      ],
-      "reducedDark" : [
-        0.16,
-        0.19,
-        0.25,
-        1
-      ],
-      "reducedLight" : [
-        0.92,
-        0.94,
-        0.97,
-        1
-      ],
-      "ringShadow" : [
-        0,
-        2,
-        0.5,
-        0.15
-      ],
-      "specular" : [
-        1,
-        0.25,
-        3,
-        0
-      ],
-      "tint" : [
-        1,
-        1,
-        1,
-        0.5
-      ],
-      "tintModel" : [
-        0.15,
-        0.2,
-        0.2,
-        0.5
+    {
+      "id" : "pill",
+      "material" : {
+        "bevel" : [
+          1,
+          0,
+          -1,
+          -1
+        ],
+        "bevelAxis" : [
+          0,
+          -1,
+          0,
+          0
+        ],
+        "bleedDark" : [
+          0.5,
+          0.125,
+          1,
+          0
+        ],
+        "bleedLight" : [
+          1,
+          0.9,
+          1.2,
+          0
+        ],
+        "blurProfile" : [
+          0,
+          0,
+          0,
+          1
+        ],
+        "diffuse" : [
+          5,
+          -1,
+          0,
+          2
+        ],
+        "edgeBleed" : [
+          68,
+          0,
+          0,
+          0
+        ],
+        "faceDark" : [
+          0.18,
+          1,
+          0,
+          1.24
+        ],
+        "faceLight" : [
+          0,
+          1.02,
+          0,
+          1.25
+        ],
+        "faceLightFill" : [
+          1,
+          1,
+          1,
+          0
+        ],
+        "frost" : [
+          0,
+          0,
+          0,
+          0
+        ],
+        "innerRefraction" : [
+          -60,
+          18,
+          0.25,
+          0.075
+        ],
+        "lens" : [
+          1,
+          1,
+          0,
+          0
+        ],
+        "outerRefraction" : [
+          0,
+          1,
+          0,
+          0
+        ],
+        "reducedDark" : [
+          0.16,
+          0.19,
+          0.25,
+          1
+        ],
+        "reducedLight" : [
+          0.92,
+          0.94,
+          0.97,
+          1
+        ],
+        "ringShadow" : [
+          0,
+          2,
+          0.5,
+          0.15
+        ],
+        "specular" : [
+          1,
+          0.25,
+          3,
+          0
+        ],
+        "tint" : [
+          1,
+          1,
+          1,
+          0.5
+        ],
+        "tintModel" : [
+          0.15,
+          0.2,
+          0.2,
+          0.5
+        ]
+      },
+      "merge" : 5,
+      "name" : "Pill",
+      "shadows" : [
+        {
+          "blur" : 1,
+          "chroma" : 0,
+          "hue" : 0,
+          "lightness" : 0,
+          "opacity" : 0.02,
+          "x" : 0,
+          "y" : 1
+        },
+        {
+          "blur" : 4,
+          "chroma" : 0,
+          "hue" : 0,
+          "lightness" : 0,
+          "opacity" : 0.02,
+          "x" : 1,
+          "y" : 3
+        }
       ]
     }
-  }
+  ]
 }

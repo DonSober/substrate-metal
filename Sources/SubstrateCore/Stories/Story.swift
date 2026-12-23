@@ -102,13 +102,16 @@ struct StoryEnvironment {
   let drawRows: (RenderContext, CGRect, DocRowStoryState, PageControls?) -> [CGRect]
   /// The renderer the stories' parts go through.
   let ui: ZeroKitRenderer
+  /// Before every `HitID` a story makes, so a second copy of it (on the Liquid Glass canvas) has
+  /// its own parts.
+  var idPrefix = ""
 }
 
 extension StoryEnvironment {
   /// The page's controls for one story, whose presses go to `press` by `HitID`.
   @MainActor
   func pageControls(_ story: String, press: @escaping (String) -> Void) -> PageControls {
-    let controls = PageControls(ui: ui, prefix: "story.\(story).")
+    let controls = PageControls(ui: ui, prefix: "\(idPrefix)story.\(story).")
     controls.activate = press
     return controls
   }
@@ -134,6 +137,8 @@ protocol ComponentStory: AnyObject {
   var motions: [MotionPreset] { get }
   /// A quiet line under the stage.
   var note: String? { get }
+  /// The pieces of glass it draws, whose presets its panel picks.
+  var glassSurfaces: [GlassSurface] { get }
 
   /// A control changed: a slider's value, or a choice's index.
   func set(_ key: String, to value: Double)
@@ -168,6 +173,7 @@ extension ComponentStory {
   var allTokens: [Token] { tokens + paints.flatMap(\.tokens) + styles.flatMap(\.parts) }
   var motions: [MotionPreset] { [] }
   var note: String? { nil }
+  var glassSurfaces: [GlassSurface] { [] }
   func pointerMoved(to point: CGPoint?) {}
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}

@@ -235,6 +235,12 @@ Known gaps: an image's corners are square where it meets the stage's rounded cor
 the stage isn't supported (Choose image… only). `tools/glass-baseline.py`'s `glass-lab` scene is
 now `glass-story`.
 
+**Since December 22, 2026** presets are named values, not the two-case enum above, and own their drop
+shadows and merge distance; surfaces are assigned to them (`GlassSurface`), and a surface that morphs
+(the period select opening, the ⌘ Actions palette growing out of the selection bar) mixes the two presets.
+The Liquid Glass story shows the app's components in place of loose glass elements. See
+`docs/PLAYGROUND.md`.
+
 *5b, done, on the untuned presets* (decided December 21, 2026: carry on with the app, tune later).
 `Chrome.glassFaces` draws in `GlassPreset.pill` (pager and toolbar too, unchanged since the fallback
 is their old look), and `Chrome.glassHouse` draws the house. The period select is a house with one

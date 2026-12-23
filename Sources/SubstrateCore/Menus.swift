@@ -159,7 +159,7 @@ final class Menus {
     let topLeft = CGPoint(x: snapX(area.midX - layout.width / 2), y: max(area.minY + 8, foot - height).rounded())
     if let bar = barShown?.bar {
       return MenuScene(panel: commands, layout: layout, origin: bar, topLeft: topLeft,
-                       closedShadow: AppTokens.SelectionBar.shadow.value, isHouseShown: true, appearance: appearance)
+                       closedSurface: .selectionBar, isHouseShown: true, appearance: appearance)
     }
     // No bar to open from: it comes in low and small, as the bar itself does.
     let full = CGRect(origin: topLeft, size: CGSize(width: layout.width, height: commands.height))

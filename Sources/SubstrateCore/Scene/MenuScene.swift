@@ -17,7 +17,7 @@ struct MenuScene {
   /// The pill's width while it's still the button's face.
   var closedPill: CGFloat = 0
   /// How dark the shadow is before it opens.
-  var closedShadow: Double = 0
+  var closedSurface: GlassSurface?
   /// The house is on the page already (the selection bar's), so it doesn't fade in.
   var isHouseShown = false
   let appearance: Appearance
@@ -79,16 +79,13 @@ struct MenuScene {
     }
     let open = Float(max(0, min(1, panel.grow)))
     ctx.withClip(clip) {
-      let shadow = Float(closedShadow) + (Float(T.shadow.value) - Float(closedShadow)) * open
-      if shadow > 0 {
-        ctx.addSoftShadow(shell, radiusPt: Float(radius), sigmaPt: 12, offsetYPt: 8, color: Theme.ink(shadow), opacity: opacity,
-                          clipsToShape: true, layer: .cardOverlays)
-      }
-      switch appearance.buttons {
-      case .glass:
-        Chrome.glassHouse(ctx, shell, radius: radius, opacity: opacity, layer: Self.glass)
-      case .web:
-        Chrome.glassHouse(ctx, shell, radius: radius, opacity: opacity, layer: Self.glass)
+      // Out of another piece of glass, that one's preset morphs into the menu's. Else the menu's
+      // shadows come in as it opens.
+      let panelStyle = GlassSurface.menuPanel.style
+      let style = closedSurface.map { .mix($0.style, panelStyle, open) } ?? panelStyle
+      Chrome.glass(ctx, shell, radius: radius, style: style, opacity: opacity,
+                   shadows: closedSurface == nil ? open : 1, layer: Self.glass)
+      if appearance.buttons == .web {
         ctx.addRect(shell, radiusPt: Float(radius), fill: Theme.groupFill, border: Theme.hairline,
                     borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: Self.glass)
       }
@@ -127,7 +124,7 @@ struct MenuScene {
     // The palette's pill scrolls with its list, and goes out of sight with it.
     ctx.withClip(layout.header != nil && trigger == nil ? list(in: shell) : shell) {
       switch appearance.buttons {
-      case .glass: Chrome.glassFaces(ctx, [rect], onHouse: true, opacity: shown, layer: Self.glass)
+      case .glass: Chrome.glassFaces(ctx, [rect], surface: .menuHighlight, onHouse: true, opacity: shown, layer: Self.glass)
       case .web: Chrome.pill(ctx, rect, opacity: shown, layer: Self.content)
       }
     }

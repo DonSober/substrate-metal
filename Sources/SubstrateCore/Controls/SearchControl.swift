@@ -19,10 +19,12 @@ final class SearchControl {
   func draw(_ ctx: RenderContext, field frame: CGRect) {
     // ZeroKit pads text 12 pt from the field's edge; the web puts it after the padding, icon and gap.
     let textStart = ToolbarScene.searchPadding + ToolbarScene.searchIconWidth + ToolbarScene.searchIconGap
+    let glass = GlassSurface.searchField.style
     let style = TextEditorStyle {
       $0.font = .regular
       $0.fontSizePt = AppTokens.SearchField.textSize.cg // `.search-field-input`: 400 12px
-      $0.glass = GlassPreset.house.material
+      $0.glass = glass.material
+      $0.glassShadows = glass.fieldShadows()
       $0.leadingInsetPt = textStart - 12
       // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
       $0.focusBorder = (Theme.ink(0.24), Theme.hairlineWidth)

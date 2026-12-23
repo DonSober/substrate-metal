@@ -37,7 +37,7 @@ struct FilterBarScene {
   }
 
   func draw(in ctx: RenderContext) {
-    Chrome.tray(ctx, bar, layer: layer)
+    Chrome.tray(ctx, bar, surface: appearance.buttons, glass: .filterTray, layer: layer)
     let chips = motion.chipsShown
     if chips < 1 { drawButton(ctx, opacity: 1 - chips) }
     guard chips > 0 else {
@@ -53,7 +53,8 @@ struct FilterBarScene {
 
   private func drawButton(_ ctx: RenderContext, opacity: Float) {
     let face = CGRect(x: bar.minX + M.inset, y: bar.minY + M.inset, width: PageLayout.filterButtonWidth - 2 * M.inset, height: M.pillHeight)
-    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, opacity: opacity, layer: layer)
+    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, glass: .filterButtons,
+                                     opacity: opacity, layer: layer)
     ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink,
              opacity: (0.8 + 0.2 * hover.progress(HitID.filter)) * opacity * (1 - covered), layer: iconLayer)
     if motion.statuses.isEmpty { filter(ctx, bar, "Filter by status") }
@@ -82,8 +83,8 @@ struct FilterBarScene {
     case .glass:
       // Chips at rest share one piece of glass; one coming or going has its own opacity.
       let solid = motion.chips.filter { $0.opacity >= 1 }, fading = motion.chips.filter { $0.opacity < 1 }
-      if !solid.isEmpty { Chrome.glassFaces(ctx, solid.map(face), opacity: shown) }
-      for chip in fading { Chrome.glassFaces(ctx, [face(chip)], opacity: shown * chip.opacity) }
+      if !solid.isEmpty { Chrome.glassFaces(ctx, solid.map(face), surface: .filterButtons, onHouse: true, opacity: shown) }
+      for chip in fading { Chrome.glassFaces(ctx, [face(chip)], surface: .filterButtons, onHouse: true, opacity: shown * chip.opacity) }
       content = .glassChrome
     case .web:
       for chip in motion.chips { Chrome.pill(ctx, face(chip), opacity: shown * chip.opacity, layer: layer) }

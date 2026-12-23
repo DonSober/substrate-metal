@@ -63,12 +63,12 @@ struct ToolbarScene {
   /// The layout toggle, in `toggle`.
   static func drawViewToggle(_ ctx: RenderContext, in toggle: CGRect, selected: LayoutMode, indicatorPosition: CGFloat,
                              appearance: Appearance, layer: RenderLayer, controls: PageControls? = nil) {
-    Chrome.tray(ctx, toggle, layer: layer)
+    let trayLayer = Chrome.tray(ctx, toggle, surface: appearance.buttons, glass: .layoutTray, layer: layer)
     func item(_ position: CGFloat) -> CGRect {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
-    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, layer: layer)
+    let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, glass: .layoutIndicator, layer: layer)
     let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     for mode in LayoutMode.allCases {
       let rect = item(CGFloat(mode.rawValue))
@@ -77,7 +77,7 @@ struct ToolbarScene {
                opacity: Float(mode == selected ? AppTokens.LayoutToggle.selectedInk.value : AppTokens.LayoutToggle.ink.value), layer: iconLayer)
     }
     controls?.layoutToggle(ctx, bounds: toggle, items: LayoutMode.allCases.map { ($0, item(CGFloat($0.rawValue))) },
-                           selected: selected, layer: layer)
+                           selected: selected, layer: trayLayer)
   }
 
 }

@@ -15,7 +15,7 @@ final class ComponentBrowser {
   private static let motionInfo = StoryInfo(id: "motion", name: "Motion", tier: .primitive,
                                             description: "Every transition the app reads by name, tuned and played on a stage.")
   private static let glassInfo = StoryInfo(id: "glass", name: "Liquid Glass", tier: .primitive,
-                                           description: "Glass elements over an editable backdrop, each preset's material tuned by stage.")
+                                           description: "The app's glass controls over an editable backdrop, and the presets they're drawn in.")
 
   /// Every other story, by id.
   private let stories: [String: any ComponentStory]
@@ -58,7 +58,7 @@ final class ComponentBrowser {
     }
   }
 
-  private var openFolders: Set<String> = ["content", "tokens", "motion"]
+  private var openFolders: Set<String> = ["content", "glass", "tokens", "motion"]
   /// The colours and text styles showing their parts, by name.
   private var openRows: Set<String> = []
   private var status: String?
@@ -83,11 +83,11 @@ final class ComponentBrowser {
     find = StoryFind(ui: env.ui)
     panel = PanelControls(ui: env.ui)
     motion = MotionPlayground(help: help, entry: entry)
-    glass = GlassStory(help: help, entry: entry, settings: settings, ui: env.ui)
     var env = env
     let system = env.reduceMotion
     env.reduceMotion = { [settings] in settings.reduceMotion ?? system() }
     reduceMotion = env.reduceMotion
+    glass = GlassStory(help: help, entry: entry, settings: settings, env: env)
     let all: [any ComponentStory] = [
       IconsStory(), StatusIconStory(), PaidRingStory(), ClientAvatarStory(env), CheckboxStory(env),
       DocRowStory(env), SelectionBarStory(env), SearchFieldStory(env), PeriodSelectStory(env),
@@ -309,8 +309,10 @@ final class ComponentBrowser {
   /// Whether a story's own Save would change its file.
   private func hasUnsaved(_ id: String) -> Bool {
     if id == Self.motionInfo.id { return Tuning.current.motion != Tuning.saved.motion }
-    if id == Self.glassInfo.id { return GlassPreset.allCases.contains(where: GlassPresetLibrary.shared.isUnsaved) }
-    return stories[id]?.allTokens.contains(where: TokenLibrary.shared.isUnsaved) ?? false
+    if id == Self.glassInfo.id { return GlassPresetLibrary.shared.hasUnsaved }
+    guard let story = stories[id] else { return false }
+    return story.allTokens.contains(where: TokenLibrary.shared.isUnsaved)
+      || story.glassSurfaces.contains(where: GlassPresetLibrary.shared.isUnsaved)
   }
 
   private func drawPanel(_ ctx: RenderContext, _ rect: CGRect, _ story: any ComponentStory, hovered: String?,
@@ -319,6 +321,7 @@ final class ComponentBrowser {
     let clip = help.content(of: rect)
     let controls = story.controls, tokens = story.tokens, motions = story.motions
     let paints = story.paints, styles = story.styles, all = story.allTokens
+    let surfaces = story.glassSurfaces
     var rows: [DialHit] = []
     var drawn: [DialControl] = []
     panel.scroll(ctx, Self.panelID, box: clip) { offset in
@@ -328,7 +331,7 @@ final class ComponentBrowser {
       let start = b.y
       ctx.withClip(clip) {
         b.title(story.info.name, note: story.info.tier.rawValue)
-        if !all.isEmpty {
+        if !all.isEmpty || !surfaces.isEmpty {
           b.buttons([(id: "cb.save", label: "Save", style: .primary), (id: "cb.copy", label: "Copy", style: .plain),
                      (id: "cb.reset", label: "Reset", style: .plain)])
           if let status { b.note(status) }
@@ -354,6 +357,9 @@ final class ComponentBrowser {
           b.segmented("cb.stage.reduceMotion", "Reduce motion", options: ["Off", "On"], selected: reduceMotion() ? 1 : 0)
           b.segmented("cb.stage.reduceTransparency", "Reduce transparency", options: ["Off", "On"],
                       selected: settings.reduceTransparency ?? ctx.reduceTransparency ? 1 : 0)
+        }
+        if !surfaces.isEmpty, b.folder("cb.folder.glass", "Glass", open: openFolders.contains("glass")) {
+          for surface in surfaces { surfaceRow(b, surface) }
         }
         if !tokens.isEmpty, b.folder("cb.folder.tokens", "Tokens", open: openFolders.contains("tokens")) {
           for token in tokens { tokenRow(b, token) }
@@ -404,6 +410,20 @@ final class ComponentBrowser {
     tokens.contains(where: TokenLibrary.shared.isUnsaved) ? "\(label) •" : label
   }
 
+  /// A surface's preset, opening into the presets to pick from.
+  private func surfaceRow(_ b: DialBuilder, _ surface: GlassSurface) {
+    let library = GlassPresetLibrary.shared
+    let picked = library.presetID(for: surface), key = "glass.\(surface.rawValue)"
+    let label = library.isUnsaved(surface) ? "\(surface.label) •" : surface.label
+    if b.disclosure("cb.open.\(key)", label, detail: library.preset(picked)?.name ?? "", open: openRows.contains(key)) {
+      for preset in library.presets {
+        b.listRow("cb.glass.\(surface.rawValue).\(preset.id)", preset.name,
+                  detail: preset.id == surface.defaultPreset ? "default" : "", selected: preset.id == picked, modified: false)
+      }
+      b.space(DialStyle.gap)
+    }
+  }
+
   private func tokenRow(_ b: DialBuilder, _ token: Token) {
     let id = "cb.token.\(token.name)", label = Self.marked(token.label, [token])
     if token.choices.isEmpty {
@@ -421,6 +441,8 @@ final class ComponentBrowser {
       return styles.first { $0.name == name }?.help
     }
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
+    if id.hasPrefix("cb.open.glass.") { return "Which preset this piece of glass is drawn in. Tune presets in the Liquid Glass story." }
+    if id.hasPrefix("cb.glass.") { return "Draws it in this preset, here and in the app." }
     if id.hasPrefix("cb.token.") { return tokens.first { "cb.token.\($0.name)" == id }?.help }
     return controls.first { "cb.\($0.key)" == id }?.help ?? PanelHelp.browser(id)
   }
@@ -428,12 +450,14 @@ final class ComponentBrowser {
   // MARK: Frames
 
   func advance(dtMs: Double) -> Bool {
-    let playing = showsMotion ? motion.advance(dtMs: dtMs) : story?.advance(dtMs: dtMs * speed) ?? false
+    let playing = showsMotion ? motion.advance(dtMs: dtMs)
+      : showsGlass ? glass.advance(dtMs: dtMs) : story?.advance(dtMs: dtMs * speed) ?? false
     return help.advance(dtMs: dtMs) || playing
   }
 
   func tokensChanged() {
     for story in stories.values { story.tokensChanged() }
+    glass.tokensChanged()
   }
 
   // MARK: Input
@@ -466,6 +490,11 @@ final class ComponentBrowser {
   private var panelHits: [DialHit] { hits + (showsMotion ? motion.lastHits : showsGlass ? glass.hits : []) }
 
   /// A press no control took: on a story's stage, or what the Motion and Liquid Glass stories drag.
+  /// A press with Option held: what moves a component on the Liquid Glass canvas.
+  func beginMove(at point: CGPoint, in area: CGRect) -> Bool {
+    showsGlass && !sidebar(in: area).contains(point) && glass.beginMove(at: point)
+  }
+
   private func press(at point: CGPoint, in area: CGRect) -> Bool {
     if showsGlass, !sidebar(in: area).contains(point) {
       return glass.pointerDown(at: point, in: storyArea(in: area)) || area.contains(point)
@@ -593,7 +622,9 @@ final class ComponentBrowser {
       return true
     }
     if showsGlass {
-      guard glass.isEditingText, event.keyCode == InputMap.escapeKeyCode else { return false }
+      guard glass.isEditingText else { return glass.key(event) }
+      let ends = [InputMap.escapeKeyCode, InputMap.returnKeyCode, InputMap.enterKeyCode].contains(event.keyCode)
+      guard ends else { return false }
       glass.endEditingText()
       return true
     }
@@ -736,6 +767,7 @@ final class ComponentBrowser {
   private func show(_ id: String) {
     guard id != storyID, infos.contains(where: { $0.id == id }) else { return }
     story?.leave()
+    if showsGlass { glass.leave() }
     zoom.reset()
     storyID = id
     revealing = id
@@ -754,6 +786,14 @@ final class ComponentBrowser {
       openFolders.formSymmetricDifference([String(id.dropFirst("cb.folder.".count))])
       return
     }
+    if id.hasPrefix("cb.glass.") {
+      let parts = id.dropFirst("cb.glass.".count).split(separator: ".", maxSplits: 1)
+      if parts.count == 2, let surface = GlassSurface(rawValue: String(parts[0])) {
+        GlassPresetLibrary.shared.assign(String(parts[1]), to: surface)
+        status = nil
+      }
+      return
+    }
     if id.hasPrefix("cb.open.") {
       openRows.formSymmetricDifference([String(id.dropFirst("cb.open.".count))])
       return
@@ -764,8 +804,16 @@ final class ComponentBrowser {
     case "cb.redo": revisit(history.redo)
     case "cb.save":
       do {
-        try TokenLibrary.shared.save(AppTokens.all)
-        status = "Saved to component-tokens.json"
+        var files: [String] = []
+        if !tokens.isEmpty {
+          try TokenLibrary.shared.save(AppTokens.all)
+          files.append("component-tokens.json")
+        }
+        if story?.glassSurfaces.isEmpty == false {
+          try GlassPresetLibrary.shared.saveAssignments()
+          files.append("glass-presets.json")
+        }
+        status = "Saved to \(files.joined(separator: " and "))"
       } catch {
         status = "Couldn't save: \(error.localizedDescription)"
       }
@@ -779,6 +827,7 @@ final class ComponentBrowser {
       }
     case "cb.reset":
       for token in tokens { TokenLibrary.shared.reset(token) }
+      for surface in story?.glassSurfaces ?? [] { GlassPresetLibrary.shared.assign(surface.defaultPreset, to: surface) }
       status = nil
     default:
       story?.set(String(id.dropFirst("cb.".count)), to: 1)

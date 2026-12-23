@@ -279,3 +279,5 @@ blur on small groups.
     they show on the canvas, so they take presses at any zoom (`RenderContext.zoomed` is public).
 62. **`ZeroKitCanvasView.reduceMotionOverride`** stands in for the system's Reduce Motion setting. The
     gallery's check turns it off, since it times fades and GitHub's Macs have the setting on.
+63. **`textEditor` takes `glassShadows`** (`TextEditorStyle.glassShadows`), the drop shadows its glass casts, so
+    a glass field can follow a preset that has them.

@@ -165,6 +165,8 @@ final class PageController: ZeroKitPageController {
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
     if page.isPlaygroundActive {
+      // Option takes hold of a component to move it, before its own parts hear of the press.
+      if modifiers.contains(.option), page.playgroundBeginMove(at: pointPt) { return true }
       // A story's parts first: its menus take their own presses.
       if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) { return true }
       if page.playgroundPointerDown(at: pointPt) {

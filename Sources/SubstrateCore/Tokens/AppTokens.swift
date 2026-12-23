@@ -53,13 +53,11 @@ public enum AppTokens {
                                          help: "The width of the agent and clear buttons.")
     public static let bottomInset = Token("selectionBar.bottomInset", "Bottom inset", 16, 0...48,
                                           help: "How far the bar floats above the panel's bottom edge. It shows on the page, not here.")
-    public static let shadow = Token("selectionBar.shadow", "Shadow", 0, 0...0.3, step: 0.01, unit: "",
-                                     help: "How dark the floating shadow under the bar is. The open period select uses 0.12.")
     public static let hoverInk = Token("selectionBar.hoverInk", "Hover ink", 0, 0...0.2, step: 0.01, unit: "",
                                        help: "How much a button darkens under the pointer.")
 
     public static let all: [Token] = [
-      height, padding, countPadding, gap, buttonHeight, actionsWidth, iconButton, bottomInset, shadow, hoverInk,
+      height, padding, countPadding, gap, buttonHeight, actionsWidth, iconButton, bottomInset, hoverInk,
     ]
   }
 
@@ -104,14 +102,12 @@ public enum AppTokens {
     public static let drift = Token("menu.drift", "Row drift", 4, 0...24, help: "How far rows travel as they fade in and out.")
     public static let stagger = Token("menu.stagger", "Stagger", 25, 0...120, unit: "ms",
                               help: "How long after one row the next starts to show.")
-    public static let shadow = Token("menu.shadow", "Shadow", 0.12, 0...0.3, step: 0.01, unit: "",
-                              help: "How dark the shadow under an open menu is.")
     public static let veil = Token("menu.veil", "Veil", 0.6, 0...1, step: 0.05, unit: "",
                               help: "How much of the canvas colour lies behind the rows, so the page under the glass doesn't get in their way. 0 is the bare glass.")
     public static let disabled = Token("menu.disabled", "Dimmed row", 0.4, 0.1...1, step: 0.05, unit: "",
                               help: "How strong a row you can't pick yet is.")
 
-    public static let all: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, offset, drift, stagger, shadow, veil, disabled]
+    public static let all: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, offset, drift, stagger, veil, disabled]
   }
 
   /// What the ⌘ Actions palette adds to a menu.

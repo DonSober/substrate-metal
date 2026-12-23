@@ -44,7 +44,17 @@ hover and tooltip.
   Escape leaves it. Values stay in the slider's range but can fall between its steps.
 - Hold S to see the saved values. A press goes back to the tuned ones.
 
-What the canvas shows (a story's Content, the glass story's backdrop and pieces) isn't saved, so undo leaves
+**Glass presets (December 22, 2026).** A preset is a named glass style: material, up to two drop shadows and
+the merge distance. House, Floating and Pill are built in; Duplicate makes your own. Every piece of glass the
+app draws is a `GlassSurface`, drawn in the preset assigned to it.
+- Liquid Glass shows the app's glass controls and search, working, over the backdrop. Option-drag moves one.
+  Its panel picks a preset and tunes it. Its Save writes every preset and assignment.
+- Which preset a surface uses is picked in its component's Glass folder. That story's Save writes only the
+  assignments (and any new preset they name), so unsaved tuning stays unsaved.
+- To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
+  `Chrome.glassFaces`, and list it in its story's `glassSurfaces`.
+
+What the canvas shows (a story's Content, the glass story's backdrop and layout) isn't saved, so undo leaves
 it alone.
 
 To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
@@ -71,5 +81,5 @@ all connected in the app. StatsRow, DocCard and DocPage were dropped, so the gri
   after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.
 - The Stage folder: the canvas at 360, 520 or 680 pt or full width, Reduce Motion and Reduce Transparency.
   They hold for every component, start from the Mac's settings and aren't saved. Liquid Glass has Reduce
-  Transparency in its Glass folder. Read motion through `StoryEnvironment.reduceMotion` for a story to follow it.
+  Transparency in its Canvas folder. Read motion through `StoryEnvironment.reduceMotion` for a story to follow it.
 - Found at 360 pt: the period bar has no layout for that width, so New invoice covers the pager.

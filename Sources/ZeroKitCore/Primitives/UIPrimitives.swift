@@ -188,6 +188,7 @@ public extension RenderContext {
         multiline: Bool = true,
         isFocused: Bool = false,
         glass: GlassMaterial? = nil,
+        glassShadows: [LiquidFieldShadow] = [],
         drawsField: Bool = true,
         axRole: AXRole = .textArea,
         groupID: String? = nil,
@@ -213,7 +214,7 @@ public extension RenderContext {
             // The text alone: the caller's own surface is under it.
         } else if let glass {
             let radius = multiline ? 14 : Float(rect.height * 0.5)
-            addLiquidGlass(rect, radiusPt: radius, material: glass, clipPt: clipPt, layer: layer)
+            addLiquidGlass(rect, radiusPt: radius, material: glass, shadows: glassShadows, clipPt: clipPt, layer: layer)
             if isFocused {
                 addRect(rect, radiusPt: radius, fill: .zero, border: focusBorder, borderWidthPt: focusWidth ?? 1.8,
                         clipPt: clipPt, layer: layer)

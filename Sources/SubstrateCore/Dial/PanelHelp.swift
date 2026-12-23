@@ -4,7 +4,10 @@
 enum PanelHelp {
   static func glass(_ id: String) -> String? {
     if let knob = MaterialStage.knobs[id] { return knob.help }
-    if id.hasPrefix("gl.select.") { return "Selects this piece of glass and edits its preset. Drag it on the canvas to move it." }
+    if id.hasPrefix("gl.select.") { return "Edits this preset. Every surface drawn in it changes too." }
+    if id.hasPrefix("gl.removeShadow.") { return "Takes this shadow away." }
+    if id.hasPrefix("gl.shadow."), let knob = ShadowKnob.all.first(where: { id.hasSuffix(".\($0.key)") }) { return knob.help }
+    if id.hasPrefix("gl.show.") { return "Shows or hides this component on the canvas." }
     return glass[id]
   }
 
@@ -14,10 +17,19 @@ enum PanelHelp {
   static func browser(_ id: String) -> String? { browser[id] }
 
   private static let glass: [String: String] = [
-    "gl.save": "Writes both presets to glass-presets.json, which the app loads at launch.",
-    "gl.copy": "Copies both presets as JSON.",
-    "gl.reset": "Puts both presets back to their built-in values. The saved file stays until you save again.",
-    "gl.folder.glass": "The pieces of glass on the canvas, and the selected one's size.",
+    "gl.save": "Writes the presets to glass-presets.json, which the app loads at launch.",
+    "gl.copy": "Copies the presets as JSON.",
+    "gl.reset": "Puts the built-in presets back to their built-in values. Your own presets stay.",
+    "gl.folder.presets": "The named glass styles. Surfaces pick one in their component's story.",
+    "gl.new": "A new preset, starting as a copy of this one.",
+    "gl.delete": "Removes this preset. Surfaces that had it go back to their default.",
+    "gl.name": "The preset's name.",
+    "gl.folder.shadows": "Shadows the glass casts on what's under it.",
+    "gl.addShadow": "Adds a drop shadow.",
+    "gl.folder.merge": "How near pieces drawn as one group come before they flow together.",
+    "gl.merge": "Buttons closer than half of this join up.",
+    "gl.folder.canvas": "Which components are on the canvas.",
+    "gl.arrange": "Puts every component back where it started.",
     "gl.folder.backdrop": "What sits behind the glass: colour, text and an image.",
     "gl.folder.refraction": "How the glass bends and enlarges what's behind it.",
     "gl.folder.frost": "How blurred things look through the glass.",
@@ -27,14 +39,7 @@ enum PanelHelp {
     "gl.folder.tint": "A colour laid into the glass.",
     "gl.folder.rim": "The light along the glass's edge.",
     "gl.folder.bevel": "The thin dark line just outside the glass, and where the light comes from.",
-    "gl.add.house": "Adds a house: the lower surface, which holds pills.",
-    "gl.add.pill": "Adds a pill: the raised surface. Over a house, it bends the house too.",
     "gl.reduceTransparency": "Shows the glass as it is with Reduce Transparency on in System Settings: solid, with an outline. Starts at your Mac's setting.",
-    "gl.remove": "Removes the selected piece of glass.",
-    "gl.preset": "Which preset the selected piece is made of.",
-    "gl.width": "The selected piece's width.",
-    "gl.height": "The selected piece's height.",
-    "gl.radius": "The selected piece's corner radius, up to half its shorter side.",
     "gl.base": "Solid: one colour.\nGradient: from one colour to another.",
     "gl.axis": "Which way the gradient runs.",
     "gl.c1.l": "How light the first colour is.",
@@ -57,9 +62,8 @@ enum PanelHelp {
     "gl.imgX": "Moves the image sideways.",
     "gl.imgY": "Moves the image up or down.",
     "gl.imgOpacity": "How solid the image is.",
-    "gl.editing": "Which preset the controls below change. Every piece made of it changes too.",
     "gl.frostMacro": "0 is completely clear, 1 is regular frosted glass. Sets the blurs, the Face values and the edge bleed together, replacing your own changes to them.",
-    "gl.resetPreset": "Puts this preset back to its built-in values.",
+    "gl.resetPreset": "A built-in preset goes back to its built-in values; one of yours to its saved ones.",
     "gl.fringes": "Spectrum: every colour, with green and magenta on thin strokes.\nWarm/cool: only red to yellow and blue to cyan.\nNeeds Dispersion above 0.",
     "gl.lightAngle": "Where the light comes from: 0° is above, 90° the right.",
   ]

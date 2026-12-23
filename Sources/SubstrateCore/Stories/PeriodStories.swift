@@ -99,6 +99,7 @@ final class PeriodSelectStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: PeriodControl
   private var backdrop = StoryBackdrop.invoices
+  let glassSurfaces: [GlassSurface] = [.periodPanel, .periodList, .periodPill]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -154,6 +155,7 @@ final class PeriodBarStory: ComponentStory {
     pressedNew = id == HitID.newInvoice
     if let action = InputMap.action(forHit: id), !pressedNew { control.apply(action) }
   }
+  let glassSurfaces: [GlassSurface] = [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -224,6 +226,7 @@ final class LayoutToggleStory: ComponentStory {
   private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
     if let mode = LayoutMode.allCases.first(where: { HitID.layout($0) == id }) { set("layout", to: Double(mode.rawValue)) }
   }
+  let glassSurfaces: [GlassSurface] = [.layoutTray, .layoutIndicator]
 
   init(_ env: StoryEnvironment) {
     self.env = env

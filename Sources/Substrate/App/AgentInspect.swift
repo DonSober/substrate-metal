@@ -17,7 +17,7 @@ import ZeroKitMac
 //   {"op":"hover","x":700,"y":640} | {"op":"hover","id":"…"} | {"op":"hover","clear":true}
 //   {"op":"click","id":"…"} | {"op":"click","x":…,"y":…}   press and release, as the canvas does
 //   {"op":"diagnose_click","id":"…"}                 can that target be clicked? (no click)
-//   {"op":"drag","fromX":…,"fromY":…,"toX":…,"toY":…,"frames":30,"dir":"optional/frames"}
+//   {"op":"drag","fromX":…,"fromY":…,"toX":…,"toY":…,"frames":30,"option":false,"dir":"optional/frames"}
 //   {"op":"scroll","dy":300}                         a trackpad scroll, then its release
 //   {"op":"swipe","zone":"…","dx":-200}               a sideways swipe over a zone (heat map)
 //   {"op":"pinch","delta":1.0}                       a trackpad pinch at the pointer (1.0 doubles)
@@ -200,7 +200,8 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
         let dir = act["dir"] as? String
         let start = CGPoint(x: fx, y: fy)
         hover(start)
-        let held = controller.handlePointerDown(pointPt: start, clickCount: 1, modifiers: [])
+        let held = controller.handlePointerDown(pointPt: start, clickCount: 1,
+                                                modifiers: act["option"] as? Bool == true ? .option : [])
         for f in 0..<frames {
           let u = Double(f) / Double(frames - 1)
           let s = u * u * (3 - 2 * u)

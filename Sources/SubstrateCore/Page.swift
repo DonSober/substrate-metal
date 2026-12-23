@@ -622,6 +622,11 @@ public final class Page {
     browser.pointerDown(at: point, in: layout.panel)
   }
 
+  /// Option held: returns whether the press took hold of something the playground moves.
+  public func playgroundBeginMove(at point: CGPoint) -> Bool {
+    browser.beginMove(at: point, in: layout.panel)
+  }
+
   public func playgroundPointerDragged(to point: CGPoint) {
     browser.pointerDragged(to: point)
   }
