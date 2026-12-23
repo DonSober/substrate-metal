@@ -16,8 +16,8 @@ gallery and inspects the app, then says what failed and how to fix it. Run it be
 works. A Git hook runs it before every push. Never skip the hook, turn it off, or loosen a check to get
 through: fix the cause, or say what you couldn't fix.
 
-The same check runs in GitHub Actions on every pull request, as "Mac checks". The owner runs
-`tools/setup-github.sh` once to make `main` require it. Don't run that yourself.
+That hook is the gate, and GitHub's run a backup that stops no merge. Don't merge, or call work done, unless
+`tools/check.sh` passed here on that commit, with `main` merged in. The owner runs `tools/setup-github.sh`.
 
 ## Before you write any UI
 

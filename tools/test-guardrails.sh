@@ -181,7 +181,6 @@ esac
 answer() { [ -n "$1" ] || { echo "gh: HTTP 500" >&2; exit 1; }; echo "$1"; exit 0; }
 case "$1" in
   */rulesets*) [ "$RULESET" = none ] && exit 0; answer "$RULESET" ;;
-  */check-runs*) case "$3" in *"\"$JOB\""*) answer "$PASSED" ;; *) answer 0 ;; esac ;;
   */collaborators*) answer "$WRITERS" ;;
   repos/*) answer main ;;
 esac
@@ -189,9 +188,7 @@ exit 1
 GH
 chmod +x "$temp/gh/gh"
 export FAKE="$temp" PATH="$temp/gh:$PATH"
-# The name GitHub reports for the job, as the workflow has it.
-JOB="$(sed -n 's/^    name: //p' "$root/.github/workflows/check.yml")"
-export JOB RULESET=none PASSED=1 WRITERS=1
+export RULESET=none WRITERS=1
 payload() { python3 -c 'import json, sys
 rules = {r["type"]: r.get("parameters") for r in json.load(open(sys.argv[1]))["rules"]}
 print(eval(sys.argv[2], {}, rules))' "$temp/payload" "$1"; }
@@ -199,16 +196,14 @@ wrote() { cat "$temp/wrote" 2>/dev/null; rm -f "$temp/wrote"; }
 
 works "the ruleset is made" "$root/tools/setup-github.sh"
 is "as a new one" "$(wrote)" "POST repos/DonSober/substrate-metal/rulesets"
-is "requiring the job in check.yml, from GitHub Actions" \
-  "$(payload '[(c["context"], c["integration_id"]) for c in required_status_checks["required_status_checks"]]')" "[('$JOB', 15368)]"
+is "with a pull request and no force-push, and no check to wait for" \
+  "$(payload 'sorted(locals())')" "['deletion', 'non_fast_forward', 'pull_request']"
 is "one person can merge" "$(payload '(pull_request["required_approving_review_count"], pull_request["require_code_owner_review"])')" "(0, False)"
-is "no other workflow has a job by that name" "$(grep -l "name: $JOB\$" "$root"/.github/workflows/*.yml | wc -l | tr -d ' ')" 1
 
 RULESET=7 works "the ruleset is updated" "$root/tools/setup-github.sh"
 is "in place" "$(wrote)" "PUT repos/DonSober/substrate-metal/rulesets/7"
+is "without a check it required before" "$(payload '"required_status_checks" in locals()')" False
 RULESET="" stops "a failed look at the rulesets stops it" "Nothing was changed" "$root/tools/setup-github.sh"
-PASSED="" stops "so does a failed look at the checks" "Nothing was changed" "$root/tools/setup-github.sh"
-PASSED=0 stops "and a check that hasn't passed on main" "hasn't passed" "$root/tools/setup-github.sh"
 APPROVALS=1 stops "an approval nobody could give stops it" "nobody approves their own" "$root/tools/setup-github.sh"
 APPROVALS=x stops "and one that's no number" "must be a number" "$root/tools/setup-github.sh"
 is "nothing was written then" "$(wrote)" ""

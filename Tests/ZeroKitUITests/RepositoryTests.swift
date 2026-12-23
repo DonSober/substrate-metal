@@ -82,6 +82,7 @@ final class RepositoryTests: XCTestCase {
 
     let agents = try String(contentsOf: root.appendingPathComponent("AGENTS.md"), encoding: .utf8)
     XCTAssertTrue(agents.contains("Never skip the hook"), "AGENTS.md must forbid skipping the hook")
+    XCTAssertTrue(agents.contains("That hook is the gate"), "AGENTS.md must say that the local check decides, not GitHub's")
 
     let settings = try String(contentsOf: root.appendingPathComponent(".claude/settings.json"), encoding: .utf8)
     XCTAssertTrue(settings.contains("--no-veri*"), "The Claude settings must deny --no-verify, cut short as well")
@@ -98,9 +99,10 @@ final class RepositoryTests: XCTestCase {
     }
 
     let githubSetup = try String(contentsOf: root.appendingPathComponent("tools/setup-github.sh"), encoding: .utf8)
-    XCTAssertTrue(githubSetup.contains("required_status_checks"), "tools/setup-github.sh must require the check")
-    XCTAssertTrue(workflow.contains("name: Mac checks\n"), "The CI job must keep the name that tools/setup-github.sh requires")
-    XCTAssertTrue(githubSetup.contains("check=\"Mac checks\"\n"), "tools/setup-github.sh must require the CI job by its name")
+    for rule in ["deletion", "non_fast_forward", "pull_request"] {
+      XCTAssertTrue(githubSetup.contains("\"type\": \"\(rule)\""), "tools/setup-github.sh must keep the rule \(rule) on main")
+    }
+    XCTAssertFalse(githubSetup.contains("required_status_checks"), "GitHub's check is a backup, so no merge may wait for its queue")
   }
 
   // MARK: Reading the sources
