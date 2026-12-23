@@ -1,31 +1,137 @@
 #!/bin/bash
 # A thin git wrapper that refuses the usual ways to skip the pre-push check.
 # Put tools/bin first on PATH (see tools/setup.sh) so every shell and agent uses it.
+#
+# It stops slips, not someone set on getting past it: calling /usr/bin/git, an alias, or editing
+# .git/config all go around it. The check GitHub requires on main is what can't be skipped from here.
+# tools/test-guardrails.sh tests it. Runs in the bash 3.2 that macOS ships.
 
 set -u
-self_dir="$(cd "$(dirname "$0")" && pwd)"
 
+refuse_push() {
+  echo "Blocked by tools/bin/git: --no-verify skips the pre-push check." >&2
+  echo "Run tools/check.sh and push without it." >&2
+  exit 1
+}
+refuse_hooks() {
+  echo "Blocked by tools/bin/git: changing core.hooksPath turns off the pre-push check." >&2
+  echo "tools/setup.sh turns it on." >&2
+  exit 1
+}
+# Whether a setting, alone or as name=value, is core.hooksPath. Git ignores the case.
+is_hooks_path() {
+  case "$(printf '%s' "${1%%=*}" | tr '[:upper:]' '[:lower:]')" in
+    core.hookspath) return 0 ;;
+  esac
+  return 1
+}
+
+# Settings given through the environment.
+case "$(printf '%s' "${GIT_CONFIG_PARAMETERS:-}" | tr '[:upper:]' '[:lower:]')" in
+  *core.hookspath*) refuse_hooks ;;
+esac
+case "${GIT_CONFIG_COUNT:-}" in
+  '' | *[!0-9]*) ;;
+  *)
+    i=0
+    while [ "$i" -lt "$GIT_CONFIG_COUNT" ]; do
+      key="GIT_CONFIG_KEY_$i"
+      if is_hooks_path "${!key:-}"; then refuse_hooks; fi
+      i=$((i + 1))
+    done
+    ;;
+esac
+
+# The options before the command, then the command.
+command=""
+command_at=0
+takes=""
 for arg in "$@"; do
-  lower="$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')"
-  case "$lower" in
-    --no-verify)
-      echo "Blocked by tools/bin/git: --no-verify skips the pre-push check." >&2
-      echo "Run tools/check.sh and push without --no-verify." >&2
-      exit 1
-      ;;
-    *hookspath*)
-      echo "Blocked by tools/bin/git: changing core.hooksPath turns off the pre-push check." >&2
-      exit 1
+  command_at=$((command_at + 1))
+  if [ -n "$takes" ]; then
+    if [ "$takes" = setting ] && is_hooks_path "$arg"; then refuse_hooks; fi
+    takes=""
+    continue
+  fi
+  case "$arg" in
+    -c | --config-env) takes=setting ;;
+    --config-env=*) if is_hooks_path "${arg#--config-env=}"; then refuse_hooks; fi ;;
+    -C | --git-dir | --work-tree | --namespace | --super-prefix | --attr-source) takes=value ;;
+    -*) ;;
+    *)
+      command="$arg"
+      break
       ;;
   esac
 done
 
-# Find the real git without recursing into this wrapper.
+# Refuses `git config` when it would change core.hooksPath to anything but .githooks. Reading it is fine.
+check_config() {
+  local arg skip="" reads="" removes="" count=0 first="" second="" third=""
+  shift "$command_at"
+  for arg in "$@"; do
+    if [ -n "$skip" ]; then
+      skip=""
+      continue
+    fi
+    case "$arg" in
+      -f | --file | --blob | -t | --type | --default | --comment | --value | --url) skip=yes ;;
+      --get*) reads=yes ;;
+      --un* | --rem* | --ren*) removes=yes ;;
+      -*) ;;
+      *)
+        count=$((count + 1))
+        case "$count" in
+          1) first="$arg" ;;
+          2) second="$arg" ;;
+          3) third="$arg" ;;
+        esac
+        ;;
+    esac
+  done
+  [ -z "$reads" ] || return 0
+  case "$first" in
+    get | list) return 0 ;;
+    set)
+      first="$second"
+      second="$third"
+      count=$((count - 1))
+      ;;
+    unset | remove-section | rename-section)
+      removes=yes
+      first="$second"
+      ;;
+  esac
+  if [ -n "$removes" ]; then
+    if is_hooks_path "$first" || [ "$first" = core ]; then refuse_hooks; fi
+  elif is_hooks_path "$first" && [ "$count" -gt 1 ] && [ "$second" != .githooks ]; then
+    refuse_hooks
+  fi
+}
+
+check_push() {
+  local arg
+  shift "$command_at"
+  for arg in "$@"; do
+    # Git takes an option cut short, as long as only one fits.
+    case "$arg" in
+      --) return 0 ;;
+      --no-veri | --no-verif | --no-verify) refuse_push ;;
+    esac
+  done
+}
+
+case "$command" in
+  push) check_push "$@" ;;
+  config) check_config "$@" ;;
+esac
+
+# Find the real git: past this folder however PATH spells it, and past another clone's copy of it.
 old_ifs=$IFS
 IFS=:
 for dir in $PATH; do
   [ -n "$dir" ] || continue
-  [ "$dir" = "$self_dir" ] && continue
+  [ ! -f "$dir/../setup-github.sh" ] || continue
   if [ -x "$dir/git" ]; then
     IFS=$old_ifs
     exec "$dir/git" "$@"

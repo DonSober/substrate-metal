@@ -14,7 +14,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  mac:
+    # tools/setup-github.sh requires the job by this name, so no other job may have it.
+    name: Mac checks
     runs-on: macos-latest
     timeout-minutes: 30
     steps:

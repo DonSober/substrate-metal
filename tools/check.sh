@@ -1,5 +1,6 @@
 #!/bin/bash
-# Checks the repository: builds, runs the tests, plays input through the gallery, inspects the app.
+# Checks the repository: tests the guardrails, builds, runs the tests, plays input through the gallery and
+# inspects the app.
 # Prints one line a step, and for a step that fails, what failed and what to do about it.
 #
 #     tools/check.sh
@@ -55,7 +56,16 @@ for check in checks:
 PY
 }
 
-# 1. Build. Nothing else can run without it.
+# 1. The hook, the git wrapper and the setup scripts, on throwaway repositories.
+if tools/test-guardrails.sh >"$logs/guardrails.log" 2>&1; then
+  pass "guardrails"
+else
+  fail "guardrails" guardrails
+  grep -E '^FAIL' "$logs/guardrails.log" | head -20 | indent
+  hint "the script it names, not the test. Everything: $logs/guardrails.log"
+fi
+
+# 2. Build. Nothing after it can run without it.
 if swift build >"$logs/build.log" 2>&1; then
   pass "build"
 else
@@ -68,7 +78,7 @@ else
 fi
 bin="$(swift build --show-bin-path 2>/dev/null)"
 
-# 2. Tests.
+# 3. Tests.
 if swift test >"$logs/test.log" 2>&1; then
   pass "tests"
 else
@@ -83,7 +93,7 @@ if [ -n "$skipped" ]; then
   echo "$skipped" | indent
 fi
 
-# 3. The gallery: real pointer, key and VoiceOver input through a canvas.
+# 4. The gallery: real pointer, key and VoiceOver input through a canvas.
 if "$bin/ZeroKitUIGallery" --check >"$logs/gallery.json" 2>"$logs/gallery.err"; then
   pass "gallery"
 else
@@ -97,7 +107,7 @@ else
   fi
 fi
 
-# 4. The app, rendered off screen.
+# 5. The app, rendered off screen.
 inspect() { "$bin/Substrate" --agent-inspect --assert-invariants >"$logs/app.json" 2>"$logs/app.err"; }
 if inspect; then
   pass "app"
