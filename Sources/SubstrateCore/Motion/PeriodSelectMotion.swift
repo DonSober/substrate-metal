@@ -142,7 +142,8 @@ struct PeriodSelectMotion {
           rowOpacity[row].animate(to: 1, spec: .tween(120, .easeOut), holdsFirstFrame: false)
           rowDrift[row].snap(to: 0)
         } else {
-          let spec = AppMotion.selectRowIn.spec.delayed(by: 40 + distance * 45)
+          let spec = AppMotion.selectRowIn.spec.delayed(by: AppTokens.PeriodSelect.delay.value
+                                                                + distance * AppTokens.PeriodSelect.stagger.value)
           rowOpacity[row].animate(to: 1, spec: spec, holdsFirstFrame: false)
           rowDrift[row].snap(to: drift)
           rowDrift[row].animate(to: 0, spec: spec, holdsFirstFrame: false)

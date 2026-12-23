@@ -61,14 +61,18 @@ final class StatusIconStory: ComponentStory {
   let info = StoryInfo(id: "statusIcon", name: "StatusIcon", tier: .primitive,
                        description: "An invoice's status, as the table's Status cell draws it.")
   private var labels = true
+  private var icons = tones.map(StatusSwap.init)
 
   let swaps = Swaps(inks: [AppTokens.Inks.statusQuiet])
 
   var controls: [StoryControl] {
-    [.toggle("labels", "Labels", labels, help: "Shows the status's name beside its icon.")]
+    [
+      .toggle("labels", "Labels", labels, help: "Shows the status's name beside its icon."),
+      .button("swap", "Play swap", help: "Shrinks each icon away and grows it back, as when a row's status changes."),
+    ]
   }
 
-  var tokens: [Token] { [AppTokens.DocRow.statusIcon, AppTokens.DocRow.statusGap] }
+  var tokens: [Token] { [AppTokens.DocRow.statusIcon, AppTokens.DocRow.statusGap, AppTokens.DocRow.statusScale] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -76,7 +80,21 @@ final class StatusIconStory: ComponentStory {
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.inline] }
-  func set(_ key: String, to value: Double) { labels = value == 1 }
+  var motions: [MotionPreset] { [AppMotion.statusOut, AppMotion.statusIn] }
+
+  func set(_ key: String, to value: Double) {
+    if key == "swap" {
+      for (i, tone) in Self.tones.enumerated() { icons[i].show(tone, animate: true) }
+    } else {
+      labels = value == 1
+    }
+  }
+
+  func advance(dtMs: Double) -> Bool {
+    var moving = false
+    for i in icons.indices { moving = icons[i].advance(dtMs: dtMs) || moving }
+    return moving
+  }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     typealias M = DocTableMetrics
@@ -87,7 +105,8 @@ final class StatusIconStory: ComponentStory {
     for (i, tone) in Self.tones.enumerated() {
       let (color, opacity) = RowParts.statusInk(tone)
       ctx.drawSymbol(Icon.status(tone).symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(stage.midY),
-                     pointSize: M.statusIcon, color: color, opacity: opacity)
+                     pointSize: M.statusIcon, drawScale: Float(icons[i].scale.value), color: color,
+                     opacity: opacity * Float(icons[i].opacity.value))
       ctx.drawText(names[i], xPt: Float(x + M.statusIcon + M.statusGap),
                    yPt: Float(M.inline.top(centringCapsOn: stage.midY, scale: CGFloat(ctx.scale))), role: M.inline.role,
                    sizePt: M.inline.size, color: color, opacity: opacity, features: M.inline.features)

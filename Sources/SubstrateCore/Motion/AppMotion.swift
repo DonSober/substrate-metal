@@ -45,6 +45,8 @@ public enum AppMotion {
   // Rows.
   public static let rowHoverGlide = MotionPreset("row.hoverGlide", group: "Row hover", label: "Glide", .tween(180, standard))
   public static let rowHoverFade = MotionPreset("row.hoverFade", group: "Row hover", label: "Fade", .tween(120, cssEase))
+  /// Behind every small hover: rail items, the selection bar's and filter bar's buttons, Show more.
+  public static let hoverFade = MotionPreset("hover.fade", group: "Button hover", label: "Fade", .tween(120, cssEase))
   public static let statusOut = MotionPreset("rowMorph.statusOut", group: "Row morph", label: "Status out", .tween(100, .cubicBezier(0.4, 0, 1, 1)))
   public static let statusIn = MotionPreset("rowMorph.statusIn", group: "Row morph", label: "Status in", .spring(visualDuration: 0.25, bounce: 0.2))
   public static let ringSweep = MotionPreset("rowMorph.ringSweep", group: "Row morph", label: "Ring sweep", .tween(600, .cubicBezier(0.41, -0.5, 0.61, 1.46)))
@@ -82,7 +84,7 @@ public enum AppMotion {
   public static let all: [MotionPreset] = [
     reshape, layoutToggle, barLabels, barRange, selectMorph, selectFollow, selectRowIn, selectInk, selectIcon,
     menuMorph, menuFollow, menuPillFade, menuRowIn, menuFade, filterReshape, filterFade, headerFollow, headerFillIn, headerFillOut, headerFade, sortQuick, sortTurn, sortGlyphFade,
-    rowHoverGlide, rowHoverFade, statusOut, statusIn, ringSweep, letters, rowBatch, sectionFold, columnSettle, columnSettleResize,
+    rowHoverGlide, rowHoverFade, hoverFade, statusOut, statusIn, ringSweep, letters, rowBatch, sectionFold, columnSettle, columnSettleResize,
     selectionEnter, selectionExit, selectionFade,
     tilePop, tileRest, tipLift, tipIn, tipOut, tipGlide, brushGrip, scrollTo, scrollBounceBack,
   ]
@@ -98,7 +100,7 @@ public enum AppMotion {
       (.morph, [reshape, layoutToggle, selectMorph, menuMorph, selectIcon, statusIn, letters, sortTurn, ringSweep, filterReshape, barLabels, barRange, selectInk, sortQuick]),
       (.enter, [selectRowIn, menuRowIn, selectionEnter, tipIn, headerFillIn, tilePop, tipLift, brushGrip]),
       (.exit, [selectionExit, tipOut, headerFillOut, statusOut, tileRest]),
-      (.fade, [menuPillFade, menuFade, filterFade, headerFade, sortGlyphFade, rowHoverFade, selectionFade]),
+      (.fade, [menuPillFade, menuFade, filterFade, headerFade, sortGlyphFade, rowHoverFade, hoverFade, selectionFade]),
       (.settle, [rowBatch, sectionFold, columnSettle, columnSettleResize, scrollTo, scrollBounceBack]),
     ]
     return jobs.first { $0.1.contains { $0.name == name } }?.0

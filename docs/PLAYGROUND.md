@@ -54,6 +54,11 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   (`AppMotion.job(of:)`: give a new one a job); ⌘-click the component to list only what it plays. Tune
   together moves every transition set exactly as the picked one is. `StoryOwnershipTests` checks that each
   transition has a job and a component with a `demo()` for it.
+- How far, how small and how much later things move are sizes, tuned in the component that moves: Travel and
+  Away size in SelectionBar, Hidden row size and Folded size in DocTable, Swap size in StatusIcon, Row delay and
+  Stagger in PeriodSelect, Letter stagger and spread in DocRow (headings use them too). Play them from the same
+  panel: Next invoice in DocRow, Play swap in StatusIcon.
+- The fade behind every small hover (`HoverFades`) is the transition `hover.fade`, apart from Row hover's Fade.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).
 

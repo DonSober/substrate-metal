@@ -17,14 +17,16 @@ struct SelectionBarMotion {
   /// `{ duration: 0.15, ease: "easeOut" }`, with reduced motion.
   static var fade: MotionTransition { AppMotion.selectionFade.transition }
   /// Where it comes from and goes to: `{ opacity: 0, y: 12, scale: 0.96 }`.
-  static let awayY = 12.0
-  static let awayScale = 0.96
+  static var awayY: Double { AppTokens.SelectionBar.travel.value }
+  static var awayScale: Double { AppTokens.SelectionBar.awayScale.value }
 
   /// Shown, or still leaving.
   private(set) var isDocked = false
   /// The count it shows; held while it leaves rather than dropping to 0.
   private(set) var count = 0
   private var isLeaving = false
+  /// The last exit moved it, so it rests off the page at the away pose.
+  private var isAway = false
   private var opacityValue = MotionValue(1)
   private var yValue = MotionValue(0)
   private var scaleValue = MotionValue(1)
@@ -37,6 +39,12 @@ struct SelectionBarMotion {
     if selected > 0 {
       count = selected
       guard !isDocked || isLeaving else { return }
+      if !isDocked, isAway {
+        // The away pose may have been tuned since it left.
+        yValue.snap(to: Self.awayY)
+        scaleValue.snap(to: Self.awayScale)
+      }
+      isAway = false
       isDocked = true
       isLeaving = false
       let transition = reduceMotion ? Self.fade : Self.enter
@@ -48,6 +56,7 @@ struct SelectionBarMotion {
       if reduceMotion {
         opacityValue.animate(to: 0, with: Self.fade, holdsFirstFrame: false)
       } else {
+        isAway = true
         opacityValue.animate(to: 0, with: Self.exit, holdsFirstFrame: false)
         yValue.animate(to: Self.awayY, with: Self.exit, holdsFirstFrame: false)
         scaleValue.animate(to: Self.awayScale, with: Self.exit, holdsFirstFrame: false)

@@ -11,6 +11,8 @@ struct DocRowStoryState {
   var selecting: Bool
   /// The row hovered (by the pointer, or forced by the Hovered control).
   var hovered: Int?
+  /// Each row's morph, while its invoice changes.
+  var morphs: [RowMorph] = []
 }
 
 @MainActor
@@ -24,6 +26,8 @@ final class DocRowStory: ComponentStory {
   private var selecting = false
   private var forceHover = false
   private var rowRects: [CGRect] = []
+  /// Each row morphing to the next invoice; empty until Next is pressed.
+  private var morphs: [RowMorph] = []
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -46,6 +50,7 @@ final class DocRowStory: ComponentStory {
     return [
       .slider("doc", "Invoice", Double(docIndex), 0...Double(max(0, env.docs.count - 1)),
               help: "The first invoice shown.") { _ in first?.number ?? "—" },
+      .button("next", "Next invoice", help: "Morphs each row into the invoice after it, as when a table's rows change."),
       .slider("rows", "Rows", Double(rowCount), 1...6, help: "How many invoices show."),
       .toggle("selecting", "Selecting", selecting, help: "Shows every row's checkbox, as when picking several."),
       .toggle("hovered", "Hovered", forceHover, help: "Draws the first row as if the pointer were on it."),
@@ -64,11 +69,30 @@ final class DocRowStory: ComponentStory {
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
+  var motions: [MotionPreset] { [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep] }
+
+  private func showNext() {
+    guard !env.docs.isEmpty else { return }
+    if morphs.isEmpty { morphs = docs.map(RowMorph.init) }
+    docIndex = (docIndex + 1) % env.docs.count
+    for (i, doc) in docs.enumerated() { morphs[i].show(doc, animate: !env.reduceMotion(), measurer: env.measurer) }
+  }
+
+  func advance(dtMs: Double) -> Bool {
+    var moving = false
+    for i in morphs.indices where morphs[i].isMoving { moving = morphs[i].advance(dtMs: dtMs) || moving }
+    return moving
+  }
 
   func set(_ key: String, to value: Double) {
     switch key {
-    case "doc": docIndex = Int(value)
-    case "rows": rowCount = Int(value)
+    case "doc":
+      docIndex = Int(value)
+      morphs = []
+    case "next": showNext()
+    case "rows":
+      rowCount = Int(value)
+      morphs = []
     case "selecting": selecting = value == 1
     case "hovered": forceHover = value == 1
     case "selected":
@@ -81,7 +105,7 @@ final class DocRowStory: ComponentStory {
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let hovered = pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } } ?? (forceHover ? 0 : nil)
     rowRects = env.drawRows(ctx, stage, DocRowStoryState(docs: docs, selected: selected, selecting: isSelecting,
-                                                         hovered: hovered), rows)
+                                                         hovered: hovered, morphs: morphs), rows)
   }
 
   /// A press on a row's lead track (its checkbox), or on any row while selecting, toggles it.
@@ -128,11 +152,15 @@ final class SelectionBarStory: ComponentStory {
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }
-  var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade] }
+  var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade, AppMotion.hoverFade] }
   /// The fade is what reduced motion plays in place of the springs.
   private var demoesFade = false
   func demo(_ transition: String) -> [DemoStep] {
     demoesFade = transition == AppMotion.selectionFade.name
+    if transition == AppMotion.hoverFade.name {
+      return [DemoStep(0) { [unowned self] in set("shown", to: 1) }]
+        + hoverDemo([HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]) { [unowned self] in hover.hover($0) }
+    }
     return [(0.0, 1), (400, 0), (1100, 1), (2000, 0), (2700, 1)].map { at, shown in
       DemoStep(at) { [unowned self] in set("shown", to: Double(shown)) }
     }

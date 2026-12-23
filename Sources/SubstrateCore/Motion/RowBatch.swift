@@ -10,7 +10,7 @@ struct RowBatch {
   /// A full batch's starts spread linearly over 0.2 s.
   static var staggerMs: Double { AppTokens.DocTable.stagger.value }
   /// A hidden row's scale.
-  static let hiddenScale = 0.96
+  static var hiddenScale: Double { AppTokens.DocTable.batchScale.value }
 
   /// Rows shown before the change, and after.
   let from: Int

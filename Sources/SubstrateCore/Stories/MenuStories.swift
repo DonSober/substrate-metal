@@ -156,9 +156,15 @@ final class FilterMenuStory: ComponentStory {
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
   /// Not the pill fade: its pill rests on the button's row rather than fading out.
-  var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } }
+  var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } + [AppMotion.hoverFade] }
   func demo(_ transition: String) -> [DemoStep] {
-    [DemoStep(0) { [unowned self] in set("clear", to: 1) }] + control.demo(transition, .filter)
+    if transition == AppMotion.hoverFade.name {
+      return [DemoStep(0) { [unowned self] in
+        set("open", to: 0)
+        set("clear", to: 1)
+      }] + hoverDemo([HitID.filter]) { [unowned self] in hover.hover($0) }
+    }
+    return [DemoStep(0) { [unowned self] in set("clear", to: 1) }] + control.demo(transition, .filter)
   }
   var note: String? {
     let on = control.state.statuses
@@ -229,11 +235,15 @@ final class FilterChipStory: ComponentStory {
     return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.hairline), .strength(P.group)]
   }
   var styles: [TextToken] { [AppTokens.Text.chip] }
-  var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade] }
+  var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade, AppMotion.hoverFade] }
 
   /// Chips coming and going.
   func demo(_ transition: String) -> [DemoStep] {
-    [(0.0, 1), (500, 4), (1200, 2), (1900, 3)].map { at, chips in
+    if transition == AppMotion.hoverFade.name {
+      return [DemoStep(0) { [unowned self] in set("chips", to: 3) }]
+        + hoverDemo([HitID.filterClear, HitID.filter]) { [unowned self] in hover.hover($0) }
+    }
+    return [(0.0, 1), (500, 4), (1200, 2), (1900, 3)].map { at, chips in
       DemoStep(at) { [unowned self] in set("chips", to: Double(chips)) }
     }
   }
@@ -378,8 +388,12 @@ final class CommandsStory: ComponentStory {
   var parts: [String] { ["filterMenu", "selectionBar"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
-  var motions: [MotionPreset] { menuMotions }
-  func demo(_ transition: String) -> [DemoStep] { control.demo(transition, .commands) }
+  var motions: [MotionPreset] { menuMotions + [AppMotion.hoverFade] }
+  func demo(_ transition: String) -> [DemoStep] {
+    guard transition == AppMotion.hoverFade.name else { return control.demo(transition, .commands) }
+    return [DemoStep(0) { [unowned self] in set("open", to: 0) }]
+      + hoverDemo([HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]) { [unowned self] in hover.hover($0) }
+  }
   var note: String? { control.last }
 
   func set(_ key: String, to value: Double) {
