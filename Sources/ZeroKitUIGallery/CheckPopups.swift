@@ -92,7 +92,8 @@ extension CheckRun {
     equal("a toast over it is announced", spoken, ["File moved. It's in Archive now"])
     equal("and exposed beside it", exposed, ["dialog/content", "toasts/region"])
     try click("toasts/action:\(toast)")
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    equal("a press starts its action, which holds it open", page.toasts.state.held, [toast])
+    try wait { page.toaster.toasts.isEmpty }
     try frames(0.2)
     equal("its action runs", page.presses, ["undo"])
     expect("it closes, and the dialog doesn't", page.toaster.toasts.isEmpty && page.dialog.api.isOpen)
@@ -116,8 +117,7 @@ extension CheckRun {
     try click("alert/close:delete")
     equal("a button's action is pending", page.alert.state.pending, "delete")
     equal("and neither can be pressed", ["cancel", "delete"].map { element("alert/close:\($0)")?.isAccessibilityEnabled() }, [false, false])
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
-    try frames()
+    try wait { !page.alert.api.isOpen }
     expect("once it's done the dialog closes", page.isFileDeleted && !page.alert.api.isOpen)
     equal("focus returns", focused, "alert/trigger")
   }

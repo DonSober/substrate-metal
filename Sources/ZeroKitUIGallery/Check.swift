@@ -76,6 +76,14 @@ final class CheckRun {
     _ = page.step(dt: 1 / 120, viewportPt: canvas.bounds.size, now: now)
   }
 
+  /// Lets an action's task run, for as long as it takes and no longer. The first one on a slow Mac takes
+  /// longer than most. What hasn't happened in five seconds never will, and fails the check that follows.
+  func wait(until isDone: () -> Bool) throws {
+    let limit = Date(timeIntervalSinceNow: 5)
+    while !isDone(), Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    try frames()
+  }
+
   /// Events as AppKit delivers them.
   func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ modifiers: NSEvent.ModifierFlags = [], clicks: Int = 1) {
     let event = NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: modifiers, timestamp: 0,
