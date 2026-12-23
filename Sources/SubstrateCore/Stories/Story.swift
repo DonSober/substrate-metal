@@ -6,6 +6,7 @@ import ZeroKitUIAdapter
 
 /// The playground's tiers, in the sidebar's order (`playground/registry.ts`).
 enum StoryTier: String, CaseIterable {
+  case system = "System"
   case primitive = "Primitive"
   case component = "Component"
   case composite = "Composite"
@@ -102,7 +103,7 @@ struct StoryEnvironment {
   let drawRows: (RenderContext, CGRect, DocRowStoryState, PageControls?) -> [CGRect]
   /// The renderer the stories' parts go through.
   let ui: ZeroKitRenderer
-  /// Before every `HitID` a story makes, so a second copy of it (on the Liquid Glass canvas) has
+  /// Before every `HitID` a story makes, so a second copy of it (on a view's canvas) has
   /// its own parts.
   var idPrefix = ""
 }
@@ -159,6 +160,12 @@ protocol ComponentStory: AnyObject {
   /// It was just picked.
   func shown()
   func endTextEditing()
+  /// ⌘-clicked: returns whether it picked something, or let go of what was picked.
+  func select(at point: CGPoint) -> Bool
+  /// A number key let go.
+  func releaseKeys()
+  /// Controls outside its panel that the panel's help mode explains.
+  var stripControls: [DialControl] { get }
   /// Option held: returns whether the press took hold of something to move.
   func beginMove(at point: CGPoint, zoom: StageZoom) -> Bool
   /// Draws everything but the panel. Returns what there is to press.
@@ -207,6 +214,9 @@ extension ComponentStory {
   var note: String? { nil }
   var swaps: Swaps { Swaps() }
   func contentBounds(in stage: CGRect) -> CGRect? { nil }
+  func select(at point: CGPoint) -> Bool { false }
+  func releaseKeys() {}
+  var stripControls: [DialControl] { [] }
   func pointerMoved(to point: CGPoint?) {}
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}
@@ -218,20 +228,4 @@ extension ComponentStory {
   func advance(dtMs: Double) -> Bool { false }
   func tokensChanged() {}
   func leave() {}
-}
-
-/// What lies under a component that floats over the page: glass needs something to bend.
-enum StoryBackdrop: Int {
-  case canvas, invoices
-
-  static func control(_ value: StoryBackdrop) -> StoryControl {
-    .choice("behind", "Behind", ["Canvas", "Invoices"], value.rawValue,
-            help: "What's under the glass: the empty canvas, or a table of invoices.")
-  }
-
-  @MainActor
-  func draw(_ ctx: RenderContext, _ stage: CGRect, _ env: StoryEnvironment) {
-    guard self == .invoices else { return }
-    _ = env.drawRows(ctx, stage, DocRowStoryState(docs: Array(env.docs.prefix(6)), selected: [], selecting: false, hovered: nil), nil)
-  }
 }

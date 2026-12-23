@@ -1,6 +1,6 @@
 #!/bin/bash
-# Checks the repository: tests the guardrails, builds, runs the tests, plays input through the gallery and
-# inspects the app.
+# Checks the repository: tests the guardrails, builds, runs the tests, plays input through the gallery,
+# inspects the app and checks the playground's views.
 # Prints one line a step, and for a step that fails, what failed and what to do about it.
 #
 #     tools/check.sh
@@ -136,6 +136,15 @@ else
       hint "it stopped before it finished. Run: .build/debug/Substrate --agent-inspect --assert-invariants"
     fi
   fi
+fi
+
+# 6. The playground's views: a toggle brings pieces on to the canvas and never changes the panel.
+if python3 tools/check-playground.py "$bin/Substrate" >"$logs/playground.log" 2>&1; then
+  pass "playground"
+else
+  fail "playground" playground
+  head -10 "$logs/playground.log" | indent
+  hint "keep toggle state out of the view's panel sections. Everything: $logs/playground.log"
 fi
 
 echo

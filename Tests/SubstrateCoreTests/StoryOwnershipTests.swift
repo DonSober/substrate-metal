@@ -3,8 +3,8 @@ import ZeroKitCore
 import ZeroKitUIAdapter
 @testable import SubstrateCore
 
-/// Guards the playground's panels against what would go wrong without a sound: a size no panel can
-/// tune, or one that two of them do, and a "Made of" link that goes nowhere.
+/// Guards the playground against what would go wrong without a sound: a size no panel can tune, or
+/// one that two of them do, a "Made of" link that goes nowhere, and a piece of glass no view can show.
 @MainActor
 final class StoryOwnershipTests: XCTestCase {
   private final class Measurer: TextMeasuring {
@@ -35,6 +35,21 @@ final class StoryOwnershipTests: XCTestCase {
       for part in story.parts {
         XCTAssertTrue(ids.contains(part), "\(story.info.id) is made of \(part), which isn't a story")
       }
+    }
+  }
+
+  func testEveryViewKeepsItsLimits() {
+    for case let view as any SystemView in stories {
+      XCTAssertLessThanOrEqual(view.toggles.count, 6, "\(view.info.id) has too many toggles")
+      XCTAssertLessThanOrEqual(view.pieces.count, 8, "\(view.info.id) has too many pieces")
+    }
+  }
+
+  func testEveryPieceOfGlassCanBeBroughtOntoMaterial() {
+    let material = stories.compactMap { $0 as? MaterialView }.first
+    let shown = Set(material?.pieces.flatMap(\.surfaces) ?? [])
+    for surface in GlassSurface.allCases {
+      XCTAssertTrue(shown.contains(surface), "No piece on Material's canvas draws \(surface.rawValue)")
     }
   }
 }

@@ -13,7 +13,7 @@ the sizes in `ui.tokens` rather than your own numbers.
 `tools/setup.sh` turns on the pre-push hook, or fails and says why. It tells you to source `tools/env.sh`,
 which puts `tools/bin/git` first on PATH so the usual bypasses (`--no-verify`, changing `core.hooksPath`)
 are refused. `tools/check.sh` tests those guardrails, builds, runs the tests, plays input through the
-gallery and inspects the app, then says what failed and how to fix it. Run it before you say something
+gallery, inspects the app and checks the playground's views, then says what failed and how to fix it. Run it before you say something
 works. A Git hook runs it before every push. Never skip the hook, turn it off, or loosen a check to get
 through: fix the cause, or say what you couldn't fix.
 

@@ -1,10 +1,10 @@
 import CoreGraphics
 import ZeroKitCore
 
-/// One of the app's glass components on the Liquid Glass canvas: its own story, so it works as it
-/// does anywhere, drawn in a stage centred on the place it was put.
+/// One piece on a shared canvas: a component's own story, so it works as it does anywhere, drawn in
+/// a stage centred on the place it was put.
 @MainActor
-final class GlassCanvasItem {
+final class CanvasItem {
   let id: String
   let name: String
   let story: any ComponentStory
@@ -12,7 +12,12 @@ final class GlassCanvasItem {
   var center: CGPoint
   let home: CGPoint
   var isPlaced = false
+  /// Option-dragged from where it started.
+  var isMoved = false
   private var isHidden = false
+
+  /// The pieces of glass it draws.
+  var surfaces: [GlassSurface] { story.swaps.glass }
 
   init(_ story: any ComponentStory, named: String? = nil, at home: CGPoint) {
     id = story.info.id
@@ -60,20 +65,26 @@ final class GlassCanvasItem {
   }
 
   /// Every control and button the app draws in glass, and its search field.
-  static func all(_ env: StoryEnvironment) -> [GlassCanvasItem] {
-    var env = env
-    env.idPrefix = "glass."
+  static func controls(_ env: StoryEnvironment) -> [CanvasItem] {
     let period = PeriodBarStory(env), layout = LayoutToggleStory(env), search = SearchFieldStory(env)
     let filter = FilterMenuStory(env), selection = CommandsStory(env)
     filter.set("behind", to: Double(StoryBackdrop.canvas.rawValue))
     selection.set("behind", to: Double(StoryBackdrop.canvas.rawValue))
     selection.keepsSelection = true
     return [
-      GlassCanvasItem(period, at: CGPoint(x: 0.5, y: 0.16)),
-      GlassCanvasItem(search, at: CGPoint(x: 0.64, y: 0.34)),
-      GlassCanvasItem(layout, at: CGPoint(x: 0.16, y: 0.34)),
-      GlassCanvasItem(filter, at: CGPoint(x: 0.16, y: 0.50)),
-      GlassCanvasItem(selection, named: "Selection bar", at: CGPoint(x: 0.5, y: 0.86)),
+      CanvasItem(period, at: CGPoint(x: 0.5, y: 0.14)),
+      CanvasItem(search, at: CGPoint(x: 0.64, y: 0.3)),
+      CanvasItem(layout, at: CGPoint(x: 0.16, y: 0.3)),
+      CanvasItem(filter, at: CGPoint(x: 0.16, y: 0.46)),
+      CanvasItem(selection, named: "Selection bar", at: CGPoint(x: 0.5, y: 0.88)),
+    ]
+  }
+
+  /// An open menu and the heat map's tooltip, side by side.
+  static func popups(_ env: StoryEnvironment) -> [CanvasItem] {
+    [
+      CanvasItem(MenuPiece(env), at: CGPoint(x: 0.42, y: 0.6)),
+      CanvasItem(TooltipPiece(env), at: CGPoint(x: 0.72, y: 0.6)),
     ]
   }
 }

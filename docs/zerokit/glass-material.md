@@ -218,7 +218,7 @@ launch with the tokens and motion presets). The pill falls back to today's butto
 `GlassMaterial` is `Codable` and gains `setFrost(_:)`, which re-resolves every frost-driven value
 (`liquidField(frost:)` now ends with it; zero diff on the app's scenes).
 
-The lab is the **Liquid Glass** story in the component browser (third rail item), following the
+The lab is the **Material** view in the component browser (third rail item), following the
 SolidJS playground's shell; the old glass lab on the second rail item is gone. Its stage:
 
 - any number of glass elements (Add house, Add pill, Remove), each a liquid field in its preset's
@@ -238,7 +238,7 @@ now `glass-story`.
 **Since December 22, 2026** presets are named values, not the two-case enum above, and own their drop
 shadows and merge distance; surfaces are assigned to them (`GlassSurface`), and a surface that morphs
 (the period select opening, the ⌘ Actions palette growing out of the selection bar) mixes the two presets.
-The Liquid Glass story shows the app's components in place of loose glass elements. See
+The Material view shows the app's components in place of loose glass elements. See
 `docs/PLAYGROUND.md`.
 
 *5b, done, on the untuned presets* (decided December 21, 2026: carry on with the app, tune later).
@@ -334,5 +334,5 @@ Started December 21, 2026, after the period select moved onto the presets.
 
 **Left**
 
-- **Tune `.house` and `.pill`** in the Liquid Glass story, against the real components. On the light
+- **Tune `.house` and `.pill`** in the Material view, against the real components. On the light
   canvas the house is nearly white, so the pill stands out from it only by its rim and shadow.

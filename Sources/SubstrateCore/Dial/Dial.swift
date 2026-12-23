@@ -96,6 +96,10 @@ final class DialBuilder {
   /// The slider being typed into.
   private let entry: DialEntry?
   private let scale: CGFloat
+  /// The render layer it draws in: raised for a card that floats over a canvas.
+  var layer = RenderLayer.baseChrome
+  /// Off where a slider's value can't be typed into, as on such a card.
+  var typesValues = true
 
   init(ctx: RenderContext, x: CGFloat, width: CGFloat, top: CGFloat, clip: CGRect, hovered: String?,
        panel: PanelControls, pressed: String? = nil, entry: DialEntry? = nil, help: @escaping (String) -> String? = { _ in nil }) {
@@ -115,10 +119,10 @@ final class DialBuilder {
   // MARK: Panel
 
   /// The floating panel's card: white glass, a hairline and DialKit's soft shadow.
-  static func card(_ ctx: RenderContext, _ rect: CGRect) {
-    ctx.addSoftShadow(rect, radiusPt: DialStyle.panelRadius, sigmaPt: 10, offsetYPt: 4, color: DialStyle.shadow)
+  static func card(_ ctx: RenderContext, _ rect: CGRect, layer: RenderLayer = .baseChrome) {
+    ctx.addSoftShadow(rect, radiusPt: DialStyle.panelRadius, sigmaPt: 10, offsetYPt: 4, color: DialStyle.shadow, layer: layer)
     ctx.addRect(rect, radiusPt: DialStyle.panelRadius, fill: DialStyle.glass, border: DialStyle.border,
-                borderWidthPt: 1)
+                borderWidthPt: 1, layer: layer)
   }
 
   func space(_ h: CGFloat) { y += h }
@@ -143,7 +147,7 @@ final class DialBuilder {
   private func text(_ s: String, x: CGFloat, midY: CGFloat, size: CGFloat = 13, role: FontRole = .systemMedium,
                     color: SIMD4<Float>, maxWidth: CGFloat? = nil) {
     _ = ctx.drawText(s, xPt: Float(x), yPt: DialStyle.top(centringCapsOn: midY, size: size, scale: scale),
-                     role: role, sizePt: size, color: color, maxWidthPt: maxWidth, clipPt: clip)
+                     role: role, sizePt: size, color: color, maxWidthPt: maxWidth, clipPt: clip, layer: layer)
   }
 
   private func measure(_ s: String, size: CGFloat = 13, role: FontRole = .systemMedium) -> CGFloat {
@@ -174,12 +178,12 @@ final class DialBuilder {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.folderHeight)
     if isVisible(row) {
       if hovered == id {
-        ctx.addRect(row.insetBy(dx: -4, dy: 2), radiusPt: 5, fill: DialStyle.surface, opacity: 0.6, clipPt: clip)
+        ctx.addRect(row.insetBy(dx: -4, dy: 2), radiusPt: 5, fill: DialStyle.surface, opacity: 0.6, clipPt: clip, layer: layer)
       }
       text(title, x: x + 2, midY: row.midY, role: .systemSemibold, color: DialStyle.folderTitle)
       _ = ctx.drawSymbol(open ? "chevron.down" : "chevron.right", centerXPt: Float(row.maxX - 8),
                          centerYPt: Float(row.midY), pointSize: 10, role: .semibold, color: DialStyle.textTertiary,
-                         clipPt: clip)
+                         clipPt: clip, layer: layer)
     }
     explain(id, row)
     register(id, row, .button)
@@ -203,17 +207,17 @@ final class DialBuilder {
       let t = (value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound)
       let fillW = (row.width * CGFloat(max(0, min(1, t)))).rounded()
       ctx.addRect(row, radiusPt: DialStyle.radius, fill: isHover && !isActive ? DialStyle.surfaceHover : DialStyle.surface,
-                  clipPt: clip)
+                  clipPt: clip, layer: layer)
       if fillW > 0.5 {
         // `.dialkit-slider-fill` sits inside the rounded track (`overflow: hidden`).
         ctx.addRect(row, radiusPt: DialStyle.radius, fill: isActive ? DialStyle.borderHover : DialStyle.surfaceActive,
-                    clipPt: CGRect(x: row.minX, y: row.minY, width: fillW, height: row.height).intersection(clip))
+                    clipPt: CGRect(x: row.minX, y: row.minY, width: fillW, height: row.height).intersection(clip), layer: layer)
       }
       if (isActive || isHover) && !isTyping {
         // `.dialkit-slider-handle`: 3 × 20, just inside the fill's edge.
         let hx = min(row.maxX - 8, max(row.minX + 5, row.minX + fillW - 6))
         ctx.addRect(CGRect(x: hx, y: row.midY - 10, width: 3, height: 20), radiusPt: 1.5,
-                    fill: DialStyle.textPrimary, opacity: isActive ? 0.9 : 0.5, clipPt: clip)
+                    fill: DialStyle.textPrimary, opacity: isActive ? 0.9 : 0.5, clipPt: clip, layer: layer)
       }
       text(label, x: row.minX + 10, midY: row.midY - 0.5, color: DialStyle.textLabel, maxWidth: row.width - vw - 40)
       if isTyping {
@@ -223,17 +227,17 @@ final class DialBuilder {
         if entry != nil, isHover, !isActive, DialEntry.isValue(shown), entry?.pointer.map(number.contains) == true {
           // As DialKit marks a value that can be typed: underlined.
           ctx.addRect(CGRect(x: row.maxX - 12 - vw, y: row.midY + 8, width: vw, height: 1), fill: DialStyle.textSecondary,
-                      clipPt: clip)
+                      clipPt: clip, layer: layer)
         }
       }
     }
     explain(id, row)
-    register(id, row, .slider(range, step: step), shown: shown, number: DialEntry.isValue(shown) ? (value, number) : nil)
+    register(id, row, .slider(range, step: step), shown: shown, number: typesValues && DialEntry.isValue(shown) ? (value, number) : nil)
     if isVisible(row) {
       let fill = (row.width * CGFloat(max(0, min(1, (value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound))))).rounded()
       let handle = CGRect(x: min(row.maxX - 8, max(row.minX + 5, row.minX + fill - 6)), y: row.midY - 10, width: 3, height: 20)
       panel.slider(ctx, id, label: label, value: value, range: range, step: step, row: row, handle: handle,
-                   number: entry?.id != id && entry != nil && DialEntry.isValue(shown) ? number : nil, clip: clip)
+                   number: typesValues && entry?.id != id && entry != nil && DialEntry.isValue(shown) ? number : nil, clip: clip)
     }
     y = row.maxY + DialStyle.gap
   }
@@ -244,7 +248,7 @@ final class DialBuilder {
                  cornerRadii: SIMD4<Float>? = nil, joinsBelow: Bool = false) {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
     if isVisible(row) {
-      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, layer: layer, cornerRadiiPt: cornerRadii)
     }
     explain(id, row)
     var segments: [CGRect] = []
@@ -270,9 +274,9 @@ final class DialBuilder {
       if isVisible(row) {
         if i == selected {
           ctx.addRect(rect.insetBy(dx: 0, dy: 0), radiusPt: 6, fill: DialStyle.glass, border: DialStyle.border,
-                      borderWidthPt: 0.5, clipPt: clip)
+                      borderWidthPt: 0.5, clipPt: clip, layer: layer)
         } else if hovered == sid {
-          ctx.addRect(rect, radiusPt: 6, fill: DialStyle.surface, clipPt: clip)
+          ctx.addRect(rect, radiusPt: 6, fill: DialStyle.surface, clipPt: clip, layer: layer)
         }
         let w = measure(option)
         text(option, x: (rect.midX - w / 2).rounded(), midY: rect.midY,
@@ -291,7 +295,7 @@ final class DialBuilder {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
     explain(id, row)
     if isVisible(row) {
-      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip)
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, layer: layer)
       text(label, x: row.minX + 10, midY: row.midY, color: DialStyle.textLabel)
       let role: FontRole = mono ? .mono : .systemMedium
       let size: CGFloat = mono ? 12 : 13
@@ -319,12 +323,12 @@ final class DialBuilder {
         case .plain:
           ctx.addRect(rect, radiusPt: DialStyle.radius,
                       fill: press ? DialStyle.surfaceActive : hover ? DialStyle.surfaceHover : DialStyle.surface,
-                      clipPt: clip)
+                      clipPt: clip, layer: layer)
         case .primary:
           ctx.addRect(rect, radiusPt: DialStyle.radius, fill: SIMD4(0, 0, 0, press ? 0.75 : hover ? 0.82 : 0.9),
-                      clipPt: clip)
+                      clipPt: clip, layer: layer)
         case .disabled:
-          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: DialStyle.surface, opacity: 0.5, clipPt: clip)
+          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: DialStyle.surface, opacity: 0.5, clipPt: clip, layer: layer)
         }
         let tw = measure(item.label)
         text(item.label, x: (rect.midX - tw / 2).rounded(), midY: rect.midY,
@@ -371,18 +375,18 @@ final class DialBuilder {
     let row = CGRect(x: x, y: y, width: width, height: 30)
     if isVisible(row) {
       if selected {
-        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surfaceActive, clipPt: clip)
+        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surfaceActive, clipPt: clip, layer: layer)
       } else if hovered == id {
-        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surface, clipPt: clip)
+        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surface, clipPt: clip, layer: layer)
       }
       let dw = measure(detail, size: 11, role: .mono)
       _ = ctx.drawText(detail, xPt: Float(row.maxX - 8 - dw), yPt: DialStyle.top(centringCapsOn: row.midY, size: 11, scale: scale),
-                       role: .mono, sizePt: 11, color: DialStyle.textSecondary, clipPt: clip)
+                       role: .mono, sizePt: 11, color: DialStyle.textSecondary, clipPt: clip, layer: layer)
       text(label, x: row.minX + 8, midY: row.midY, color: selected ? DialStyle.textPrimary : DialStyle.textLabel,
            maxWidth: row.width - dw - 30)
       if modified {
         ctx.addDot(CGPoint(x: row.maxX - 12 - dw - 4, y: row.midY), radiusPt: 2.5, color: DialStyle.focus,
-                   layer: .baseChrome)
+                   layer: layer)
       }
     }
     explain(id, row)
@@ -397,19 +401,19 @@ final class DialBuilder {
   func disclosure(_ id: String, _ label: String, detail: String, swatch: SIMD4<Float>? = nil, open: Bool) -> Bool {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
     if isVisible(row) {
-      ctx.addRect(row, radiusPt: DialStyle.radius, fill: hovered == id ? DialStyle.surfaceHover : DialStyle.surface, clipPt: clip)
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: hovered == id ? DialStyle.surfaceHover : DialStyle.surface, clipPt: clip, layer: layer)
       var tx = row.minX + 10
       if let swatch {
         let chip = CGRect(x: tx, y: row.midY - 8, width: 16, height: 16)
-        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip)
-        ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip, layer: layer)
+        ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip, layer: layer)
         tx = chip.maxX + 8
       }
       let dw = measure(detail, size: 12)
       text(label, x: tx, midY: row.midY - 0.5, color: DialStyle.textLabel, maxWidth: row.maxX - 36 - dw - tx)
       text(detail, x: row.maxX - 28 - dw, midY: row.midY, size: 12, color: DialStyle.textSecondary)
       _ = ctx.drawSymbol(open ? "chevron.down" : "chevron.right", centerXPt: Float(row.maxX - 15),
-                         centerYPt: Float(row.midY), pointSize: 9, role: .semibold, color: DialStyle.textTertiary, clipPt: clip)
+                         centerYPt: Float(row.midY), pointSize: 9, role: .semibold, color: DialStyle.textTertiary, clipPt: clip, layer: layer)
     }
     explain(id, row)
     register(id, row, .button)
@@ -474,14 +478,14 @@ final class DialBuilder {
       CGPoint(x: unit.minX + unit.width * CGFloat(px), y: unit.maxY - unit.height * CGFloat(py))
     }
     if isVisible(box) {
-      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, layer: layer, cornerRadiiPt: cornerRadii)
       let inner = box.intersection(clip)
       // `radial-gradient(circle, border-hover .75px, transparent 1px)` at `5% 10%`: one dot per tile's centre.
       for row in 0..<10 {
         for col in 0..<20 {
           let c = CGPoint(x: box.minX + box.width * (CGFloat(col) + 0.5) / 20,
                           y: box.minY + box.height * (CGFloat(row) + 0.5) / 10)
-          if inner.contains(c) { ctx.addDot(c, radiusPt: 0.75, color: DialStyle.borderHover) }
+          if inner.contains(c) { ctx.addDot(c, radiusPt: 0.75, color: DialStyle.borderHover, layer: layer) }
         }
       }
       ctx.withClip(box.intersection(clip)) {
@@ -492,20 +496,20 @@ final class DialBuilder {
           points.append(point(t, ease(t)))
         }
         if let (x1, y1, x2, y2) = bezier {
-          ctx.addPolyline([point(0, 0), point(x1, y1)], widthPt: 1.5, color: DialStyle.textSecondary)
-          ctx.addPolyline([point(1, 1), point(x2, y2)], widthPt: 1.5, color: DialStyle.textSecondary)
+          ctx.addPolyline([point(0, 0), point(x1, y1)], widthPt: 1.5, color: DialStyle.textSecondary, layer: layer)
+          ctx.addPolyline([point(1, 1), point(x2, y2)], widthPt: 1.5, color: DialStyle.textSecondary, layer: layer)
         }
-        ctx.addPolyline(points, widthPt: 2, color: DialStyle.textPrimary)
-        ctx.addDot(point(0, 0), radiusPt: 3, color: DialStyle.textPrimary)
-        ctx.addDot(point(1, 1), radiusPt: 3, color: DialStyle.textPrimary)
+        ctx.addPolyline(points, widthPt: 2, color: DialStyle.textPrimary, layer: layer)
+        ctx.addDot(point(0, 0), radiusPt: 3, color: DialStyle.textPrimary, layer: layer)
+        ctx.addDot(point(1, 1), radiusPt: 3, color: DialStyle.textPrimary, layer: layer)
         if let (x1, y1, x2, y2) = bezier {
           for (i, p) in [(x1, y1), (x2, y2)].enumerated() {
             let c = point(p.0, p.1)
             let hid = "\(id).\(i + 1)"
             if hovered == hid || pressed == hid {
-              ctx.addDot(c, radiusPt: 9.5, color: DialStyle.textPrimary, opacity: 0.2)
+              ctx.addDot(c, radiusPt: 9.5, color: DialStyle.textPrimary, opacity: 0.2, layer: layer)
             }
-            ctx.addDot(c, radiusPt: 4.5, color: DialStyle.textPrimary)
+            ctx.addDot(c, radiusPt: 4.5, color: DialStyle.textPrimary, layer: layer)
           }
         }
       }
@@ -531,14 +535,14 @@ final class DialBuilder {
     let box = CGRect(x: x, y: y, width: width, height: 72)
     explain(id, box)
     if isVisible(box) {
-      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, layer: layer, cornerRadiiPt: cornerRadii)
       let plot = CGRect(x: box.minX + 10, y: box.minY + 18, width: box.width - 20, height: box.height - 30)
       func py(_ v: Double) -> CGFloat { plot.maxY - plot.height * CGFloat(v) }
       ctx.withClip(box.intersection(clip)) {
         // `.dialkit-spring-guide`: dashed 3 on, 4 off.
         var gx = plot.minX
         while gx < plot.maxX {
-          ctx.addRect(CGRect(x: gx, y: py(1) - 0.5, width: min(3, plot.maxX - gx), height: 1), fill: DialStyle.border)
+          ctx.addRect(CGRect(x: gx, y: py(1) - 0.5, width: min(3, plot.maxX - gx), height: 1), fill: DialStyle.border, layer: layer)
           gx += 7
         }
         if durationMs.isFinite, durationMs > 0 {
@@ -546,7 +550,7 @@ final class DialBuilder {
           while t <= durationMs + 0.5 {
             let tx = plot.minX + plot.width * CGFloat(t / durationMs)
             ctx.addRect(CGRect(x: tx - 0.5, y: box.maxY - 8, width: 1, height: 4), fill: DialStyle.textSecondary,
-                        opacity: 0.6)
+                        opacity: 0.6, layer: layer)
             t += 100
           }
         }
@@ -554,7 +558,7 @@ final class DialBuilder {
         let points = samples.enumerated().map { i, v in
           CGPoint(x: plot.minX + plot.width * CGFloat(i) / CGFloat(n), y: py(v))
         }
-        ctx.addPolyline(points, widthPt: 1.6, color: DialStyle.textPrimary)
+        ctx.addPolyline(points, widthPt: 1.6, color: DialStyle.textPrimary, layer: layer)
       }
     }
     y = box.maxY + (cornerRadii == nil ? DialStyle.gap : 0)

@@ -9,8 +9,8 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
 1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`,
    `tokens`, `motions` and `swaps`; its panel and stage come from them (`StoryPanel.swift`), and
    `ComponentBrowser` handles undo, zoom, help and which folders are open. A page that lays itself
-   out, as Motion and Liquid Glass do, is a `LaidOutStory`: it draws its own stage, lists its panel's
-   `sections` and takes their events in `handle`. For the Liquid Glass canvas a story also gives
+   out, as Motion and the system views do, is a `LaidOutStory`: it draws its own stage, lists its
+   panel's `sections` and takes their events in `handle`. To go on a view's canvas a story also gives
    `contentBounds`, the part of its stage it draws in.
 2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as
    `RowParts` was) rather than copying it.
@@ -22,6 +22,22 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
 
 A component that isn't in the app yet starts here, as a Prototype, and moves into the app once its
 look is settled. Ask which reference to follow (SolidJS or AppKit) before building one.
+
+## System views
+
+A view shows one family of values on a live canvas (`Canvas/`), with toggles above it that bring pieces
+on (`Stories/System/`). Material is the first.
+
+- **The panel shows what's focused, never what's toggled on.** With nothing picked it shows the view's own
+  values. ⌘-click a piece for that piece's; ⌘-click the bare canvas or Esc goes back. Flipping a toggle
+  leaves the panel as it was (`tools/check-playground.py` checks this).
+- A shared value is edited only in its home view. A component's panel links there (Tune in Material).
+- A control that would change nothing is left out (`MaterialKnob.changes`): the dark appearance's, and an
+  effect's while the effect is at zero.
+- A toggle's own settings open from the arrow beside it and aren't saved. Keys 1 to 6 flip a toggle, held
+  they flip it while held, and Option-click shows one alone.
+- Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
+  (`StoryOwnershipTests`).
 
 ## Order
 
@@ -52,15 +68,15 @@ hover and tooltip.
 **Glass presets (December 22, 2026).** A preset is a named glass style: material, up to two drop shadows and
 the merge distance. House, Floating and Pill are built in; Duplicate makes your own. Every piece of glass the
 app draws is a `GlassSurface`, drawn in the preset assigned to it.
-- Liquid Glass shows the app's glass controls and search, working, over the backdrop. Option-drag moves one.
-  Its panel picks a preset and tunes it. Its Save writes every preset and assignment.
+- Material, in the sidebar's System section, is where presets are tuned. Its Save writes every preset
+  and assignment.
 - Which preset a surface uses is picked in its component's Glass folder. That story's Save writes only the
   assignments (and any new preset they name), so unsaved tuning stays unsaved.
 - To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
   `Chrome.glassFaces`, and list it in its story's `swaps`.
 
-What the canvas shows (a story's Content, the glass story's backdrop and layout) isn't saved, so undo leaves
-it alone.
+What a canvas shows (a story's Content, a view's toggles, backdrop and positions) isn't saved, so undo
+leaves it alone.
 
 To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
 files are read from and saved to that folder.
@@ -85,6 +101,6 @@ all connected in the app. StatsRow, DocCard and DocPage were dropped, so the gri
 - "Not in the playground yet", at the list's end, names each `struct …Scene` in `Scene/` that no story is named
   after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.
 - The Stage folder: the canvas at 360, 520 or 680 pt or full width, Reduce Motion and Reduce Transparency.
-  They hold for every component, start from the Mac's settings and aren't saved. Liquid Glass has Reduce
-  Transparency in its Canvas folder. Read motion through `StoryEnvironment.reduceMotion` for a story to follow it.
+  They hold for every component, start from the Mac's settings and aren't saved. Material has Reduce
+  transparency as a toggle. Read motion through `StoryEnvironment.reduceMotion` for a story to follow it.
 - Found at 360 pt: the period bar has no layout for that width, so New invoice covers the pager.

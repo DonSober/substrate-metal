@@ -281,3 +281,5 @@ blur on small groups.
     gallery's check turns it off, since it times fades and GitHub's Macs have the setting on.
 63. **`textEditor` takes `glassShadows`** (`TextEditorStyle.glassShadows`), the drop shadows its glass casts, so
     a glass field can follow a preset that has them.
+64. **`RenderLayer.popover`**, above `overlay`, for a panel that opens over menus and tooltips. Each layer
+    draws its text over its own shapes, so on their layer their text shows through the panel.

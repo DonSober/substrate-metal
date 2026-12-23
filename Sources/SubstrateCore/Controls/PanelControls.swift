@@ -51,6 +51,11 @@ final class PanelControls {
 
   init(ui: ZeroKitRenderer) { self.ui = ui }
 
+  /// Added to each control's `z`, and the layer its focus ring draws in: raised while a card that
+  /// floats over the canvas is drawn.
+  var baseZ = 0
+  var layer = RenderLayer.baseChrome
+
   /// A panel's scrolling content. `body` draws it at the offset it's given from `box`'s top and
   /// returns how tall it is, which the next frame scrolls within.
   func scroll(_ ctx: RenderContext, _ id: String, box: CGRect, body: (_ offset: CGFloat) -> CGFloat) {
@@ -58,7 +63,7 @@ final class PanelControls {
     var height = areas[id]?.height ?? 0
     var measured = height
     // Under the controls, so only a wheel, a key or a press between them reaches it.
-    ui.part(area.part(\.root), frame: box, z: 1) { _ in
+    ui.part(area.part(\.root), frame: box, z: baseZ + 1) { _ in
       ui.part(area.part(\.viewport), frame: box, clip: box) { _ in
         let content = area.api.layout(in: box, content: CGSize(width: box.width, height: height))
         ui.part(area.part(\.content), frame: content) { _ in measured = body(box.minY - content.minY) }
@@ -97,7 +102,7 @@ final class PanelControls {
         buttons[id] = (label, selected, disabled, ZeroKitUI.button.make(id: id, host: ui.runtime, options: options))
       }
     }
-    ui.part(buttons[id]!.instance.part(\.root), frame: frame, clip: clip, z: z) { ring(ctx, $0, radius: radius) }
+    ui.part(buttons[id]!.instance.part(\.root), frame: frame, clip: clip, z: baseZ + z) { ring(ctx, $0, radius: radius) }
   }
 
   /// A folder's or disclosure's header.
@@ -109,7 +114,7 @@ final class PanelControls {
         send(.press(id))
       })))
     folders[id] = instance
-    ui.part(instance.part(\.trigger), frame: frame, clip: clip, z: 10) { ring(ctx, $0, radius: DialStyle.radius) }
+    ui.part(instance.part(\.trigger), frame: frame, clip: clip, z: baseZ + 10) { ring(ctx, $0, radius: DialStyle.radius) }
   }
 
   /// A segmented row: one radio group, its `frames` in the order of `options`.
@@ -135,7 +140,7 @@ final class PanelControls {
     }
     let instance = rows[id]!.instance
     for (i, frame) in frames.enumerated() where frame.intersects(clip) {
-      ui.part(instance.part(\.item, "\(i)"), frame: frame, clip: clip, z: 10) { ring(ctx, $0, radius: 6) }
+      ui.part(instance.part(\.item, "\(i)"), frame: frame, clip: clip, z: baseZ + 10) { ring(ctx, $0, radius: 6) }
     }
   }
 
@@ -162,10 +167,10 @@ final class PanelControls {
       }
     }
     let instance = sliders[id]!.instance
-    ui.part(instance.part(\.control), frame: row, clip: clip, z: 10)
-    ui.part(instance.part(\.thumb), frame: handle, clip: clip, z: 11) { _ in }
+    ui.part(instance.part(\.control), frame: row, clip: clip, z: baseZ + 10)
+    ui.part(instance.part(\.thumb), frame: handle, clip: clip, z: baseZ + 11) { _ in }
     // The ring goes round the whole row, not the 3 pt handle.
-    if ui.runtime.showsFocus, ui.runtime.focused == instance.part(\.thumb).ref { Self.outline(ctx, row, DialStyle.radius) }
+    if ui.runtime.showsFocus, ui.runtime.focused == instance.part(\.thumb).ref { Self.outline(ctx, row, DialStyle.radius, layer: layer) }
     if let number, number.intersects(clip) { button(ctx, "\(id).type", label: "Type \(label)", frame: number, clip: clip, z: 12) }
   }
 
@@ -178,10 +183,10 @@ final class PanelControls {
   var isDragging: Bool { ui.runtime.captured != nil }
 
   private func ring(_ ctx: RenderContext, _ look: PartVisuals, radius: Float) {
-    if look.showsFocus { Self.outline(ctx, look.frame, radius) }
+    if look.showsFocus { Self.outline(ctx, look.frame, radius, layer: layer) }
   }
 
-  private static func outline(_ ctx: RenderContext, _ frame: CGRect, _ radius: Float) {
-    ctx.addRect(frame, radiusPt: radius, fill: .zero, border: DialStyle.focus, borderWidthPt: 2)
+  private static func outline(_ ctx: RenderContext, _ frame: CGRect, _ radius: Float, layer: RenderLayer) {
+    ctx.addRect(frame, radiusPt: radius, fill: .zero, border: DialStyle.focus, borderWidthPt: 2, layer: layer)
   }
 }

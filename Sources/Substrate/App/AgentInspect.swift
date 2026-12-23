@@ -181,7 +181,10 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           // acts on what's under it.
           hover(point)
           let hit = snap.scene.hitTest(pointPt: point)
-          if controller.handlePointerDown(pointPt: point, clickCount: 1, modifiers: []) {
+          var modifiers: KeyModifiers = []
+          if act["cmd"] as? Bool == true { modifiers.insert(.command) }
+          if act["option"] as? Bool == true { modifiers.insert(.option) }
+          if controller.handlePointerDown(pointPt: point, clickCount: 1, modifiers: modifiers) {
             controller.handlePointerUp(pointPt: point)
           } else if let id = hit?.id {
             controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)

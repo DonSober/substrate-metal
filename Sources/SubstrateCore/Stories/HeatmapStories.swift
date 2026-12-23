@@ -163,3 +163,38 @@ final class HeatmapStory: ComponentStory {
   func tokensChanged() { map.remeasure() }
   func leave() { _ = map.pointerMoved(to: nil) }
 }
+
+/// The heat map's tooltip on its own, for the canvas: the busiest day of the fortnight before today.
+@MainActor
+final class TooltipPiece: ComponentStory {
+  let info = StoryInfo(id: "tooltipPiece", name: "Tooltip", tier: .component, description: "The heat map's tooltip, held up.")
+  let swaps = Swaps(glass: [.heatmapTooltip])
+  private let map: Heatmap
+
+  init(_ env: StoryEnvironment) {
+    map = Heatmap(docs: env.docs, days: env.days, measurer: env.measurer)
+  }
+
+  var controls: [StoryControl] { [] }
+
+  private var day: Int? {
+    map.strip.days.indices.filter { (-14...0).contains(map.strip.days[$0].offset) }
+      .max { activity(map.strip.days[$0]) < activity(map.strip.days[$1]) }
+  }
+
+  private func activity(_ day: HeatDay) -> Int { day.collected.count + day.due.count + day.drafts.count }
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    guard let day else { return nil }
+    let size = map.tip(for: day).size
+    return CGRect(x: (stage.midX - size.width / 2).rounded(), y: (stage.midY - size.height / 2).rounded(),
+                  width: size.width, height: size.height)
+  }
+
+  func set(_ key: String, to value: Double) {}
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    guard let day, let box = contentBounds(in: stage) else { return }
+    map.drawTip(ctx, map.tip(for: day), in: box)
+  }
+}

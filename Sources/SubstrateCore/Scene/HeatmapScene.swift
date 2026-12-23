@@ -228,9 +228,14 @@ extension Heatmap {
     }
   }
 
-  /// The tooltip under the hovered tile: the day, and what happened on it.
-  private func drawTooltip(_ ctx: RenderContext) {
-    guard let index = hover.tipIndex, hover.tipOpacity > 0.002 else { return }
+  /// What the tooltip says about a day, and how big that makes it.
+  struct Tip {
+    let title: String
+    let rows: [(String, String)]
+    let size: CGSize
+  }
+
+  func tip(for index: Int) -> Tip {
     let day = strip.days[index]
     var title = Format.weekdayDay(day.iso, days: days)
     if day.iso == days.todayISO { title += " · today" }
@@ -254,6 +259,14 @@ extension Heatmap {
     let width = max(Self.tipMinWidth, (content + 2 * pad.width).rounded(.up))
     let lines = max(1, rows.count)
     let height = 2 * pad.height + Self.tipLine + Self.tipTitleGap + CGFloat(lines) * (Self.tipGap + Self.tipLine)
+    return Tip(title: title, rows: rows, size: CGSize(width: width, height: height))
+  }
+
+  /// The tooltip under the hovered tile.
+  private func drawTooltip(_ ctx: RenderContext) {
+    guard let index = hover.tipIndex, hover.tipOpacity > 0.002 else { return }
+    let tip = tip(for: index)
+    let width = tip.size.width, height = tip.size.height
 
     // Centred under its tile, shifted by what would stick out of the panel.
     let centerX = viewport.minX + tooltipTrackX + CGFloat(hover.tipColumn) * geometry.week + geometry.cell / 2
@@ -263,6 +276,13 @@ extension Heatmap {
     let shift = toPx(under > 0 ? under : min(0, -over))
     let raise = hover.tipRaise
     let box = CGRect(x: toPx(centerX - width / 2 + shift), y: top - 3 * (1 - raise), width: width, height: height)
+    drawTip(ctx, tip, in: box, raise: raise, opacity: Float(hover.tipOpacity))
+  }
+
+  /// The tooltip itself, in `box`. `raise`: 0 (coming in: a little smaller) to 1.
+  func drawTip(_ ctx: RenderContext, _ tip: Tip, in box: CGRect, raise: Double = 1, opacity: Float = 1) {
+    let pad = Self.tipPadding
+    let title = tip.title, rows = tip.rows
     // The popover's glass composites after the blurred base layers, so its text must draw on
     // `.overlay` (above `.glassChrome`) or the glass would cover it.
     let layer = RenderLayer.overlay
@@ -271,7 +291,7 @@ extension Heatmap {
       ctx.drawText(s, xPt: Float(toPx(x)), yPt: Float(style.top(centringCapsOn: y + Self.tipLine / 2, scale: scale)),
                    role: style.role, sizePt: style.size, color: color, layer: layer, features: style.features)
     }
-    ctx.withOpacity(Float(hover.tipOpacity)) {
+    ctx.withOpacity(opacity) {
       ctx.withScale(Float(0.97 + 0.03 * raise), pivotPt: CGPoint(x: box.midX, y: box.minY)) {
         // Liquid Glass background, on the glass layer so it refracts the tiles and other chrome
         // beneath it; the text above is on `.overlay`.

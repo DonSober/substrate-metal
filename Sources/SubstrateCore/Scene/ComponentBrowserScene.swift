@@ -36,8 +36,8 @@ final class ComponentBrowser {
   private var unsavedRevisions: [Int] = []
   /// While S is held the app shows the saved values; these are the ones to go back to.
   private var tuned: Tuning?
-  /// The Liquid Glass story, which the platform layer hands an image chooser.
-  let glass: GlassStory
+  /// The Material view, which the platform layer hands an image chooser.
+  let material: MaterialView
   /// The stage's zoom, shared by every story and reset when the story changes.
   let zoom = StageZoom()
 
@@ -73,14 +73,14 @@ final class ComponentBrowser {
     let system = env.reduceMotion
     env.reduceMotion = { [settings] in settings.reduceMotion ?? system() }
     host = StoryHost(settings: settings, panel: panel, reduceMotion: env.reduceMotion)
-    glass = GlassStory(settings: settings, env: env)
+    material = MaterialView(env: env)
     let all: [any ComponentStory] = [
       IconsStory(), StatusIconStory(), PaidRingStory(), ClientAvatarStory(env), CheckboxStory(env),
       DocRowStory(env), SelectionBarStory(env), SearchFieldStory(env), PeriodSelectStory(env),
       LayoutToggleStory(env), PeriodBarStory(env), SectionHeaderStory(env), TableHeaderStory(env), TimelineStory(env),
       HeatmapStory(env), DocTableStory(env), MorphingTableStory(env),
       FilterMenuStory(env), FilterChipStory(env), RowMenuStory(env), CommandsStory(env),
-      MotionPlayground(), glass,
+      MotionPlayground(), material,
     ]
     stories = Dictionary(uniqueKeysWithValues: all.map { ($0.info.id, $0) })
     infos = all.map(\.info).sorted {
@@ -92,6 +92,11 @@ final class ComponentBrowser {
     host.showMotion = { [unowned self] name in
       show(MotionPlayground.listing.id)
       story.restore(selection: name, host)
+    }
+    host.showMaterial = { [unowned self] surface in
+      let from = storyID
+      show(material.info.id)
+      material.show(surface, from: from)
     }
   }
 
@@ -277,7 +282,7 @@ final class ComponentBrowser {
       drawn = b.controls
       return b.y - start + 6
     }
-    help.draw(ctx, panel: rect, controls: drawn, pointer: pointer,
+    help.draw(ctx, panel: rect, controls: drawn, outside: story.stripControls, pointer: pointer,
               pressed: story.pressedControl != nil || panel.isDragging)
     hits.append(contentsOf: rows)
   }
@@ -324,7 +329,15 @@ final class ComponentBrowser {
     return area.contains(point)
   }
 
-  /// A press with Option held: what moves a component on the Liquid Glass canvas.
+  /// A press with ⌘ held: picks a piece on a view's canvas.
+  func select(at point: CGPoint, in area: CGRect) -> Bool {
+    !sidebar(in: area).contains(point) && story.select(at: point)
+  }
+
+  /// A number key let go.
+  func releaseKeys() { story.releaseKeys() }
+
+  /// A press with Option held: what moves a piece on a view's canvas, or shows a toggle alone.
   func beginMove(at point: CGPoint, in area: CGRect) -> Bool {
     !sidebar(in: area).contains(point) && story.beginMove(at: point, zoom: zoom)
   }

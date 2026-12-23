@@ -603,11 +603,11 @@ public final class Page {
     set { browser.copy = newValue }
   }
 
-  /// Asks the user for an image file and calls back with it (the Liquid Glass story's backdrop).
+  /// Asks the user for an image file and calls back with it (the Material view's backdrop).
   /// Set by the platform layer.
   public var chooseImage: ((@escaping (URL) -> Void) -> Void)? {
-    get { browser.glass.chooseImage }
-    set { browser.glass.chooseImage = newValue }
+    get { browser.material.chooseImage }
+    set { browser.material.chooseImage = newValue }
   }
 
   public var isTypingPlaygroundValue: Bool { isPlaygroundActive && browser.isTypingValue }
@@ -625,6 +625,18 @@ public final class Page {
   /// Option held: returns whether the press took hold of something the playground moves.
   public func playgroundBeginMove(at point: CGPoint) -> Bool {
     browser.beginMove(at: point, in: layout.panel)
+  }
+
+  /// ⌘ held: returns whether the press picked something on a view's canvas, or let it go.
+  public func playgroundSelect(at point: CGPoint) -> Bool {
+    browser.select(at: point, in: layout.panel)
+  }
+
+  /// A number key let go, which a view may have held a toggle by. Returns whether it was one.
+  public func toggleKeyUp(_ event: KeyEvent) -> Bool {
+    guard isPlaygroundActive, Int(event.charactersIgnoringModifiers) != nil else { return false }
+    browser.releaseKeys()
+    return true
   }
 
   public func playgroundPointerDragged(to point: CGPoint) {
