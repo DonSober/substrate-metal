@@ -11,11 +11,11 @@ import SubstrateMotion
 /// in from where the exit left it. Measured in Chrome; the values start at rest for that reason.
 struct SelectionBarMotion {
   /// `{ type: "spring", visualDuration: 0.25, bounce: 0 }`.
-  static let enter = MotionTransition.springDuration(visual: 0.25, bounce: 0)
+  static var enter: MotionTransition { AppMotion.selectionEnter.transition }
   /// `{ duration: 0.15, ease: "easeIn" }`.
-  static let exit = MotionTransition.tween(durationMs: 150, ease: motionCubicBezier(0.42, 0, 1, 1))
+  static var exit: MotionTransition { AppMotion.selectionExit.transition }
   /// `{ duration: 0.15, ease: "easeOut" }`, with reduced motion.
-  static let fade = MotionTransition.tween(durationMs: 150, ease: motionCubicBezier(0, 0, 0.58, 1))
+  static var fade: MotionTransition { AppMotion.selectionFade.transition }
   /// Where it comes from and goes to: `{ opacity: 0, y: 12, scale: 0.96 }`.
   static let awayY = 12.0
   static let awayScale = 0.96

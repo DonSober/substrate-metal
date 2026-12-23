@@ -1,0 +1,242 @@
+import CoreGraphics
+import Foundation
+import SubstrateMotion
+import ZeroKitCore
+
+/// What a table drawn for a story shows: which invoices, and the row states its controls set.
+struct DocRowStoryState {
+  var docs: [Doc]
+  var selected: Set<String>
+  var selecting: Bool
+  /// The row hovered (by the pointer, or forced by the Hovered control).
+  var hovered: Int?
+}
+
+@MainActor
+final class DocRowStory: ComponentStory {
+  let info = StoryInfo(id: "docRow", name: "DocRow", tier: .component,
+                       description: "An invoice in the list layout: client, amount, share paid, status and latest activity.")
+  private let env: StoryEnvironment
+  private var docIndex = 0
+  private var rowCount = 3
+  private var selected: Set<String> = []
+  private var selecting = false
+  private var forceHover = false
+  private var rowRects: [CGRect] = []
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  private var docs: [Doc] {
+    guard !env.docs.isEmpty else { return [] }
+    return (0..<min(rowCount, env.docs.count)).map { env.docs[(docIndex + $0) % env.docs.count] }
+  }
+
+  private var isSelecting: Bool { selecting || !selected.isEmpty }
+
+  var controls: [StoryControl] {
+    let first = docs.first
+    return [
+      .slider("doc", "Invoice", Double(docIndex), 0...Double(max(0, env.docs.count - 1)),
+              help: "The first invoice shown.") { _ in first?.number ?? "—" },
+      .slider("rows", "Rows", Double(rowCount), 1...6, help: "How many invoices show."),
+      .toggle("selecting", "Selecting", selecting, help: "Shows every row's checkbox, as when picking several."),
+      .toggle("hovered", "Hovered", forceHover, help: "Draws the first row as if the pointer were on it."),
+      .toggle("selected", "First selected", first.map { selected.contains($0.id) } == true, help: "Selects the first row."),
+    ]
+  }
+
+  var tokens: [Token] { AppTokens.DocRow.all }
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    return [
+      .color(P.ink), .color(P.overdue), .color(P.paid), .color(P.checked), .color(P.selected),
+      .strength(P.secondary), .strength(P.hairline), .strength(P.card), .strength(P.stripe),
+      .strength(P.rowHover),
+    ]
+  }
+  var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "doc": docIndex = Int(value)
+    case "rows": rowCount = Int(value)
+    case "selecting": selecting = value == 1
+    case "hovered": forceHover = value == 1
+    case "selected":
+      guard let first = docs.first else { return }
+      if value == 1 { selected.insert(first.id) } else { selected.remove(first.id) }
+    default: break
+    }
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    let hovered = pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } } ?? (forceHover ? 0 : nil)
+    rowRects = env.drawRows(ctx, stage, DocRowStoryState(docs: docs, selected: selected, selecting: isSelecting,
+                                                         hovered: hovered))
+  }
+
+  /// A press on a row's lead track (its checkbox), or on any row while selecting, toggles it.
+  func press(at point: CGPoint) {
+    guard let i = rowRects.firstIndex(where: { $0.contains(point) }), docs.indices.contains(i),
+          isSelecting || point.x < rowRects[i].minX + TableTracks.lead else { return }
+    selected.formSymmetricDifference([docs[i].id])
+  }
+}
+
+@MainActor
+final class SelectionBarStory: ComponentStory {
+  let info = StoryInfo(id: "selectionBar", name: "SelectionBar", tier: .component,
+                       description: "Floats at the bottom of the page while invoices are selected.")
+  private let env: StoryEnvironment
+  private var shown = true
+  private var count = 3
+  private var backdrop = StoryBackdrop.invoices
+  private var motion = SelectionBarMotion()
+  private var hover = HoverFades()
+  private var layout: SelectionBarLayout?
+  private var lastPress: String?
+
+  init(_ env: StoryEnvironment) {
+    self.env = env
+    motion.update(count: count, reduceMotion: true)
+  }
+
+  var controls: [StoryControl] {
+    [
+      .toggle("shown", "Shown", shown, help: "Brings the bar in or sends it away, as selecting and clearing do."),
+      .slider("count", "Selected", Double(count), 1...Double(max(1, env.docs.count)), help: "How many invoices the bar counts."),
+      StoryBackdrop.control(backdrop),
+    ]
+  }
+
+  var tokens: [Token] { AppTokens.SelectionBar.all }
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    return [
+      .color(P.ink), .strength(P.label), .strength(P.secondary),
+    ]
+  }
+  var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }
+  var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade] }
+  var note: String? { shown ? lastPress : "Nothing selected, so the bar is hidden." }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "shown": shown = value == 1
+    case "count":
+      count = Int(value)
+      shown = true
+    case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
+    default: return
+    }
+    lastPress = nil
+    motion.update(count: shown ? count : 0, reduceMotion: env.reduceMotion())
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    backdrop.draw(ctx, stage, env)
+    layout = nil
+    guard motion.isDocked else { return }
+    typealias M = SelectionBarLayout
+    // The bar sits on its panel's bottom edge: a panel whose bottom puts it mid-stage.
+    let bottom = (stage.midY + M.height / 2).rounded() + M.bottomInset
+    let bar = M(count: M.countText(motion.count),
+                panel: CGRect(x: stage.minX, y: stage.minY, width: stage.width, height: bottom - stage.minY),
+                measurer: env.measurer)
+    layout = bar
+    SelectionBarScene(layout: bar, count: motion.count, opacity: motion.opacity, offsetY: motion.offsetY,
+                      scale: motion.scale, hover: hover, appearance: env.appearance).draw(in: ctx)
+  }
+
+  private func button(at point: CGPoint?) -> String? {
+    guard let layout, let point else { return nil }
+    return [(HitID.selectionActions, layout.actions), (HitID.selectionAgent, layout.agent), (HitID.selectionClear, layout.clear)]
+      .first { $0.1.contains(point) }?.0
+  }
+
+  func pointerMoved(to point: CGPoint?) { hover.hover(button(at: point)) }
+
+  func press(at point: CGPoint) {
+    switch button(at: point) {
+    case HitID.selectionClear: set("shown", to: 0)
+    case HitID.selectionActions: lastPress = "Pressed Actions"
+    case HitID.selectionAgent: lastPress = "Pressed the agent"
+    default: break
+    }
+  }
+
+  func advance(dtMs: Double) -> Bool {
+    let fading = hover.advance(dtMs: dtMs)
+    return motion.advance(dtMs: dtMs) || fading
+  }
+}
+
+@MainActor
+final class SearchFieldStory: ComponentStory {
+  let info = StoryInfo(id: "searchField", name: "SearchField", tier: .component,
+                       description: "Finds invoices by name, email, amount or ID. Click it and type.")
+  private let env: StoryEnvironment
+  private var text = TextEditorState()
+  private var focused = false
+  private var width: CGFloat = 320
+  private var backdrop = StoryBackdrop.canvas
+  private var field: CGRect = .zero
+  private var layout: TextEditorLayout?
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  var controls: [StoryControl] {
+    [
+      .toggle("focused", "Focused", focused, help: "Puts the caret in the field, as a click does. Escape clears the text, then leaves."),
+      .slider("width", "Width", Double(width), 160...560, step: 4,
+              help: "The field's width here. On the page it fills the rest of the toolbar.") { "\(Int($0)) pt" },
+      StoryBackdrop.control(backdrop),
+    ]
+  }
+
+  var tokens: [Token] { AppTokens.SearchField.all }
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    return [
+      .color(P.ink),
+    ]
+  }
+
+  var note: String? {
+    let query = text.text.trimmingCharacters(in: .whitespaces)
+    guard !query.isEmpty else { return nil }
+    return "\(env.docs.count { DocGrouping.matches($0, query) }) of \(env.docs.count) invoices match"
+  }
+
+  var textInput: StoryTextInput? {
+    guard focused, let layout else { return nil }
+    return StoryTextInput(id: HitID.search, rect: field, layout: layout, state: text, multiline: false)
+  }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "focused": focused = value == 1
+    case "width": width = CGFloat(value)
+    case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
+    default: break
+    }
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    backdrop.draw(ctx, stage, env)
+    let w = min(width, stage.width), h = PeriodBarMetrics.height
+    field = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
+    layout = ToolbarScene.drawSearch(ctx, field: field, state: text, isFocused: focused)
+  }
+
+  func press(at point: CGPoint) { focused = field.contains(point) }
+
+  func key(_ event: KeyEvent) -> Bool {
+    guard focused, event.keyCode == InputMap.escapeKeyCode else { return false }
+    if text.text.isEmpty { focused = false } else { text = TextEditorState() }
+    return true
+  }
+
+  func editText(_ mutate: (inout TextEditorState) -> Void) { mutate(&text) }
+  func leave() { focused = false }
+}

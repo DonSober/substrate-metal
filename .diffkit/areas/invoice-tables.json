@@ -16,7 +16,9 @@
     "Sources/SubstrateCore/Motion/HeaderMotion.swift",
     "Sources/SubstrateCore/Motion/HeaderTab.swift",
     "Sources/SubstrateCore/Motion/RowHover.swift",
-    "Sources/SubstrateCore/Motion/LetterMorph.swift"
+    "Sources/SubstrateCore/Motion/LetterMorph.swift",
+    "Sources/SubstrateCore/Scene/RowParts.swift",
+    "Sources/SubstrateCore/Motion/TableMotion.swift"
   ],
   "flow": [
     {

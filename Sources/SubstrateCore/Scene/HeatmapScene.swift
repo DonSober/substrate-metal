@@ -7,21 +7,23 @@ import ZeroKitCore
 /// The heat map's colours (`heatmap.tsx` `HEAT_RANGE`, `EMPTY_FILL`), mixed in OKLCH as CSS's
 /// `color-mix(in oklch, …)` does, then shown in Display P3.
 enum HeatColors {
-  /// The quietest day and the busiest: `oklch(88.226% 0.06206 228.403)`, `oklch(73.92% 0.1576 235.34)`.
-  static let quiet = (l: 0.88226, c: 0.06206, h: 228.403)
-  static let busy = (l: 0.7392, c: 0.1576, h: 235.34)
   /// A day with no activity: ink at 4%.
-  static let empty = Theme.ink(0.04)
+  static var empty: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.empty.value)) }
   /// `.hm-cell`'s inset hairline: ink at 12%. A hovered tile's outline: ink at 31%.
-  static let edge = Theme.ink(0.12)
-  static let outline = Theme.ink(0.31)
+  static var edge: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.edge.value)) }
+  static var outline: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.outline.value)) }
 
+  /// From the quietest day's colour, `oklch(88.226% 0.06206 228.403)`, to the busiest's,
+  /// `oklch(73.92% 0.1576 235.34)`.
   static func fill(_ heat: Double?) -> SIMD4<Float> {
     guard let t = heat else { return empty }
+    func parts(_ c: ColorToken) -> (l: Double, c: Double, h: Double) { (c.l.value, c.c.value, c.h.value) }
+    let quiet = parts(AppTokens.HeatPalette.quiet), busy = parts(AppTokens.HeatPalette.busy)
     // The busiest colour at t, the quietest at 1 − t; hues the short way round.
     let l = quiet.l + (busy.l - quiet.l) * t
     let c = quiet.c + (busy.c - quiet.c) * t
-    let h = quiet.h + (busy.h - quiet.h) * t
+    let turn = (busy.h - quiet.h + 540).truncatingRemainder(dividingBy: 360) - 180
+    let h = abs(busy.h - quiet.h) <= 180 ? quiet.h + (busy.h - quiet.h) * t : quiet.h + turn * t
     return DisplayColor.oklch(l, c, h)
   }
 
@@ -103,31 +105,40 @@ final class HatchTexture {
 extension Heatmap {
   /// `.hm-tip`: 10 / 12 padding, radius 10, at least 200 wide; rows 12 tall, 6 apart.
   static let tipPadding = CGSize(width: 12, height: 10)
-  static let tipRadius: CGFloat = 10
-  static let tipMinWidth: CGFloat = 200
+  static var tipRadius: CGFloat { AppTokens.Heatmap.tipRadius.cg }
+  static var tipMinWidth: CGFloat { AppTokens.Heatmap.tipWidth.cg }
   static let tipLine: CGFloat = 12
   static let tipGap: CGFloat = 6
   static let tipTitleGap: CGFloat = 2
   static let tipColumnGap: CGFloat = 12
   /// `.chart-tooltip`: 450 12px; the title 600, values 500 tabular.
-  static let tipTitle = TextStyle(.semibold, 12)
-  static let tipLabel = TextStyle(.book, 12)
-  static let tipValue = TextStyle(.medium, 12, tabular: true)
+  static var tipTitle: TextStyle { AppTokens.Text.tipTitle.value }
+  static var tipLabel: TextStyle { AppTokens.Text.tipLabel.value }
+  static var tipValue: TextStyle { AppTokens.Text.tipValue.value }
 
   func draw(in ctx: RenderContext) {
     guard body.union(timeline.box).intersects(panel) || hover.tipIndex != nil else { return }
+    drawMap(ctx)
+    drawTimeline(ctx)
+  }
+
+  /// The map alone, with its tooltip.
+  func drawMap(_ ctx: RenderContext) {
     let x = trackX
     drawDayLabels(ctx)
     drawMonths(ctx, trackX: x)
     drawTiles(ctx, trackX: x)
     drawTooltip(ctx)
-    drawTimeline(ctx)
     if let zone = swipeZone {
       ctx.registerScrollZone(id: Self.zoneID, rectPt: zone, isHorizontal: true)
     }
-    if let zone = timelineSwipeZone {
-      ctx.registerScrollZone(id: Self.timelineZoneID, rectPt: zone, isHorizontal: true)
-    }
+  }
+
+  /// The scale to paint hatches at: the pixel scale or, in the zoomed component browser, the next
+  /// power of two up (capped: a texture is painted on the CPU).
+  func paintScale(_ ctx: RenderContext) -> CGFloat {
+    let zoom = CGFloat(ctx.scale) / scale
+    return zoom > 1.001 ? min(8, scale * pow(2, log2(zoom).rounded(.up))) : scale
   }
 
   private func drawDayLabels(_ ctx: RenderContext) {
@@ -176,7 +187,7 @@ extension Heatmap {
     let first = Int((-trackX / geometry.week).rounded(.down)) - 1
     let device = ctx.atlas.device
     let hatch = self.hatch.texture(size: CGSize(width: geometry.cell, height: geometry.cell), radius: geometry.radius,
-                                   color: Theme.ink(0.12), scale: scale, device: device)
+                                   color: Theme.ink(Float(AppTokens.HeatPalette.hatch.value)), scale: paintScale(ctx), device: device)
     let scaled = Set(hover.scaled)
     // Moving, the viewport cuts the columns sliding in and out; at rest only whole columns show,
     // so a hovered tile at either end can grow past the edge.
@@ -268,18 +279,18 @@ extension Heatmap {
                           clipsToShape: true, layer: .cardOverlays)
         // Liquid Glass background, on the glass layer so it refracts the tiles and other chrome
         // beneath it; the text above is on `.overlay`.
-        ctx.addLiquidGlass(box, radiusPt: Float(Self.tipRadius), opacity: 1, layer: .glassChrome)
+        Chrome.glassHouse(ctx, box, radius: Self.tipRadius)
         var y = box.minY + pad.height
         text(title, Self.tipTitle, x: box.minX + pad.width, y: y, color: Theme.ink)
         y += Self.tipLine + Self.tipTitleGap
         guard !rows.isEmpty else {
           y += Self.tipGap
-          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.ink(0.6))
+          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.secondaryInk)
           return
         }
         for (label, value) in rows {
           y += Self.tipGap
-          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.ink(0.6))
+          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.secondaryInk)
           text(value, Self.tipValue, x: box.maxX - pad.width - Self.tipValue.width(value, measurer), y: y,
                color: Theme.ink)
           y += Self.tipLine

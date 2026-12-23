@@ -1,8 +1,8 @@
 import CoreGraphics
 import ZeroKitCore
 
-/// The selection bar (`selection-bar.tsx`). With glass buttons (the default) the bar is a liquid
-/// glass capsule and its buttons are faint fills on it; with `--buttons web` it is the web's
+/// The selection bar (`selection-bar.tsx`). With glass buttons (the default) the bar is a glass
+/// house and its buttons are pills on it; with `--buttons web` it is the web's
 /// translucent white pill. Either way it draws above everything on the page, scaled from its
 /// bottom centre as it comes and goes.
 @MainActor
@@ -16,6 +16,8 @@ struct SelectionBarScene {
   let scale: CGFloat
   let hover: HoverFades
   let appearance: Appearance
+  /// Only the buttons and count, on the ⌘ Actions palette's house as it grows out of the bar's.
+  var isOnPalette = false
 
   private static let layer: RenderLayer = .overlay
 
@@ -30,8 +32,19 @@ struct SelectionBarScene {
     let bar = place(layout.bar)
     let radius = Float(bar.height / 2)
     switch appearance.buttons {
+    case .glass where isOnPalette:
+      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), onHouse: true, opacity: opacity,
+                        layer: MenuScene.glass)
+    case .web where isOnPalette: break
     case .glass:
-      ctx.addLiquidGlass(bar, radiusPt: radius, opacity: opacity, layer: .glassChrome)
+      let shadow = Float(AppTokens.SelectionBar.shadow.value)
+      if shadow > 0 {
+        // The open period select's: outside the bar only, so the glass doesn't show it through.
+        ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 12, offsetYPt: 8, color: Theme.ink(shadow), opacity: opacity,
+                          clipsToShape: true, layer: .cardOverlays)
+      }
+      Chrome.glassHouse(ctx, bar, radius: bar.height / 2, opacity: opacity)
+      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), onHouse: true, opacity: opacity)
     case .web:
       ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, color: SIMD4(0, 0, 0, 0.04), opacity: opacity,
                         clipsToShape: true, layer: Self.layer)
@@ -43,10 +56,10 @@ struct SelectionBarScene {
                   opacity: opacity, layer: Self.layer)
       edge(ctx, bar, top: Self.barEdgeTop)
     }
-    ctx.registerHit(HitRegion(id: HitID.selectionBar, rectPt: bar, role: .group, label: "Selection"))
+    if !isOnPalette { ctx.registerHit(HitRegion(id: HitID.selectionBar, rectPt: bar, role: .group, label: "Selection")) }
 
     let text = M.countText(count)
-    drawText(ctx, text, M.count, x: layout.countX, color: Theme.ink(0.6))
+    drawText(ctx, text, M.count, x: layout.countX, color: Theme.secondaryInk)
 
     button(ctx, layout.actions, id: HitID.selectionActions, label: "Actions")
     let key = "⌘"
@@ -57,14 +70,14 @@ struct SelectionBarScene {
     // 5 pt below the button's middle; `drawText` takes the top of a Geist line above it.
     let keyBaseline = place(CGRect(x: x, y: layout.actions.midY + M.keyBaseline, width: 0, height: 0)).origin
     ctx.drawText(key, xPt: Float(keyBaseline.x), yPt: Float(keyBaseline.y - M.keySize * scale * TextStyle.ascent),
-                 role: .medium, sizePt: M.keySize * scale, color: Theme.ink(0.8), opacity: opacity, layer: Self.layer)
+                 role: .medium, sizePt: M.keySize * scale, color: Theme.labelInk, opacity: opacity, layer: Self.layer)
     x += keyWidth + M.keyGap
-    drawText(ctx, "Actions", M.label, x: x, color: Theme.ink(0.8))
+    drawText(ctx, "Actions", M.label, x: x, color: Theme.labelInk)
 
     button(ctx, layout.agent, id: HitID.selectionAgent, label: "Ask the agent")
-    ctx.draw(.agent, center: center(layout.agent), color: Theme.ink(0.8), opacity: opacity, layer: Self.layer)
+    ctx.draw(.agent, center: center(layout.agent), color: Theme.labelInk, opacity: opacity, layer: Self.layer)
     button(ctx, layout.clear, id: HitID.selectionClear, label: "Clear selection")
-    ctx.draw(.closeSmall, center: center(layout.clear), color: Theme.ink(0.8), opacity: opacity, layer: Self.layer)
+    ctx.draw(.closeSmall, center: center(layout.clear), color: Theme.labelInk, opacity: opacity, layer: Self.layer)
   }
 
   // MARK: Parts
@@ -79,15 +92,19 @@ struct SelectionBarScene {
                         opacity: opacity, clipsToShape: true, layer: Self.layer)
       ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, offsetXPt: 1, color: Theme.ink(0.02),
                         opacity: opacity, clipsToShape: true, layer: Self.layer)
+      ctx.addRect(rect, radiusPt: radius, fill: SIMD4(1, 1, 1, 0.4), fillBottom: SIMD4(1, 1, 1, 0.6), gradientAxis: 0,
+                  opacity: opacity, layer: Self.layer)
+      edge(ctx, rect, top: Self.buttonEdgeTop)
     }
-    ctx.addRect(rect, radiusPt: radius, fill: SIMD4(1, 1, 1, 0.4), fillBottom: SIMD4(1, 1, 1, 0.6), gradientAxis: 0,
-                opacity: opacity, layer: Self.layer)
     let wash = hover.progress(id)
     if wash > 0 {
       ctx.addRect(rect, radiusPt: radius, fill: SIMD4(1, 1, 1, 0.4), opacity: opacity * wash, layer: Self.layer)
+      let ink = Float(AppTokens.SelectionBar.hoverInk.value)
+      if ink > 0 {
+        ctx.addRect(rect, radiusPt: radius, fill: Theme.ink(ink), opacity: opacity * wash, layer: Self.layer)
+      }
     }
-    edge(ctx, rect, top: Self.buttonEdgeTop)
-    ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label))
+    if !isOnPalette { ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label)) }
   }
 
   /// A one-device-pixel hairline running from `--edge-to` at the top to `--edge-from` at the

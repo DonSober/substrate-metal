@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SubstrateMotion
 import ZeroKitCore
 
 /// The page: state, motion and drawing, with no platform types. A host (the AppKit controller
@@ -11,8 +12,8 @@ public final class Page {
   public let appearance: Appearance
   private var motion: PageMotion
   private var hover = HoverFades()
-  /// Each table's row hover, by group.
-  private var rowHovers: [TableSlot: RowHover] = [:]
+  /// Each table in motion, by slot.
+  private var tableMotion: [TableSlot: TableMotion] = [:]
   /// Where the pointer is over the page, if it is.
   private var pointer: CGPoint?
   /// The rows changed under the pointer (a sort, a filter): no row shows the hover until the
@@ -22,49 +23,35 @@ public final class Page {
   /// checkbox filling in, by doc id.
   private var rowShown = Fades(RowHover.fade)
   private var rowChecked = Fades(RowHover.fade)
-  /// Each table's selection fills, and the runs they were last given.
-  private var selectionFills: [TableSlot: SelectionFills] = [:]
-  private var selectionRuns: [TableSlot: [SelectionFills.Run]] = [:]
   private var selectionBar = SelectionBarMotion()
-  /// Each table's column header: its tab, label inks, dividers and sort glyphs.
-  private var headers: [TableSlot: HeaderMotion] = [:]
-  /// Where each table's tab column was last laid out, to follow the columns when they move.
-  private var headerSpots: [TableSlot: HeaderTab.Spot] = [:]
-  /// A header press just turned a table's sort off: no preview there until the pointer moves on.
-  private var sortCleared: [TableSlot: SortKey] = [:]
-  /// ...and whether its clearing line turned to dust.
-  private var clearedToDust: Set<TableSlot> = []
+  /// The period select: the bar's trigger, opening into the list of units.
+  private var periodSelect: PeriodSelectMotion
+  /// The filter bar, and the filter, row and ⌘ Actions menus.
+  private let menus: Menus
   /// Device pixels per point, from the last frame drawn.
   private var backingScale: CGFloat = 2
-  /// Each table's columns, settling on the fit for the rows it shows.
-  private var columnFits: [TableSlot: ColumnFit] = [:]
-  /// Each table's rows, by place: the invoice each shows and the morph to it.
-  private var rowMorphs: [TableSlot: [RowMorph]] = [:]
-  /// Each table's section header, morphing when its slot takes another group.
-  private var labelMorphs: [TableSlot: LabelMorph] = [:]
-  /// Each table's rows coming or going: a "Show more" / "Show less", or a reflow.
-  private var batches: [TableSlot: RowBatch] = [:]
   /// Tables whose slot has no group any more, drawn while they fold away: the group each last
   /// showed, held at its top row.
   private var leftGroups: [TableSlot: DocGroup] = [:]
-  /// Tables folding away or opening up.
-  private var folds: [TableSlot: SectionFold] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false {
     didSet { heatmap.reduceMotion = reduceMotion }
   }
   private let measurer: TextMeasuring
   public let days: Days
-  /// Every invoice, built once from the seed.
-  public let docs: [Doc]
-  private let docsByID: [String: Doc]
+  /// Every invoice: the seed's, and what's been done to them since. The menus hold them, as their
+  /// actions change them.
+  public var docs: [Doc] { menus.invoices.docs }
+  /// As the page opened: what the component browser's stories show.
+  private let seed: [Doc]
   /// The list's groups for the current period and search.
   public private(set) var groups: [DocGroup] = []
   private let avatars = Avatars()
   /// The heat map in the hero.
   private let heatmap: Heatmap
   /// The Liquid Glass lab, shown from the second rail item.
-  private let glassLab = GlassLab()
+  private lazy var browser: ComponentBrowser = makeBrowser()
+  private var tokenRevision = TokenLibrary.shared.revision
   /// The backing scale every client's avatar has been painted at, ahead of being needed.
   private var avatarsWarmedScale: CGFloat = 0
   /// Each table's widest cells, kept against the rows it showed when measured.
@@ -78,26 +65,30 @@ public final class Page {
     self.appearance = appearance
     let days = Days(now: now)
     self.days = days
-    docs = DocSeed.load(days: days)
-    docsByID = Dictionary(docs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    let docs = DocSeed.load(days: days)
+    seed = docs
     let today = now
     let state = PageState(today: today)
     self.state = state
     self.layout = PageLayout(viewport: viewport)
     self.measurer = measurer
+    menus = Menus(docs: docs, measurer: measurer, appearance: appearance)
     heatmap = Heatmap(docs: docs, days: days, measurer: measurer)
     motion = PageMotion(
       labels: state.labels,
       widths: PeriodBarWidths.resting(for: state.labels, kind: state.period, measurer: measurer),
       layout: state.layout
     )
+    periodSelect = PeriodSelectMotion(selected: state.period.index, count: PeriodKind.allCases.count)
+    menus.reduceMotion = { [unowned self] in self.reduceMotion }
     regroup()
     refreshTables()
     refreshHeaders()
   }
 
   private func regroup() {
-    groups = DocGrouping.groups(docs, period: state.period, anchor: state.anchor, search: state.search.text, days: days)
+    groups = DocGrouping.groups(docs, period: state.period, anchor: state.anchor, search: state.search.text,
+                                 statuses: state.statuses, days: days)
   }
 
   /// The tables drawn, top to bottom: the groups', and any folding away below them.
@@ -114,10 +105,12 @@ public final class Page {
   private func regroupMoving() -> Set<TableSlot> {
     let before = tables.map { (group: $0, shown: shownDocs($0)) }
     regroup()
-    batches = [:]
+    for slot in tableMotion.keys {
+      tableMotion[slot]!.batch = nil
+      if reduceMotion { tableMotion[slot]!.fold = nil }
+    }
     guard !reduceMotion else {
       leftGroups = [:]
-      folds = [:]
       return []
     }
     var moved = Set<TableSlot>()
@@ -125,41 +118,35 @@ public final class Page {
     for (group, shown) in before where !live.contains(group.slot) {
       let slot = group.slot
       // Already on its way out: it carries on.
-      if folds[slot]?.phase == .folding { continue }
+      if tableMotion[slot]?.fold?.phase == .folding { continue }
       leftGroups[slot] = DocGroup(id: group.id, title: group.title, subtitle: group.subtitle, range: group.range,
                                   docs: Array(shown.prefix(1)), limit: nil, slot: slot)
-      folds[slot] = .closing()
+      tableMotion[slot, default: TableMotion()].fold = .closing()
       if shown.count > 1 {
-        batches[slot] = Self.reflow(from: shown.count, to: 1, leaving: Array(shown.dropFirst()))
+        tableMotion[slot]!.reflow(from: shown, to: 1)
         moved.insert(slot)
       }
     }
     for group in groups {
       let slot = group.slot
       leftGroups[slot] = nil
-      if folds[slot] != nil {
+      if tableMotion[slot]?.fold != nil {
         // Caught on its way out: it opens straight back up.
-        folds[slot]!.unfold()
+        tableMotion[slot]!.fold!.unfold()
         continue
       }
       guard let was = before.first(where: { $0.group.slot == slot })?.shown else {
         // A slot coming back from folded.
-        folds[slot] = .opening()
+        tableMotion[slot, default: TableMotion()].fold = .opening()
         continue
       }
       let now = shownDocs(group).count
       if was.count != now {
-        batches[slot] = Self.reflow(from: was.count, to: now,
-                                    leaving: was.count > now ? Array(was[now...]) : [])
+        tableMotion[slot]!.reflow(from: was, to: now)
         moved.insert(slot)
       }
     }
     return moved
-  }
-
-  /// A reflow's rows: coming in or going out top first, all of them within one batch's time.
-  private static func reflow(from: Int, to: Int, leaving: [Doc]) -> RowBatch {
-    RowBatch(from: from, to: to, batch: max(abs(to - from), PageState.batch), leaving: leaving, leavesTopFirst: true)
   }
 
   /// The rows `group` shows: sorted by its column sort, cut to its limit and the batches shown
@@ -167,16 +154,9 @@ public final class Page {
   public func shownDocs(_ group: DocGroup) -> [Doc] {
     let sorted = group.docs.sorted(by: state.sorts[group.slot])
     // A table opening shows its top row; the rest reflow in once it's open.
-    if folds[group.slot]?.phase == .unfolding { return Array(sorted.prefix(1)) }
+    if tableMotion[group.slot]?.fold?.phase == .unfolding { return Array(sorted.prefix(1)) }
     guard let size = size(group) else { return sorted }
     return Array(sorted.prefix(state.shownCount(group.slot, size)))
-  }
-
-  /// The rows drawn: the ones shown, and any still going out, as they were.
-  private func drawnDocs(_ group: DocGroup) -> [Doc] {
-    let shown = shownDocs(group)
-    guard let batch = batches[group.slot], batch.drawn > batch.to else { return shown }
-    return Array(shown.prefix(batch.to)) + batch.leaving
   }
 
   private func size(_ group: DocGroup) -> PageState.TableSize? {
@@ -198,6 +178,17 @@ public final class Page {
   /// so the host knows to draw.
   @discardableResult
   public func apply(_ action: Action) -> Bool {
+    if case .chooseMenuItem(let id) = action {
+      guard let item = menus.items(state).first(where: { $0.id == id }), item.isEnabled else { return false }
+      apply(.closeMenu)
+      switch item.command {
+      case .page(let action): apply(action)
+      case .docs(let action, let ids): perform(action, ids)
+      }
+      return true
+    }
+    if action == .undo { return changeInvoices { $0.undo() } }
+    if action == .redo { return changeInvoices { $0.redo() } }
     let oldLabels = state.labels
     let groups = self.groups
     let sizeOf: (TableSlot) -> PageState.TableSize? = { [self] slot in
@@ -209,26 +200,29 @@ public final class Page {
       default: nil
       }
     }()
-    let changes = state.apply(action, sizes: sizeOf)
+    let changes = state.apply(action, sizes: sizeOf, menuItems: state.menu == nil ? [] : menus.items(state))
+    refreshMenus()
     var batchStarted: TableSlot?
     switch action {
     case .showMore(let slot), .showLess(let slot):
       // A press mid-way finishes the batch running first.
-      batches[slot] = nil
+      tableMotion[slot]?.batch = nil
       if let from = shownBefore, let size = sizeOf(slot), !reduceMotion {
         let to = state.shownCount(slot, size)
         if to != from {
           let sorted = groups.first { $0.slot == slot }.map { $0.docs.sorted(by: state.sorts[slot]) } ?? []
-          let leaving = to < from ? Array(sorted[min(to, sorted.count)..<min(from, sorted.count)]) : []
-          batches[slot] = RowBatch(from: from, to: to, batch: PageState.batch, leaving: leaving)
+          tableMotion[slot]?.step(from: from, to: to, of: sorted)
           batchStarted = slot
         }
       }
     case .sort(let slot, _):
       // A sort reorders the rows a batch is moving: the batch jumps to its end.
-      batches[slot] = nil
+      tableMotion[slot]?.batch = nil
     default:
       break
+    }
+    if changes.contains(.period) || changes.contains(.periodMenu) {
+      refreshPeriodSelect()
     }
     if changes.contains(.period) {
       let labels = state.labels
@@ -236,7 +230,7 @@ public final class Page {
                      resting: PeriodBarWidths.resting(for: labels, kind: state.period, measurer: measurer))
     }
     var moved: Set<TableSlot> = batchStarted.map { [$0] } ?? []
-    if changes.contains(.period) || changes.contains(.search) {
+    if changes.contains(.period) || changes.contains(.search) || changes.contains(.filter) {
       moved = regroupMoving()
     }
     if changes.contains(.layout) {
@@ -251,24 +245,20 @@ public final class Page {
       default: changes.contains(.table)
       }
     }()
-    if reorders || changes.contains(.period) || changes.contains(.search) {
+    if reorders || changes.contains(.period) || changes.contains(.search) || changes.contains(.filter) {
       rowHoverHeld = true
+    }
+    if changes.contains(.menu) {
+      switch action {
+      case .stepMenuHighlight, .edgeMenuHighlight: menus.reveal()
+      default: break
+      }
     }
     if changes.contains(.selection) {
       selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
     }
     if case .sort(let slot, let key) = action {
-      // A press that clears the sort while previewing the line turns the line to dust; under
-      // reduced motion it fades with its box.
-      let previewed = headers[slot]?.input.previewing(key) ?? false
-      let cleared = state.sorts[slot] == nil
-      sortCleared[slot] = cleared ? key : nil
-      if cleared, previewed, !reduceMotion {
-        clearedToDust.insert(slot)
-        headers[slot]?.turnToDust(key, scale: backingScale)
-      } else {
-        clearedToDust.remove(slot)
-      }
+      tableMotion[slot]?.pressedSort(key, clears: state.sorts[slot] == nil, scale: backingScale, reduceMotion: reduceMotion)
     }
     refreshRowHover()
     refreshRows()
@@ -277,22 +267,156 @@ public final class Page {
     return !changes.isEmpty
   }
 
+  // MARK: Invoices
+
+  private func perform(_ action: DocAction, _ ids: [String]) {
+    let picked = ids.compactMap { menus.invoices.byID[$0] }
+    switch action {
+    case .copyNumber: copyToClipboard?(picked.map(\.number).joined(separator: "\n"))
+    case .download: saveFiles?(picked.map { InvoicePDF.file($0, days: days) })
+    default: changeInvoices { $0.perform(action, ids, days: days) }
+    }
+  }
+
+  /// Changes the invoices and moves the list to them, as a filter does: rows morph to what they now
+  /// say, and come or go where a table gains or loses some. Returns whether anything changed.
+  @discardableResult
+  private func changeInvoices(_ change: (inout Invoices) -> Bool) -> Bool {
+    guard change(&menus.invoices) else { return false }
+    let listed = { [self] in Set(groups.flatMap { $0.docs.map(\.id) }) }
+    let before = listed()
+    contentWidths = [:]
+    heatmap.show(docs)
+    let moved = regroupMoving()
+    // One that's gone, or that just left the list (a late invoice paid), isn't selected any more.
+    let left = before.subtracting(listed())
+    let exists = menus.invoices.byID
+    state.keepSelected { exists[$0] != nil && !left.contains($0) }
+    selectionBar.update(count: state.selected.count, reduceMotion: reduceMotion)
+    refreshMenus()
+    holdScroll()
+    rowHoverHeld = true
+    refreshRowHover()
+    refreshRows()
+    refreshTables(moving: moved)
+    refreshHeaders()
+    return true
+  }
+
+  /// Offers files to save (Download PDF). Set by the platform layer.
+  public var saveFiles: (([InvoicePDF.File]) -> Void)?
+
+  // MARK: Menus
+
+  /// Points the menus at the state. The palette always has a row highlighted, for Return.
+  private func refreshMenus() {
+    placeMenus()
+    if state.menu == .commands, state.menuHighlight == nil {
+      state.apply(.edgeMenuHighlight(last: false), menuItems: menus.items(state))
+    }
+    menus.update(state)
+  }
+
+  /// Where what they open from is now.
+  private func placeMenus() {
+    var places = Menus.Places(area: layout.panel, filter: layout.filter)
+    let bar = selectionBarLayout
+    if !state.selected.isEmpty { places.bar = bar }
+    if let bar { places.bottomInset = layout.panel.maxY - bar.bar.minY + 8 }
+    places.topInset = max(0, layout.toolbar.minY - layout.panel.minY) + PageLayout.toolbarControlsInset + PageLayout.controlHeight + 8
+    if let row = menuRow { places.rowButton = DocTableScene.menuButton(in: row.frame.row(row.index)) }
+    menus.place(places)
+  }
+
+  /// The row whose menu is open.
+  private var menuRow: (slot: TableSlot, doc: String, index: Int, frame: GroupFrame)? {
+    guard case .row(let slot, let doc) = state.menu,
+          let (group, frame) = groupFrames().first(where: { $0.0.slot == slot }),
+          let index = shownDocs(group).firstIndex(where: { $0.id == doc }) else { return nil }
+    return (slot, doc, index, frame)
+  }
+
+  /// Whether `point` is on the open menu: a press anywhere else closes it.
+  public func menuContains(_ point: CGPoint) -> Bool { menus.contains(point, state) }
+
+  /// The ⌘ Actions palette's text field while it's open, as the text input system needs it.
+  public var commandTextInput: (rect: CGRect, layout: TextEditorLayout)? {
+    state.menu == .commands && !isPlaygroundActive ? menus.field : nil
+  }
+
+  /// Text input's edits to the palette's field.
+  public func editCommandQuery(_ mutate: (inout TextEditorState) -> Void) {
+    let before = state.commandQuery.text
+    state.editCommandQuery(mutate)
+    guard state.commandQuery.text != before else { return }
+    // Another list: back to its first row.
+    state.apply(.highlightMenuItem(nil))
+    refreshMenus()
+    menus.reveal()
+  }
+
+  // MARK: Period select
+
+  /// How far above the panel's top edge the open select may reach, from the window's top.
+  private static let periodSelectTopRoom: CGFloat = 4
+
+  private func refreshPeriodSelect() {
+    let index = state.period.index
+    // Open, the shell grows up around the selected row; where the window can't hold the rows above
+    // it, the shell moves down, as a macOS pop-up menu does at the screen's edge.
+    let wantedTop = layout.periodBar.minY - PeriodSelectMetrics.rowStep * CGFloat(index)
+    let shift = max(0, Self.periodSelectTopRoom - wantedTop)
+    periodSelect.update(open: state.isPeriodMenuOpen, selected: index, highlighted: state.periodHighlight.index,
+                        shift: shift, reduceMotion: reduceMotion)
+  }
+
+  private var periodSelectScene: PeriodSelectScene {
+    let widths = motion.periodBarWidths
+    let bar = layout.periodBar
+    return PeriodSelectScene(origin: CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: bar.height),
+                             closedPill: widths.triggerPill, motion: periodSelect, appearance: appearance)
+  }
+
+  /// Whether `point` is on the open period select: a press anywhere else closes it.
+  public func periodSelectContains(_ point: CGPoint) -> Bool {
+    state.isPeriodMenuOpen && periodSelectScene.shell.contains(point)
+  }
+
+  /// Open, the highlight follows the pointer over the rows, and goes back to the unit once the
+  /// pointer leaves the select (`releaseHighlight`). Returns whether anything changed.
+  private func hoverPeriodSelect(_ point: CGPoint?, _ id: String?) -> Bool {
+    guard state.isPeriodMenuOpen else { return false }
+    let kind: PeriodKind
+    if let id, let option = InputMap.periodOption(id) {
+      kind = option
+    } else if id == HitID.periodTrigger || point.map(periodSelectContains) != true {
+      kind = state.period
+    } else {
+      // In the 2 pt between rows: the highlight stays.
+      return false
+    }
+    return apply(.highlightPeriod(kind))
+  }
+
   /// The pointer moved to `point` (nil: off the page), over the hit region `id`. Returns whether
   /// to draw.
   @discardableResult
   public func pointerMoved(to point: CGPoint?, over id: String?) -> Bool {
     pointer = point
     rowHoverHeld = false
-    if isGlassLabActive {
-      guard id != hover.hoveredID else { return false }
+    var selectChanged = hoverPeriodSelect(point, id)
+    if state.menu != nil { selectChanged = apply(.highlightMenuItem(menus.highlight(at: point, state))) || selectChanged }
+    if isPlaygroundActive {
+      let changed = browser.pointerMoved(to: point)
+      guard id != hover.hoveredID else { return changed }
       hover.hover(id)
       return true
     }
-    var changed = refreshRowHover()
+    var changed = refreshRowHover() || selectChanged
     if changed { refreshRows() }
     changed = refreshHeaders() || changed
     placeHeatmap()
-    changed = heatmap.pointerMoved(to: point) || changed
+    changed = heatmap.pointerMoved(to: state.menu == nil ? point : nil) || changed
     guard id != hover.hoveredID else { return changed }
     hover.hover(id)
     return true
@@ -304,57 +428,35 @@ public final class Page {
   private func refreshRowHover() -> Bool {
     var hit: (slot: TableSlot, doc: String, index: Int)?
     // The sticky toolbar's box and the selection bar sit over the rows and take the pointer.
-    if let pointer, !rowHoverHeld, state.layout == .list, layout.panel.contains(pointer),
+    if let row = menuRow {
+      // The row whose menu is open keeps the hover.
+      hit = (row.slot, row.doc, row.index)
+    } else if let pointer, !rowHoverHeld, state.menu == nil, state.layout == .list, layout.panel.contains(pointer),
        !layout.toolbar.contains(pointer), selectionBarLayout?.bar.contains(pointer) != true {
       for (group, frame) in groupFrames() where frame.card.contains(pointer) {
-        let index = Int(((pointer.y - frame.row(0).minY) / DocTableMetrics.rowHeight).rounded(.down))
         let shown = shownDocs(group)
-        if shown.indices.contains(index), frame.row(index).contains(pointer) {
+        if let index = TableMotion.row(at: pointer, frame, count: shown.count) {
           hit = (group.slot, shown[index].id, index)
         }
         break
       }
     }
     var changed = false
-    for id in Set(rowHovers.keys).union(hit.map { [$0.slot] } ?? []) {
-      var table = rowHovers[id] ?? RowHover()
-      let target = hit?.slot == id ? hit : nil
-      if table.row != target?.doc {
-        table.hover(target?.doc, index: target?.index ?? 0, reduceMotion: reduceMotion)
-        changed = true
-      }
-      rowHovers[id] = table
+    for slot in Array(tableMotion.keys) {
+      let target = hit?.slot == slot ? hit : nil
+      changed = tableMotion[slot]!.hoverRow(target?.doc, index: target?.index ?? 0, reduceMotion: reduceMotion) || changed
     }
     return changed
   }
 
-  /// The table header under the pointer, and its data column there (`columnAt`): each header's
-  /// stretch runs divider to divider, Client's back to the row's start and the last one's on to
-  /// its end. The row takes the pointer over its 30 pt cells and the 2 pt under them.
+  /// The table header under the pointer, and its data column there.
   private func headerUnderPointer() -> (slot: TableSlot, column: DocColumn)? {
-    guard let pointer, state.layout == .list, layout.panel.contains(pointer), !layout.toolbar.contains(pointer),
+    guard let pointer, state.menu == nil, state.layout == .list, layout.panel.contains(pointer), !layout.toolbar.contains(pointer),
           selectionBarLayout?.bar.contains(pointer) != true else { return nil }
     for (group, frame) in groupFrames() {
-      let row = frame.headerRow
-      guard pointer.y >= row.minY, pointer.y < row.minY + DocTableMetrics.headerRowHeight + DocTableMetrics.cardPadding,
-            pointer.x >= row.minX, pointer.x < row.maxX else { continue }
-      let spots = headerSpots(group, frame)
-      let column = spots.first { pointer.x >= row.minX + $0.spot.x && pointer.x < row.minX + $0.spot.x + $0.spot.width }
-      return column.map { (group.slot, $0.column) }
+      if let column = tableMotion[group.slot]?.column(at: pointer, frame) { return (group.slot, column) }
     }
     return nil
-  }
-
-  /// Each laid-out column's header box, from the row's start, in order.
-  private func headerSpots(_ group: DocGroup, _ frame: GroupFrame) -> [(column: DocColumn, spot: HeaderTab.Spot)] {
-    guard let layout = columnFits[group.slot]?.applied else { return [] }
-    let row = frame.headerRow
-    let columns = layout.tracks(from: frame.tracksX)
-    return columns.map { column, minX, width in
-      let start = column == .client ? DocTableMetrics.reachStart : 0
-      let end = column == columns.last?.column ? DocTableMetrics.reachEnd : 0
-      return (column, HeaderTab.Spot(x: minX - start - row.minX, width: width + start + end, rowWidth: row.width))
-    }
   }
 
   /// Points each table's header at the pointer and the sort. Returns whether anything changed.
@@ -363,30 +465,9 @@ public final class Page {
     let hit = headerUnderPointer()
     var changed = false
     for (group, frame) in groupFrames() {
-      let spots = headerSpots(group, frame)
       let hovered = hit?.slot == group.slot ? hit?.column : nil
-      // A cleared column previews again once the pointer is off it.
-      if let cleared = sortCleared[group.slot], hovered?.sortKey != cleared {
-        sortCleared[group.slot] = nil
-        clearedToDust.remove(group.slot)
-      }
-      let input = HeaderMotion.Input(hovered: hovered, focused: nil, sort: state.sorts[group.slot],
-                                     cleared: sortCleared[group.slot],
-                                     clearedToDust: clearedToDust.contains(group.slot))
-      var header = headers[group.slot] ?? HeaderMotion()
-      let spot: (DocColumn) -> HeaderTab.Spot? = { c in spots.first { $0.column == c }?.spot }
-      if header.input != input || headers[group.slot] == nil {
-        header.update(input, columns: spots.map(\.column), spot: spot, reduceMotion: reduceMotion)
-        changed = true
-      }
-      // The columns moved under the tab: it follows.
-      let now = header.tab.key.flatMap(spot)
-      if let now, let was = headerSpots[group.slot], was != now, header.tab.key != nil {
-        header.relayout(spot: now, reduceMotion: reduceMotion)
-        changed = true
-      }
-      headerSpots[group.slot] = now
-      headers[group.slot] = header
+      changed = tableMotion[group.slot, default: TableMotion()]
+        .refreshHeader(frame, hovered: hovered, sort: state.sorts[group.slot], reduceMotion: reduceMotion) || changed
     }
     return changed
   }
@@ -400,38 +481,12 @@ public final class Page {
     for (group, frame) in groupFrames() {
       let shown = shownDocs(group)
       live.insert(group.slot)
-      let target = TableTracks(content: widths(group, shown), available: frame.available)
-      var fit = columnFits[group.slot] ?? ColumnFit()
-      if resized {
-        fit.refit(to: target, reduceMotion: reduceMotion)
-      } else {
-        let duration = moving.contains(group.slot) ? batches[group.slot]?.durationMs : nil
-        fit.settle(on: target, reduceMotion: reduceMotion, durationMs: duration)
-      }
-      columnFits[group.slot] = fit
-      var morphs = rowMorphs[group.slot] ?? []
-      for (i, doc) in shown.enumerated() {
-        guard i < morphs.count else {
-          morphs.append(RowMorph(doc))
-          continue
-        }
-        guard morphs[i].docID != doc.id, let old = docsByID[morphs[i].docID] else { continue }
-        let onScreen = frame.row(i).intersects(layout.panel)
-        morphs[i].show(doc, from: old, animate: onScreen && !reduceMotion, measurer: measurer)
-      }
-      morphs.removeLast(max(0, morphs.count - shown.count))
-      rowMorphs[group.slot] = morphs
-      let label = SectionLabel(group, days: days)
-      if labelMorphs[group.slot] == nil {
-        labelMorphs[group.slot] = LabelMorph(label)
-      } else {
-        labelMorphs[group.slot]!.show(label, animate: frame.label.intersects(layout.panel) && !reduceMotion,
-                                      measurer: measurer)
-      }
+      tableMotion[group.slot, default: TableMotion()].show(
+        shown, label: SectionLabel(group, days: days),
+        tracks: TableTracks(content: widths(group, shown), available: frame.available), frame: frame, in: layout.panel,
+        resized: resized, withBatch: moving.contains(group.slot), reduceMotion: reduceMotion, measurer: measurer)
     }
-    for slot in columnFits.keys where !live.contains(slot) { columnFits[slot] = nil }
-    for slot in rowMorphs.keys where !live.contains(slot) { rowMorphs[slot] = nil }
-    for slot in labelMorphs.keys where !live.contains(slot) { labelMorphs[slot] = nil }
+    for slot in tableMotion.keys where !live.contains(slot) { tableMotion[slot]!.clear() }
   }
 
   /// Points every row's fades and each table's selection fills at what the rows now show.
@@ -440,17 +495,13 @@ public final class Page {
     var keep = Set<String>()
     for group in groups {
       let ids = shownDocs(group).map(\.id)
-      let hovered = rowHovers[group.slot]?.row
+      let hovered = tableMotion[group.slot]?.hover.row
       for id in ids {
         rowShown.set(id, on: id == hovered || state.isSelecting, reduceMotion: reduceMotion)
         rowChecked.set(id, on: selected.contains(id), reduceMotion: reduceMotion)
       }
       keep.formUnion(ids)
-      let runs = SelectionFills.runs(ids, selected: selected)
-      if selectionRuns[group.slot] != runs {
-        selectionRuns[group.slot] = runs
-        selectionFills[group.slot, default: SelectionFills()].update(runs, reduceMotion: reduceMotion)
-      }
+      tableMotion[group.slot, default: TableMotion()].select(ids, selected: selected, reduceMotion: reduceMotion)
     }
     rowShown.setOff(except: keep, reduceMotion: reduceMotion)
     rowChecked.setOff(except: keep, reduceMotion: reduceMotion)
@@ -478,22 +529,166 @@ public final class Page {
     }
   }
 
-  // MARK: Glass lab
+  // MARK: Motion playground
 
-  /// Whether the Liquid Glass lab page is showing (the second rail item).
-  public var isGlassLabActive: Bool { state.activeNav == .inbox }
+  /// Whether the motion playground is showing (the third rail item).
+  public var isPlaygroundActive: Bool { state.activeNav == .clients }
+
+  /// Loads `motion-presets.json`, `component-tokens.json` and `glass-presets.json`, so the app starts with the saved
+  /// transitions and design values. Call once at launch.
+  public static func loadMotionPresets() {
+    MotionLibrary.shared.loadDefaultFile()
+    TokenLibrary.shared.loadDefaultFile()
+    GlassPresetLibrary.shared.loadDefaultFile()
+  }
+
+  private func makeBrowser() -> ComponentBrowser {
+    ComponentBrowser(StoryEnvironment(
+      docs: seed, days: days, avatars: avatars, measurer: measurer, appearance: appearance,
+      reduceMotion: { [unowned self] in self.reduceMotion }, scale: { [unowned self] in self.backingScale },
+      drawRows: { [unowned self] ctx, stage, state in self.drawStoryRows(ctx, in: stage, state) }))
+  }
+
+  /// A story's rows: a table of `state.docs` drawn by the list's own scene, centred on the
+  /// stage. Returns each row's rect.
+  private func drawStoryRows(_ ctx: RenderContext, in stage: CGRect, _ state: DocRowStoryState) -> [CGRect] {
+    guard !state.docs.isEmpty, let source = groups.first else { return [] }
+    let group = DocGroup(id: source.id, title: source.title, subtitle: source.subtitle, range: source.range,
+                         docs: state.docs, limit: nil, slot: source.slot)
+    let width = min(stage.width, layout.column.width)
+    let probe = GroupFrame(top: 0, width: width, x: 0, rows: state.docs.count, hasMore: false)
+    let top = (stage.midY - probe.fullHeight / 2).rounded()
+    let frame = GroupFrame(top: top, width: width, x: (stage.midX - width / 2).rounded(), rows: state.docs.count,
+                           hasMore: false)
+    let content = DocTableMetrics.contentWidths(state.docs, measurer: measurer)
+    guard let tracks = TableTracks(content: content, available: frame.available) else { return [] }
+    var hover = RowHover()
+    if let i = state.hovered, state.docs.indices.contains(i) {
+      hover.hover(state.docs[i].id, index: i, reduceMotion: true)
+    }
+    // The selection fills: one per run of selected rows.
+    var fills: [(y: CGFloat, height: CGFloat)] = []
+    var runStart: Int?
+    for i in 0...state.docs.count {
+      let on = i < state.docs.count && state.selected.contains(state.docs[i].id)
+      if on, runStart == nil { runStart = i }
+      if !on, let start = runStart {
+        fills.append((CGFloat(start) * DocTableMetrics.rowHeight, CGFloat(i - start) * DocTableMetrics.rowHeight))
+        runStart = nil
+      }
+    }
+    let hoveredID = state.hovered.flatMap { state.docs.indices.contains($0) ? state.docs[$0].id : nil }
+    let rowStates = TableRowStates(shown: { state.selecting || $0 == hoveredID ? 1 : 0 },
+                                   checked: { state.selected.contains($0) ? 1 : 0 },
+                                   selected: state.selected, isSelecting: state.selecting, fills: fills)
+    DocTableScene(group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
+                  more: DocTableScene.MoreButtons(less: false, more: false), batch: nil, buttonHover: { _ in 0 },
+                  days: days, avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(),
+                  morphs: [], labelMorph: nil, clip: stage).draw(in: ctx)
+    return state.docs.indices.map { frame.row($0) }
+  }
+
+  /// Puts text on the clipboard (the playground's Copy). Set by the platform layer.
+  public var copyToClipboard: ((String) -> Void)? {
+    get { browser.copy }
+    set { browser.copy = newValue }
+  }
+
+  /// Asks the user for an image file and calls back with it (the Liquid Glass story's backdrop).
+  /// Set by the platform layer.
+  public var chooseImage: ((@escaping (URL) -> Void) -> Void)? {
+    get { browser.glass.chooseImage }
+    set { browser.glass.chooseImage = newValue }
+  }
+
+  /// The playground's text field being typed in, as the text input system needs it.
+  public var playgroundTextInput: (id: String, rect: CGRect, layout: TextEditorLayout, multiline: Bool, state: TextEditorState)? {
+    guard isPlaygroundActive, let input = browser.textInput else { return nil }
+    return (input.id, input.rect, input.layout, input.multiline, input.state)
+  }
+
+  public func editPlaygroundText(_ mutate: (inout TextEditorState) -> Void) {
+    browser.editText(mutate)
+  }
+
+  /// A key press on the component browser's story. Returns whether it used it.
+  public func playgroundKey(_ event: KeyEvent) -> Bool {
+    isPlaygroundActive && browser.key(event)
+  }
 
   @discardableResult
-  public func glassLabPointerDown(at point: CGPoint) -> Bool {
-    glassLab.pointerDown(at: point, in: layout.panel)
+  public func playgroundPointerDown(at point: CGPoint) -> Bool {
+    browser.pointerDown(at: point, in: layout.panel)
   }
 
-  public func glassLabPointerDragged(to point: CGPoint) {
-    glassLab.pointerDragged(to: point, in: layout.panel)
+  public func playgroundPointerDragged(to point: CGPoint) {
+    browser.pointerDragged(to: point)
   }
 
-  public func glassLabPointerUp() {
-    glassLab.pointerUp()
+  public func playgroundPointerUp(at point: CGPoint) {
+    browser.pointerUp(at: point)
+  }
+
+  /// The canvas's scroll-zone id for panning the zoomed stage sideways.
+  public static let stageZoomZoneID = StageZoom.zoneID
+
+  /// Zooms the component browser's stage by `ratio` about the pointer. Returns whether to draw.
+  public func zoomStage(by ratio: CGFloat) -> Bool {
+    guard isPlaygroundActive else { return false }
+    return browser.zoom.zoom(to: browser.zoom.factor * ratio, at: pointer)
+  }
+
+  public func panStage(dx: CGFloat) -> Bool {
+    isPlaygroundActive && browser.zoom.pan(dx: dx, dy: 0)
+  }
+
+  /// ⌘+, ⌘− and ⌘0 on the component browser's stage. Returns whether the key was one of them.
+  public func stageZoomKey(_ event: KeyEvent) -> Bool {
+    guard isPlaygroundActive, event.modifiers.contains(.command) else { return false }
+    switch event.charactersIgnoringModifiers {
+    case "=", "+": browser.zoom.step(1, at: pointer)
+    case "-", "_": browser.zoom.step(-1, at: pointer)
+    case "0": browser.zoom.reset()
+    default: return false
+    }
+    return true
+  }
+
+  /// H, held over the component browser's panel, explains the control under the pointer. Returns
+  /// whether the key was that one.
+  public func helpKey(_ event: KeyEvent, down: Bool) -> Bool {
+    guard event.charactersIgnoringModifiers.lowercased() == "h" else { return false }
+    guard down else {
+      browser.help.setHeld(false)
+      return true
+    }
+    guard isPlaygroundActive, event.modifiers.isEmpty else { return false }
+    browser.help.reduceMotion = reduceMotion
+    browser.help.setHeld(true)
+    return true
+  }
+
+  /// S, held in the component browser, shows the saved values in place of the tuned ones. Returns
+  /// whether the key was that one.
+  public func compareKey(_ event: KeyEvent, down: Bool) -> Bool {
+    guard event.charactersIgnoringModifiers.lowercased() == "s" else { return false }
+    guard down else {
+      browser.showSaved(false)
+      return true
+    }
+    guard isPlaygroundActive, event.modifiers.isEmpty else { return false }
+    // A press ends the comparison: the key still held doesn't start it again.
+    if !event.isRepeat { browser.showSaved(true) }
+    return true
+  }
+
+  /// Leaves out the panel's line pointing to H (it has been used before).
+  public func hideHelpHint() { browser.help.hideHint() }
+
+  /// Called when H is first used. Set by the platform layer, which remembers it.
+  public var onFirstHelp: (() -> Void)? {
+    get { browser.help.onFirstUse }
+    set { browser.help.onFirstUse = newValue }
   }
 
   // MARK: Heat map
@@ -508,6 +703,9 @@ public final class Page {
   @discardableResult
   public func swipeHeatmap(by dx: CGFloat, onTimeline: Bool = false, began: Bool, ended: Bool,
                            cancelled: Bool) -> Bool {
+    if isPlaygroundActive {
+      return browser.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
+    }
     placeHeatmap()
     return heatmap.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
   }
@@ -538,14 +736,10 @@ public final class Page {
   /// The pointer the heat map's timeline asks for at `point`: an open hand over the brush
   /// (`.grab`), a closed one while it's held (`.grabbing`), else nil.
   public func heatmapCursor(at point: CGPoint?) -> HeatmapCursor? {
-    switch heatmap.cursor(at: point) {
-    case .grab: .grab
-    case .grabbing: .grabbing
-    case nil: nil
-    }
+    isPlaygroundActive ? browser.cursor(at: point) : heatmap.cursor(at: point)
   }
 
-  public enum HeatmapCursor { case grab, grabbing }
+  public typealias HeatmapCursor = TimelineCursor
 
   private func placeHeatmap() {
     heatmap.place(body: layout.heatmapBody, timeline: layout.heatmapTimeline, panel: layout.panel,
@@ -568,45 +762,34 @@ public final class Page {
     var moving = scroller.step(dtMs: dtMs)
     if moving { applyScroll() }
     moving = motion.advance(dtMs: dtMs) || moving
+    moving = periodSelect.advance(dtMs: dtMs) || moving
+    if isPlaygroundActive { moving = browser.advance(dtMs: dtMs) || moving }
     moving = hover.advance(dtMs: dtMs) || moving
     moving = heatmap.advance(dtMs: dtMs) || moving
-    for id in Array(rowHovers.keys) {
-      moving = rowHovers[id]!.advance(dtMs: dtMs) || moving
-    }
-    for id in Array(selectionFills.keys) {
-      moving = selectionFills[id]!.advance(dtMs: dtMs) || moving
-    }
-    if !batches.isEmpty || !folds.isEmpty {
-      for slot in Array(batches.keys) where !batches[slot]!.advance(dtMs: dtMs) {
-        batches[slot] = nil
-      }
+    moving = menus.advance(dtMs: dtMs) || moving
+    if layout.filterWidth != menus.filterBar.width { layout = pageLayout(layout.viewport, scrollY: layout.scrollY) }
+    let slots = Array(tableMotion.keys)
+    for slot in slots { moving = tableMotion[slot]!.advanceFills(dtMs: dtMs) || moving }
+    if tableMotion.values.contains(where: { $0.batch != nil || $0.fold != nil }) {
       var settled: Set<TableSlot> = []
-      for slot in Array(folds.keys) {
-        _ = folds[slot]!.advance(dtMs: dtMs)
-        switch folds[slot]!.phase {
-        case .waiting where batches[slot] == nil:
-          // Down to its top row: now it folds.
-          folds[slot]!.fold()
-        case .folding where folds[slot]!.isFolded:
-          folds[slot] = nil
+      for slot in slots {
+        switch tableMotion[slot]!.advanceBatch(dtMs: dtMs) {
+        case .folded:
           leftGroups[slot] = nil
           settled.insert(slot)
-        case .unfolding where folds[slot]!.isOpen:
-          folds[slot] = nil
+        case .opened:
           // Open with one row: the rest reflow in.
-          if let group = groups.first(where: { $0.slot == slot }) {
-            let count = shownDocs(group).count
-            if count > 1 {
-              batches[slot] = Self.reflow(from: 1, to: count, leaving: [])
-              settled.insert(slot)
-            }
-          }
-        default:
+          guard let group = groups.first(where: { $0.slot == slot }) else { continue }
+          let shown = shownDocs(group)
+          guard shown.count > 1 else { continue }
+          tableMotion[slot]!.reflow(from: Array(shown.prefix(1)), to: shown.count)
+          settled.insert(slot)
+        case nil:
           break
         }
       }
       if !settled.isEmpty {
-        refreshTables(moving: settled.filter { batches[$0] != nil })
+        refreshTables(moving: settled.filter { tableMotion[$0]?.batch != nil })
         refreshRows()
       }
       moving = true
@@ -614,25 +797,16 @@ public final class Page {
       if refreshRowHover() { refreshRows() }
     }
     var columnsMoved = false
-    for slot in Array(columnFits.keys) {
-      columnsMoved = columnFits[slot]!.advance(dtMs: dtMs) || columnsMoved
-    }
-    for slot in Array(rowMorphs.keys) {
-      for i in rowMorphs[slot]!.indices where rowMorphs[slot]![i].isMoving {
-        moving = rowMorphs[slot]![i].advance(dtMs: dtMs) || moving
-      }
-    }
-    for slot in Array(labelMorphs.keys) where labelMorphs[slot]!.isMoving {
-      moving = labelMorphs[slot]!.advance(dtMs: dtMs) || moving
+    for slot in slots {
+      columnsMoved = tableMotion[slot]!.advanceColumns(dtMs: dtMs) || columnsMoved
+      moving = tableMotion[slot]!.advanceMorphs(dtMs: dtMs) || moving
     }
     // The header's tab follows its column as the columns settle.
     if columnsMoved {
       moving = true
       refreshHeaders()
     }
-    for id in Array(headers.keys) {
-      moving = headers[id]!.advance(dtMs: dtMs) || moving
-    }
+    for slot in slots { moving = tableMotion[slot]!.advanceHeader(dtMs: dtMs) || moving }
     moving = rowShown.advance(dtMs: dtMs) || moving
     moving = rowChecked.advance(dtMs: dtMs) || moving
     let wasDocked = selectionBar.isDocked
@@ -640,6 +814,11 @@ public final class Page {
     // The bar gone, the panel gives back the room it made for it, without pulling the view up.
     if wasDocked && !selectionBar.isDocked { holdScroll() }
     return moving
+  }
+
+  /// The page's geometry, with the filter bar as wide as it is now.
+  private func pageLayout(_ viewport: CGSize, scrollY: CGFloat) -> PageLayout {
+    PageLayout(viewport: viewport, scrollY: scrollY, filterWidth: menus.filterBar.width)
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize) {
@@ -650,25 +829,38 @@ public final class Page {
       avatars.prewarm(Set(docs.map(\.clientId)), size: DocTableMetrics.avatar, scale: backingScale,
                       device: ctx.atlas.device)
     }
+    if tokenRevision != TokenLibrary.shared.revision {
+      // A tuned design value: everything laid out from the old ones lays out again.
+      tokenRevision = TokenLibrary.shared.revision
+      remeasure()
+      refreshTables(resized: true)
+      refreshHeaders()
+      if !state.isPeriodMenuOpen { periodSelect.relayout(shift: 0) }
+      placeMenus()
+      menus.relayout()
+      layout = pageLayout(layout.viewport, scrollY: layout.scrollY)
+      browser.tokensChanged()
+    }
     if layout.viewport != viewport {
-      layout = PageLayout(viewport: viewport, scrollY: layout.scrollY)
+      layout = pageLayout(viewport, scrollY: layout.scrollY)
       applyScroll()
       refreshTables(resized: true)
       refreshHeaders()
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
-    if isGlassLabActive {
+    if isPlaygroundActive {
       searchTextLayout = nil
       ctx.withClip(layout.panel) {
-        glassLab.draw(in: ctx, panel: layout.panel)
+        browser.draw(in: ctx, area: layout.panel)
       }
       return
     }
     // The panel's content scrolls inside its box (`.panel`: `overflow: hidden auto`).
     ctx.withClip(layout.panel) {
       PeriodBarScene(
-        layout: layout,
+        bar: layout.periodBar,
+        newInvoice: layout.newInvoice,
         period: state.period,
         labels: state.labels,
         previousLabels: motion.previousLabels,
@@ -677,24 +869,12 @@ public final class Page {
         rangeAlpha: motion.rangeAlpha,
         appearance: appearance
       ).draw(in: ctx)
+      if periodSelect.isAtRest { periodSelectScene.drawAtRest(in: ctx) }
       placeHeatmap()
       heatmap.draw(in: ctx)
       if state.layout == .list {
-        for (group, frame) in groupFrames() {
-          guard let fold = folds[group.slot] else {
-            drawTable(ctx, group, frame)
-            continue
-          }
-          // Folding: cut off at the height it has left, fading and shrinking from its top.
-          guard frame.height > 0.01 else { continue }
-          ctx.withClip(frame.section.intersection(layout.panel)) {
-            ctx.withOpacity(fold.opacity) {
-              ctx.withScale(fold.scale, pivotPt: CGPoint(x: frame.section.midX, y: frame.section.minY)) {
-                drawTable(ctx, group, frame)
-              }
-            }
-          }
-        }
+        for (group, frame) in groupFrames() { drawTable(ctx, group, frame) }
+        if tables.isEmpty { drawEmpty(ctx) }
       }
       // The stuck toolbar's box takes presses over the rows scrolling under it.
       ctx.registerHit(HitRegion(id: HitID.toolbar, rectPt: layout.toolbar, role: .group))
@@ -704,13 +884,30 @@ public final class Page {
         indicatorPosition: motion.layoutIndicatorPosition,
         search: state.search,
         isSearchFocused: state.isSearchFocused,
+        filterBar: menus.filterBar,
+        filterCovered: menus.filterCovered,
+        hover: hover,
         appearance: appearance
       ).draw(in: ctx)
-      if let bar = selectionBarLayout {
+      if let bar = selectionBarLayout, !menus.coversSelectionBar {
         SelectionBarScene(layout: bar, count: selectionBar.count, opacity: selectionBar.opacity,
                           offsetY: selectionBar.offsetY, scale: selectionBar.scale, hover: hover,
                           appearance: appearance).draw(in: ctx)
       }
+    }
+    if !periodSelect.isAtRest {
+      // Open, the select floats over the page and may reach above the panel's top edge, but never
+      // over the stuck toolbar.
+      var clip = CGRect(x: layout.panel.minX, y: 0, width: layout.panel.width, height: layout.panel.maxY)
+      if layout.toolbar.minY < layout.periodBar.minY {
+        clip = clip.divided(atDistance: layout.toolbar.maxY, from: .minYEdge).remainder
+      }
+      periodSelectScene.drawFloating(in: ctx, clip: clip)
+    }
+    placeMenus()
+    menus.draw(in: ctx, state, clip: layout.panel) { bar, opacity in
+      SelectionBarScene(layout: bar, count: selectionBar.count, opacity: opacity, offsetY: 0, scale: 1, hover: hover,
+                        appearance: appearance, isOnPalette: true).draw(in: ctx)
     }
   }
 
@@ -731,8 +928,8 @@ public final class Page {
   /// whole device pixels (`ScrollPosition`).
   private var scroller = ScrollPosition()
 
-  /// Elastic edges on the panel (`ScrollPosition.bounces`). Off: the web sets
-  /// `overscroll-behavior: none`. `--bounce` turns it on to try.
+  /// Elastic edges on the panel (`ScrollPosition.bounces`). On by default; the web sets
+  /// `overscroll-behavior: none`.
   public var bounces: Bool {
     get { scroller.bounces }
     set { scroller.bounces = newValue }
@@ -747,6 +944,16 @@ public final class Page {
   /// frame is needed.
   @discardableResult
   public func scroll(by dy: CGFloat, wheel: Bool = false, momentum: Bool = false) -> Bool {
+    if isPlaygroundActive { return browser.scroll(by: dy, in: layout.panel) }
+    // The palette's list scrolls under the pointer; over the page, the page does. The other menus
+    // belong to what they opened from, so a scroll closes them.
+    if state.menu == .commands, let pointer, menuContains(pointer) {
+      let moved = menus.scroll(by: dy)
+      return apply(.highlightMenuItem(menus.highlight(at: pointer, state))) || moved
+    }
+    if state.menu != nil, state.menu != .commands, dy != 0 { apply(.closeMenu) }
+    // A scroll closes the open period select, as it would a pop-up menu's.
+    if state.isPeriodMenuOpen, dy != 0 { apply(.closePeriodMenu) }
     if wheel {
       scroller.wheel(Double(dy))
       return true
@@ -783,7 +990,7 @@ public final class Page {
     heldMaxScroll = value > contentMax ? value : 0
     let shown = CGFloat(scroller.presented(scale: Double(backingScale)))
     guard shown != layout.scrollY else { return false }
-    layout = PageLayout(viewport: layout.viewport, scrollY: shown)
+    layout = pageLayout(layout.viewport, scrollY: shown)
     // Rows, headers and the heat map move under a resting pointer.
     if refreshRowHover() { refreshRows() }
     refreshHeaders()
@@ -817,30 +1024,30 @@ public final class Page {
       let shown = shownDocs(group).count
       let hasMore = group.limit.map { group.docs.count > $0 } ?? false
       let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown,
-                             hasMore: hasMore, pinLine: layout.pinLine, cardRows: batches[group.slot]?.rows,
-                             openness: folds[group.slot]?.height ?? 1)
+                             hasMore: hasMore, pinLine: layout.pinLine, cardRows: tableMotion[group.slot]?.batch?.rows,
+                             openness: tableMotion[group.slot]?.fold?.height ?? 1)
       y += frame.height
       return (group, frame)
     }
   }
 
-  private func rowStates(_ group: DocGroup) -> TableRowStates {
-    let shown = rowShown, checked = rowChecked
-    return TableRowStates(shown: { shown.progress($0) }, checked: { checked.progress($0) },
-                          selected: Set(state.selected), isSelecting: state.isSelecting,
-                          fills: selectionFills[group.slot]?.rects ?? [])
+  /// `.empty`: a search or filter that nothing matches.
+  private func drawEmpty(_ ctx: RenderContext) {
+    let text = "No invoices match.", style = TextStyle(.book, 12)
+    let y = ListLayout.top(layout) + 40 + 6
+    ctx.drawText(text, xPt: Float(snapX(layout.column.midX - style.width(text, measurer) / 2)),
+                 yPt: Float(style.top(centringCapsOn: y, scale: backingScale)), role: style.role, sizePt: style.size,
+                 color: Theme.secondaryInk, features: style.features)
   }
 
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {
-    guard let columns = columnFits[group.slot]?.applied else { return }
-    let shown = shownDocs(group).count
-    let buttons = DocTableScene.MoreButtons(less: size(group).map { shown > $0.limit } ?? false,
-                                            more: size(group).map { shown < $0.total } ?? false)
-    DocTableScene(group: group, docs: drawnDocs(group), frame: frame, layout: columns, sort: state.sorts[group.slot],
-                  more: buttons, batch: batches[group.slot], buttonHover: { [hover] in hover.progress($0) },
-                  days: days, avatars: avatars,
-                  hover: rowHovers[group.slot] ?? RowHover(), rowStates: rowStates(group), header: headers[group.slot] ?? HeaderMotion(),
-                  morphs: rowMorphs[group.slot] ?? [], labelMorph: labelMorphs[group.slot], clip: layout.panel).draw(in: ctx)
+    guard let motion = tableMotion[group.slot] else { return }
+    let shown = shownDocs(group), size = size(group)
+    let more = DocTableScene.MoreButtons(less: size.map { shown.count > $0.limit } ?? false,
+                                         more: size.map { shown.count < $0.total } ?? false)
+    motion.draw(in: ctx, TableMotion.Content(
+      group: group, shown: shown, sort: state.sorts[group.slot], more: more, rowShown: rowShown, rowChecked: rowChecked,
+      selected: state.selected, buttonHover: { [hover] in hover.progress($0) }, days: days, avatars: avatars, menuOpen: menuRow?.doc),
+      frame: frame, clip: layout.panel)
   }
-
 }

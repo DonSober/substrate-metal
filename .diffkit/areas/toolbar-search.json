@@ -38,13 +38,14 @@
     },
     {
       "name": "Filter button",
-      "summary": "A toolbar button for narrowing the list by filter."
+      "summary": "A toolbar button that opens the status filter menu."
     }
   ],
   "dependsOn": [
     "page-model",
     "motion-engine",
-    "theme-assets"
+    "theme-assets",
+    "menus-actions"
   ],
   "outside": []
 }

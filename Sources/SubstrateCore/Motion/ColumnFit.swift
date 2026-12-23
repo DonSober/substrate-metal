@@ -44,8 +44,8 @@ struct ColumnLayout: Equatable {
 /// room there is now, so the rows never stick out past the header.
 struct ColumnFit {
   static let ease = motionCubicBezier(0.25, 1, 0.5, 1)
-  static let settle = MotionTransition.tween(durationMs: 300, ease: ease)
-  static let columnSettle = MotionTransition.tween(durationMs: 250, ease: motionCubicBezier(0.25, 1, 0.5, 1))
+  static var settle: MotionTransition { AppMotion.columnSettle.transition }
+  static var columnSettle: MotionTransition { AppMotion.columnSettleResize.transition }
 
   private(set) var target: TableTracks?
   private(set) var applied: ColumnLayout?

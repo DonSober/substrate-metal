@@ -32,6 +32,7 @@ public extension RenderContext {
         groupID: String? = nil,
         fontSizePt: CGFloat = 12.5,
         radiusPt: Float? = nil,
+        glass: GlassMaterial = .liquidField(frost: 1, tint: SIMD4<Float>(1, 1, 1, 0.08)),
         isNestedGlass: Bool = false,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
@@ -60,42 +61,18 @@ public extension RenderContext {
             
 
         case .glass:
-            let tint: SIMD4<Float>
-            let glassBorder: SIMD4<Float>
+            var material = glass
             if isSelected {
-                tint = SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, isLightMode ? 0.24 : 0.30)
-                glassBorder = isFocused ? focusRing : SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.55)
-            } else if isLightMode {
-                tint = isHovered ? SIMD4<Float>(1, 1, 1, 0.20) : (isNestedGlass ? SIMD4<Float>(0, 0, 0, 0) : SIMD4<Float>(1, 1, 1, 0.08))
-                glassBorder = isFocused ? focusRing : SIMD4<Float>(0.08, 0.10, 0.14, 0.22)
-            } else {
-                tint = isHovered ? SIMD4<Float>(1, 1, 1, 0.14) : (isNestedGlass ? SIMD4<Float>(0, 0, 0, 0) : SIMD4<Float>(1, 1, 1, 0.06))
-                glassBorder = isFocused ? focusRing : palette.glassBorder
+                material.tint = SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, isLightMode ? 0.24 : 0.30)
+            } else if isHovered {
+                material.tint = SIMD4<Float>(1, 1, 1, max(material.tint.w, isLightMode ? 0.20 : 0.14))
             }
-            if isNestedGlass {
-                // Apple's nested .glassEffect(.regular, in: Capsule()) carries a whisper-subtle elevation shadow (~3/255)
-                addSoftShadow(
-                    rect,
-                    radiusPt: radius,
-                    sigmaPt: 4.0,
-                    offsetYPt: 3.0,
-                    color: SIMD4<Float>(0, 0, 0, isLightMode ? 0.02 : 0.03),
-                    clipPt: clipPt,
-                    layer: layer
-                )
+            addLiquidGlass(rect, radiusPt: radius, material: material, raised: isNestedGlass,
+                           opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
+            if isFocused {
+                addRect(rect, radiusPt: radius, fill: .zero, border: focusRing, borderWidthPt: 2,
+                        opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
             }
-            addLiquidGlass(
-                rect,
-                radiusPt: radius,
-                tint: tint,
-                border: glassBorder,
-                borderWidthPt: isFocused ? 2.0 : 0.75,
-                strength: 1.0,
-                opacity: isEnabled ? 1 : 0.45,
-                isNested: isNestedGlass,
-                clipPt: clipPt,
-                layer: layer
-            )
             if isSelected {
                 textColor = isLightMode ? SIMD4<Float>(0.0, 0.0, 0.0, 0.92) : SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
             } else {
@@ -191,7 +168,8 @@ public extension RenderContext {
         fontSizePt: CGFloat = 13.5,
         multiline: Bool = true,
         isFocused: Bool = false,
-        useGlass: Bool = false,
+        glass: GlassMaterial? = nil,
+        drawsField: Bool = true,
         axRole: AXRole = .textArea,
         groupID: String? = nil,
         searchHighlightQuery: String? = nil,
@@ -217,15 +195,15 @@ public extension RenderContext {
             ?? SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.90)
         let focusWidth = focusBorderOverride?.widthPt
 
-        if useGlass {
-            addLiquidGlass(
-                rect,
-                radiusPt: multiline ? 14 : Float(rect.height * 0.5),
-                border: isFocused ? focusBorder : palette.glassBorder,
-                borderWidthPt: isFocused ? (focusWidth ?? 1.8) : 0.75,
-                clipPt: clipPt,
-                layer: layer
-            )
+        if !drawsField {
+            // The text alone: the caller's own surface is under it.
+        } else if let glass {
+            let radius = multiline ? 14 : Float(rect.height * 0.5)
+            addLiquidGlass(rect, radiusPt: radius, material: glass, clipPt: clipPt, layer: layer)
+            if isFocused {
+                addRect(rect, radiusPt: radius, fill: .zero, border: focusBorder, borderWidthPt: focusWidth ?? 1.8,
+                        clipPt: clipPt, layer: layer)
+            }
         } else {
             addRect(
                 rect,

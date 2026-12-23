@@ -6,7 +6,7 @@ import SubstrateMotion
 /// to 98% from its top, on a 0.35 s spring without bounce. A table folds once its rows have
 /// reflowed down to one, and opens with one row before the rest reflow in.
 struct SectionFold {
-  static let transition = MotionTransition.springDuration(visual: 0.35, bounce: 0)
+  static var transition: MotionTransition { AppMotion.sectionFold.transition }
   static let foldedScale = 0.98
 
   enum Phase: Equatable {

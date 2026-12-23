@@ -510,6 +510,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         inputContext?.invalidateCharacterCoordinates()
     }
 
+    /// Keys the controller took and hasn't been told are up.
+    private var heldKeys: [UInt16: KeyEvent] = [:]
+
     @objc private func handleKeyWindowChange() {
         if window?.isKeyWindow == false {
             isPointerDragging = false
@@ -523,6 +526,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             scrollSignedDY = 0
             scrollGestureDispatchedBegan = false
             controller?.cancelActiveGestures()
+            releaseHeldKeys()
         }
         isCaretBlinkVisible = true
         caretBlinkStartTime = CACurrentMediaTime()
@@ -1567,6 +1571,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             isRepeat: event.isARepeat
         )
         if controller?.handleKeyDown(keyEv) == true {
+            heldKeys[event.keyCode] = keyEv
             if let activeID = controller?.activeTextInputContext?.id {
                 focusedElementID = activeID
             } else if activeTextBefore != nil {
@@ -1611,6 +1616,28 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             return
         }
         super.keyDown(with: event)
+    }
+
+    public override func keyUp(with event: NSEvent) {
+        guard let pressed = heldKeys.removeValue(forKey: event.keyCode) else {
+            super.keyUp(with: event)
+            return
+        }
+        controller?.handleKeyUp(pressed)
+        requestRender(immediateWake: true)
+    }
+
+    public override func flagsChanged(with event: NSEvent) {
+        // AppKit sends no key-up for a key let go while ⌘ is down.
+        if event.modifierFlags.contains(.command) { releaseHeldKeys() }
+        super.flagsChanged(with: event)
+    }
+
+    private func releaseHeldKeys() {
+        guard !heldKeys.isEmpty else { return }
+        for key in heldKeys.values { controller?.handleKeyUp(key) }
+        heldKeys.removeAll()
+        requestRender()
     }
 
     private func ensureActiveEditorCaretVisible() {

@@ -47,53 +47,53 @@ public enum DocTableMetrics {
   // MARK: Text
 
   /// `.doc-primary`: 500 13px.
-  public static let primary = TextStyle(.medium, 13)
+  public static var primary: TextStyle { AppTokens.Text.primary.value }
   /// `.doc-secondary`: 500 11px at 60% ink.
-  public static let secondary = TextStyle(.medium, 11)
+  public static var secondary: TextStyle { AppTokens.Text.secondary.value }
   /// `.doc-number`, `.doc-note`: secondary with 0.12 px tracking.
-  public static let secondaryTracked = TextStyle(.medium, 11, tracking: 0.12)
+  public static var secondaryTracked: TextStyle { AppTokens.Text.number.value }
   /// `.doc-inline`: 500 13px, tabular figures.
-  public static let inline = TextStyle(.medium, 13, tabular: true)
+  public static var inline: TextStyle { AppTokens.Text.inline.value }
   /// `.doc-th`: 500 12px, 0.24 px tracking, at 50% ink.
-  public static let header = TextStyle(.medium, 12, tracking: 0.24)
+  public static var header: TextStyle { AppTokens.Text.header.value }
   /// `.section-title`: 500 12px, 0.24 px tracking.
-  public static let sectionTitle = TextStyle(.medium, 12, tracking: 0.24)
+  public static var sectionTitle: TextStyle { AppTokens.Text.section.value }
   /// `.date-range`: as the title, with tabular figures.
-  public static let dateRange = TextStyle(.medium, 12, tracking: 0.24, tabular: true)
+  public static var dateRange: TextStyle { AppTokens.Text.range.value }
   /// `.doc-more`: 500 13px, 0.12 px tracking, at 60% ink.
-  public static let more = TextStyle(.medium, 13, tracking: 0.12)
+  public static var more: TextStyle { AppTokens.Text.more.value }
 
   // MARK: Section (`.group`, `.doc-pin`)
 
   /// `.section-header`: 19 tall, its text 8 in and 4 down (11 pt line boxes).
-  public static let labelHeight: CGFloat = 19
-  public static let labelInset: CGFloat = 8
-  public static let labelGap: CGFloat = 12
-  public static let titleGap: CGFloat = 4
+  public static var labelHeight: CGFloat { AppTokens.SectionHeader.height.cg }
+  public static var labelInset: CGFloat { AppTokens.SectionHeader.inset.cg }
+  public static var labelGap: CGFloat { AppTokens.SectionHeader.gapBelow.cg }
+  public static var titleGap: CGFloat { AppTokens.SectionHeader.titleGap.cg }
   /// The pin: label, gap and the 35 pt tray head.
-  public static let pinHeight: CGFloat = 66
-  public static let headHeight: CGFloat = 35
-  public static let groupBottom: CGFloat = 32
+  public static var pinHeight: CGFloat { labelHeight + labelGap + headHeight }
+  public static var headHeight: CGFloat { trayInset + headerRowHeight + cardPadding }
+  public static var groupBottom: CGFloat { AppTokens.DocTable.gapBelow.cg }
 
   // MARK: Tray and card
 
-  public static let trayInset: CGFloat = 3
-  public static let trayRadius: CGFloat = 15
-  public static let cardRadius: CGFloat = 12
+  public static var trayInset: CGFloat { AppTokens.DocTable.trayInset.cg }
+  public static var trayRadius: CGFloat { AppTokens.DocTable.trayRadius.cg }
+  public static var cardRadius: CGFloat { AppTokens.DocTable.cardRadius.cg }
   /// The card pads its rows 2 pt all round; the header row matches.
-  public static let cardPadding: CGFloat = 2
-  public static let rowHeight: CGFloat = 52
-  public static let rowRadius: CGFloat = 10
+  public static var cardPadding: CGFloat { AppTokens.DocTable.cardPadding.cg }
+  public static var rowHeight: CGFloat { AppTokens.DocRow.height.cg }
+  public static var rowRadius: CGFloat { AppTokens.DocRow.radius.cg }
   /// `.doc-cell-check`'s padding at the end of the 30 pt lead track.
   public static let checkInset: CGFloat = 2
-  public static let headerRowHeight: CGFloat = 30
+  public static var headerRowHeight: CGFloat { AppTokens.TableHeader.height.cg }
   /// "Show more": 3 pt under the card, 28 tall.
-  public static let moreGap: CGFloat = 3
-  public static let moreHeight: CGFloat = 28
+  public static var moreGap: CGFloat { AppTokens.DocTable.moreGap.cg }
+  public static var moreHeight: CGFloat { AppTokens.DocTable.moreHeight.cg }
   /// Between "Show less" and "Show more" (`.doc-more-bar` gap).
-  public static let moreButtonGap: CGFloat = 3
+  public static var moreButtonGap: CGFloat { AppTokens.DocTable.moreButtonGap.cg }
   /// `.doc-more` corners.
-  public static let moreRadius: CGFloat = 12
+  public static var moreRadius: CGFloat { AppTokens.DocTable.moreRadius.cg }
   /// `.doc-more-label` pads its text 3 pt each side; the chevron box is 14.
   public static let moreLabelPadding: CGFloat = 3
   public static let moreChevron: CGFloat = 14
@@ -112,11 +112,12 @@ public enum DocTableMetrics {
 
   /// Status's label carries 2 pt for its icon's optical inset.
   static let statusLabelInset: CGFloat = 2
-  public static let sortGlyph: CGFloat = 15
-  public static let sortGlyphGap: CGFloat = 8
-  /// The glyph and the divider sit 8 pt down the 30 pt header cell.
-  public static let sortGlyphTop: CGFloat = 8
-  public static let dividerHeight: CGFloat = 15
+  public static var sortGlyph: CGFloat { AppTokens.TableHeader.glyph.cg }
+  public static var sortGlyphGap: CGFloat { AppTokens.TableHeader.glyphGap.cg }
+  /// The glyph and the divider are centred down the header cell, on a whole point (8 of 30).
+  public static var sortGlyphTop: CGFloat { ((headerRowHeight - sortGlyph) / 2).rounded() }
+  public static var dividerTop: CGFloat { ((headerRowHeight - dividerHeight) / 2).rounded() }
+  public static var dividerHeight: CGFloat { AppTokens.TableHeader.divider.cg }
   /// The end headers reach over the room beside them: the checkbox track and the row's padding
   /// before Client, the actions track and the padding after the last column.
   public static let reachStart: CGFloat = 32
@@ -132,19 +133,19 @@ public enum DocTableMetrics {
     }
   }
 
-  public static let avatar: CGFloat = 28
-  public static let avatarGap: CGFloat = 8
-  public static let ring: CGFloat = 14
-  public static let ringGap: CGFloat = 7
-  public static let statusIcon: CGFloat = 16
-  public static let statusGap: CGFloat = 4
-  public static let checkbox: CGFloat = 16
-  public static let checkboxRadius: CGFloat = 5
+  public static var avatar: CGFloat { AppTokens.DocRow.avatar.cg }
+  public static var avatarGap: CGFloat { AppTokens.DocRow.avatarGap.cg }
+  public static var ring: CGFloat { AppTokens.DocRow.ring.cg }
+  public static var ringGap: CGFloat { AppTokens.DocRow.ringGap.cg }
+  public static var statusIcon: CGFloat { AppTokens.DocRow.statusIcon.cg }
+  public static var statusGap: CGFloat { AppTokens.DocRow.statusGap.cg }
+  public static var checkbox: CGFloat { AppTokens.DocRow.checkbox.cg }
+  public static var checkboxRadius: CGFloat { AppTokens.DocRow.checkboxRadius.cg }
   public static let moreButton: CGFloat = 26
-  public static let moreIconRight: CGFloat = 14
+  public static var moreIconRight: CGFloat { AppTokens.DocRow.moreInset.cg }
   /// Two-line cells: capitals centred 18 and 34 pt down the 52 pt row; one-line cells at 26.
-  public static let primaryCentre: CGFloat = 18
-  public static let secondaryCentre: CGFloat = 34
+  public static var primaryCentre: CGFloat { AppTokens.DocRow.primaryCentre.cg }
+  public static var secondaryCentre: CGFloat { AppTokens.DocRow.secondaryCentre.cg }
 
   // MARK: Widths
 

@@ -1,17 +1,19 @@
 {
   "name": "Period bar",
   "icon": "refresh",
-  "tagline": "Choose the week or month on view",
-  "summary": "Lets people move between weeks and months, see the dates in the period, and start a new invoice.",
+  "tagline": "Choose the period on view",
+  "summary": "Lets people move between weeks, months, quarters and years, see the dates in the period, and start a new invoice.",
   "paths": [
     "Sources/SubstrateCore/Scene/PeriodBarScene.swift",
-    "Sources/SubstrateCore/Geometry/PeriodBarMetrics.swift"
+    "Sources/SubstrateCore/Geometry/PeriodBarMetrics.swift",
+    "Sources/SubstrateCore/Scene/PeriodSelectScene.swift",
+    "Sources/SubstrateCore/Motion/PeriodSelectMotion.swift"
   ],
   "flow": [
     {
       "kind": "component",
       "label": "Period trigger",
-      "note": "Shows the period's name and toggles between week and month."
+      "note": "Shows the period's name and opens a glass select of periods."
     },
     {
       "kind": "client",
@@ -26,8 +28,8 @@
   ],
   "features": [
     {
-      "name": "Week and month periods",
-      "summary": "The bar switches between a week and a calendar month."
+      "name": "Period select",
+      "summary": "A select switches between week, month, quarter and year."
     },
     {
       "name": "Date pills",

@@ -9,7 +9,9 @@
     "reference/**",
     "docs/**",
     ".mcp.json",
-    ".claude/**"
+    ".claude/**",
+    ".agents/**",
+    "skills-lock.json"
   ],
   "flow": [
     {

@@ -1,0 +1,551 @@
+import CoreGraphics
+import Foundation
+import ZeroKitCore
+
+// A port of DialKit's panel and controls (dialkit 3.0.1, MIT, https://github.com/joshpuckett/dialkit),
+// drawn with ZeroKit. Values from its `styles.css` (light theme), measured against the SolidJS
+// playground at 1440 × 900.
+
+/// DialKit's tokens. Points.
+enum DialStyle {
+  static let panelWidth: CGFloat = 292
+  /// `.dialkit-panel-controls`: `padding-inline: 11px`.
+  static let insetX: CGFloat = 11
+  static let rowHeight: CGFloat = 36
+  /// `--dial-row-gap`.
+  static let gap: CGFloat = 6
+  static let radius: Float = 8
+  static let panelRadius: Float = 14
+  static let titleHeight: CGFloat = 40
+  static let folderHeight: CGFloat = 36
+
+  static let glass = SIMD4<Float>(1, 1, 1, 1)
+  static let border = SIMD4<Float>(0, 0, 0, 0.1)
+  static let borderHover = SIMD4<Float>(0, 0, 0, 0.18)
+  static let surface = SIMD4<Float>(0, 0, 0, 0.075)
+  static let surfaceHover = SIMD4<Float>(0, 0, 0, 0.1)
+  static let surfaceActive = SIMD4<Float>(0, 0, 0, 0.12)
+  static let textPrimary = SIMD4<Float>(0, 0, 0, 0.9)
+  static let textLabel = SIMD4<Float>(0, 0, 0, 0.6)
+  static let textSecondary = SIMD4<Float>(0, 0, 0, 0.5)
+  static let textTertiary = SIMD4<Float>(0, 0, 0, 0.32)
+  static let folderTitle = SIMD4<Float>(0, 0, 0, 0.65)
+  /// `#267aff`: the focused value and the path ink.
+  static let focus = DisplayColor.srgb(0x26 / 255.0, 0x7a / 255.0, 1)
+  static let shadow = SIMD4<Float>(0, 0, 0, 0.08)
+
+  /// The `drawText` top that centres an SF line's capitals on `y` (SF Pro: ascender 0.952 em,
+  /// cap height 0.705 em), the baseline on a device pixel.
+  static func top(centringCapsOn y: CGFloat, size: CGFloat, scale: CGFloat) -> Float {
+    let baseline = ((y + size * 0.705 / 2) * scale).rounded() / scale
+    return Float(baseline - size * 0.952)
+  }
+}
+
+/// Something in a panel the pointer can press, recorded as the panel draws.
+struct DialHit {
+  enum Kind {
+    /// Pressed and dragged along its width; `value` maps the pointer's x into the range.
+    case slider(ClosedRange<Double>, step: Double)
+    case segment(Int)
+    case button
+    /// A bezier handle (1 or 2) in an easing curve's box; `unit` is the box's 0…1 square.
+    case handle(Int, unit: CGRect)
+  }
+
+  let id: String
+  /// The part of it showing: a row scrolled partly out of its panel can't be pressed out there.
+  let rect: CGRect
+  let kind: Kind
+  /// A slider's value, as shown, and where: a click there types a new one.
+  var value = 0.0
+  var shown = ""
+  var valueRect: CGRect?
+
+  /// The slider's value at `x`, stepped.
+  func sliderValue(at x: CGFloat) -> Double? {
+    guard case .slider(let range, let step) = kind else { return nil }
+    let t = Double(max(0, min(1, (x - rect.minX) / max(1, rect.width))))
+    let raw = range.lowerBound + (range.upperBound - range.lowerBound) * t
+    let stepped = step > 0 ? (raw / step).rounded() * step : raw
+    return min(range.upperBound, max(range.lowerBound, stepped))
+  }
+}
+
+/// Draws one DialKit panel top to bottom and records what it drew for the pointer. Immediate
+/// mode: the scene rebuilds the panel every frame from its state, so drawing and hit testing
+/// always agree.
+@MainActor
+final class DialBuilder {
+  let ctx: RenderContext
+  /// The column rows fill (the panel's inside).
+  let x: CGFloat
+  let width: CGFloat
+  /// The next row's top.
+  private(set) var y: CGFloat
+  /// The visible part of the panel; rows outside it draw nothing and can't be pressed.
+  let clip: CGRect
+  let hovered: String?
+  let active: String?
+  private(set) var hits: [DialHit] = []
+  /// Every control drawn that has help.
+  private(set) var controls: [DialControl] = []
+  /// What a control does, by id.
+  private let help: (String) -> String?
+  /// The slider being typed into.
+  private let entry: DialEntry?
+  private let scale: CGFloat
+
+  init(ctx: RenderContext, x: CGFloat, width: CGFloat, top: CGFloat, clip: CGRect, hovered: String?,
+       active: String?, entry: DialEntry? = nil, help: @escaping (String) -> String? = { _ in nil }) {
+    self.ctx = ctx
+    self.x = x
+    self.width = width
+    y = top
+    self.clip = clip
+    self.hovered = hovered
+    self.active = active
+    self.help = help
+    self.entry = entry
+    scale = CGFloat(ctx.scale)
+  }
+
+  // MARK: Panel
+
+  /// The floating panel's card: white glass, a hairline and DialKit's soft shadow.
+  static func card(_ ctx: RenderContext, _ rect: CGRect) {
+    ctx.addSoftShadow(rect, radiusPt: DialStyle.panelRadius, sigmaPt: 10, offsetYPt: 4, color: DialStyle.shadow)
+    ctx.addRect(rect, radiusPt: DialStyle.panelRadius, fill: DialStyle.glass, border: DialStyle.border,
+                borderWidthPt: 1)
+  }
+
+  func space(_ h: CGFloat) { y += h }
+
+  /// `control`: the id its help goes by, when it isn't its own (a segment's row).
+  private func register(_ id: String, _ rect: CGRect, _ kind: DialHit.Kind, role: AXRole, label: String,
+                        value: String? = nil, selected: Bool = false, control: String? = nil,
+                        number: (value: Double, rect: CGRect)? = nil) {
+    let visible = rect.intersection(clip)
+    guard !visible.isNull, visible.height > 1 else { return }
+    hits.append(DialHit(id: id, rect: visible, kind: kind, value: number?.value ?? 0, shown: value ?? "",
+                        valueRect: number?.rect.intersection(clip)))
+    ctx.registerHit(HitRegion(id: id, rectPt: rect, clipRectPt: clip, zOrder: 10, role: role, label: label,
+                              value: value, isSelected: selected, help: help(control ?? id)))
+  }
+
+  /// Notes a control for the help mode.
+  private func explain(_ id: String?, _ rect: CGRect) {
+    guard let id, isVisible(rect), let text = help(id) else { return }
+    controls.append(DialControl(id: id, rect: rect, help: text))
+  }
+
+  private func text(_ s: String, x: CGFloat, midY: CGFloat, size: CGFloat = 13, role: FontRole = .systemMedium,
+                    color: SIMD4<Float>, maxWidth: CGFloat? = nil) {
+    _ = ctx.drawText(s, xPt: Float(x), yPt: DialStyle.top(centringCapsOn: midY, size: size, scale: scale),
+                     role: role, sizePt: size, color: color, maxWidthPt: maxWidth, clipPt: clip)
+  }
+
+  private func measure(_ s: String, size: CGFloat = 13, role: FontRole = .systemMedium) -> CGFloat {
+    ctx.atlas.measureWidth(text: s, role: role, sizePt: size)
+  }
+
+  private func isVisible(_ rect: CGRect) -> Bool { rect.intersects(clip) }
+
+  // MARK: Rows
+
+  /// The panel's title row (`.dialkit-folder-title-root`: 15px/600), with an optional note at its right.
+  func title(_ s: String, note: String? = nil) {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.titleHeight)
+    if isVisible(row) {
+      text(s, x: x + 2, midY: row.midY, size: 15, role: .systemSemibold, color: DialStyle.textPrimary)
+      if let note {
+        let w = measure(note, size: 12)
+        text(note, x: row.maxX - w - 2, midY: row.midY, size: 12, color: DialStyle.textSecondary)
+      }
+    }
+    y = row.maxY
+  }
+
+  /// A folder's header (`.dialkit-folder-title`: 13px/550 at 65%), with its chevron. Returns
+  /// whether it's open, so the caller draws its rows.
+  @discardableResult
+  func folder(_ id: String, _ title: String, open: Bool) -> Bool {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.folderHeight)
+    if isVisible(row) {
+      if hovered == id {
+        ctx.addRect(row.insetBy(dx: -4, dy: 2), radiusPt: 5, fill: DialStyle.surface, opacity: 0.6, clipPt: clip)
+      }
+      text(title, x: x + 2, midY: row.midY, role: .systemSemibold, color: DialStyle.folderTitle)
+      _ = ctx.drawSymbol(open ? "chevron.down" : "chevron.right", centerXPt: Float(row.maxX - 8),
+                         centerYPt: Float(row.midY), pointSize: 10, role: .semibold, color: DialStyle.textTertiary,
+                         clipPt: clip)
+    }
+    explain(id, row)
+    register(id, row, .button, role: .button, label: title, value: open ? "open" : "closed")
+    y = row.maxY
+    return open
+  }
+
+  /// `.dialkit-slider`: a fill bar behind the label, the value at its right. Pressing anywhere
+  /// on it sets the value at the pointer; clicking the value types one.
+  func slider(_ id: String, _ label: String, value: Double, range: ClosedRange<Double>, step: Double,
+              format: (Double) -> String) {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
+    let isActive = active == id
+    let isHover = hovered == id
+    let shown = DialEntry.exact(format(value), value)
+    let vw = measure(shown)
+    let number = CGRect(x: row.maxX - 18 - max(20, vw), y: row.minY, width: 18 + max(20, vw), height: row.height)
+    if isVisible(row) {
+      let isTyping = entry?.id == id
+      let t = (value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound)
+      let fillW = (row.width * CGFloat(max(0, min(1, t)))).rounded()
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: isHover && !isActive ? DialStyle.surfaceHover : DialStyle.surface,
+                  clipPt: clip)
+      if fillW > 0.5 {
+        // `.dialkit-slider-fill` sits inside the rounded track (`overflow: hidden`).
+        ctx.addRect(row, radiusPt: DialStyle.radius, fill: isActive ? DialStyle.borderHover : DialStyle.surfaceActive,
+                    clipPt: CGRect(x: row.minX, y: row.minY, width: fillW, height: row.height).intersection(clip))
+      }
+      if (isActive || isHover) && !isTyping {
+        // `.dialkit-slider-handle`: 3 × 20, just inside the fill's edge.
+        let hx = min(row.maxX - 8, max(row.minX + 5, row.minX + fillW - 6))
+        ctx.addRect(CGRect(x: hx, y: row.midY - 10, width: 3, height: 20), radiusPt: 1.5,
+                    fill: DialStyle.textPrimary, opacity: isActive ? 0.9 : 0.5, clipPt: clip)
+      }
+      text(label, x: row.minX + 10, midY: row.midY - 0.5, color: DialStyle.textLabel, maxWidth: row.width - vw - 40)
+      if isTyping {
+        entry?.draw(ctx, in: row, clip: clip)
+      } else {
+        text(shown, x: row.maxX - 12 - vw, midY: row.midY, color: isActive ? DialStyle.focus : DialStyle.textLabel)
+        if entry != nil, isHover, !isActive, DialEntry.isValue(shown), entry?.pointer.map(number.contains) == true {
+          // As DialKit marks a value that can be typed: underlined.
+          ctx.addRect(CGRect(x: row.maxX - 12 - vw, y: row.midY + 8, width: vw, height: 1), fill: DialStyle.textSecondary,
+                      clipPt: clip)
+        }
+      }
+    }
+    explain(id, row)
+    register(id, row, .slider(range, step: step), role: .slider, label: label, value: shown,
+             number: DialEntry.isValue(shown) ? (value, number) : nil)
+    y = row.maxY + DialStyle.gap
+  }
+
+  /// `.dialkit-segmented` in a labelled row (label left, buttons right), or across the whole row
+  /// with no label. Segment `i` registers as `"\(id).\(i)"`.
+  func segmented(_ id: String, _ label: String?, options: [String], selected: Int,
+                 cornerRadii: SIMD4<Float>? = nil, joinsBelow: Bool = false) {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
+    if isVisible(row) {
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+    }
+    explain(id, row)
+    var segments: [CGRect] = []
+    if let label {
+      if isVisible(row) { text(label, x: row.minX + 10, midY: row.midY, color: DialStyle.textLabel) }
+      // `.dialkit-segmented-button`: 6 × 8 padding round 13px text, from the right.
+      var right = row.maxX - 5
+      for option in options.reversed() {
+        let w = measure(option) + 16
+        segments.insert(CGRect(x: right - w, y: row.midY - 13, width: w, height: 26), at: 0)
+        right -= w
+      }
+    } else {
+      let inner = row.insetBy(dx: 5, dy: 5)
+      let w = inner.width / CGFloat(max(1, options.count))
+      for i in options.indices {
+        segments.append(CGRect(x: inner.minX + CGFloat(i) * w, y: row.midY - 13, width: w, height: 26))
+      }
+    }
+    for (i, option) in options.enumerated() {
+      let rect = segments[i]
+      let sid = "\(id).\(i)"
+      if isVisible(row) {
+        if i == selected {
+          ctx.addRect(rect.insetBy(dx: 0, dy: 0), radiusPt: 6, fill: DialStyle.glass, border: DialStyle.border,
+                      borderWidthPt: 0.5, clipPt: clip)
+        } else if hovered == sid {
+          ctx.addRect(rect, radiusPt: 6, fill: DialStyle.surface, clipPt: clip)
+        }
+        let w = measure(option)
+        text(option, x: (rect.midX - w / 2).rounded(), midY: rect.midY,
+             color: i == selected ? DialStyle.textPrimary : DialStyle.textLabel)
+      }
+      register(sid, rect, .segment(i), role: .tab, label: option, selected: i == selected,
+               control: id)
+    }
+    y = row.maxY + (joinsBelow ? 0 : DialStyle.gap)
+  }
+
+  /// A row showing a value that isn't dragged (`.dialkit-labeled-control` with text).
+  func readout(_ id: String, _ label: String, _ value: String, mono: Bool = false) {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
+    explain(id, row)
+    if isVisible(row) {
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip)
+      text(label, x: row.minX + 10, midY: row.midY, color: DialStyle.textLabel)
+      let role: FontRole = mono ? .mono : .systemMedium
+      let size: CGFloat = mono ? 12 : 13
+      let w = measure(value, size: size, role: role)
+      text(value, x: row.maxX - 12 - w, midY: row.midY, size: size, role: role, color: DialStyle.textPrimary)
+    }
+    y = row.maxY + DialStyle.gap
+  }
+
+  /// `disabled`: dim, and can't be pressed.
+  enum ButtonStyle { case plain, primary, disabled }
+
+  /// `.dialkit-button`s side by side, sharing the row.
+  func buttons(_ items: [(id: String, label: String, style: ButtonStyle)]) {
+    let h: CGFloat = 34
+    let row = CGRect(x: x, y: y, width: width, height: h)
+    let gap: CGFloat = 6
+    let w = (row.width - gap * CGFloat(items.count - 1)) / CGFloat(max(1, items.count))
+    for (i, item) in items.enumerated() {
+      let rect = CGRect(x: (row.minX + CGFloat(i) * (w + gap)).rounded(), y: row.minY, width: w.rounded(), height: h)
+      if isVisible(rect) {
+        let hover = hovered == item.id
+        let press = active == item.id
+        switch item.style {
+        case .plain:
+          ctx.addRect(rect, radiusPt: DialStyle.radius,
+                      fill: press ? DialStyle.surfaceActive : hover ? DialStyle.surfaceHover : DialStyle.surface,
+                      clipPt: clip)
+        case .primary:
+          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: SIMD4(0, 0, 0, press ? 0.75 : hover ? 0.82 : 0.9),
+                      clipPt: clip)
+        case .disabled:
+          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: DialStyle.surface, opacity: 0.5, clipPt: clip)
+        }
+        let tw = measure(item.label)
+        text(item.label, x: (rect.midX - tw / 2).rounded(), midY: rect.midY,
+             color: item.style == .primary ? DialStyle.glass : item.style == .disabled ? DialStyle.textTertiary
+               : hover ? DialStyle.textPrimary : DialStyle.textLabel)
+      }
+      explain(item.id, rect)
+      if item.style != .disabled { register(item.id, rect, .button, role: .button, label: item.label) }
+    }
+    y = row.maxY + DialStyle.gap
+  }
+
+  /// Room for a control the panel doesn't draw itself (a text field): returns the row and moves
+  /// past it. The caller draws in the row and handles its presses.
+  func reserve(_ id: String, height: CGFloat) -> CGRect {
+    let row = CGRect(x: x, y: y, width: width, height: height)
+    explain(id, row)
+    y = row.maxY + DialStyle.gap
+    return row
+  }
+
+  /// A line of quiet text (a status, a hint).
+  func note(_ s: String, color: SIMD4<Float> = DialStyle.textSecondary) {
+    let row = CGRect(x: x, y: y, width: width, height: 22)
+    if isVisible(row) {
+      text(s, x: x + 2, midY: row.midY, size: 12, color: color, maxWidth: width - 4)
+    }
+    y = row.maxY + 2
+  }
+
+  /// A label for something that isn't there to press.
+  func dimmedRow(_ s: String) {
+    let row = CGRect(x: x, y: y, width: width, height: 26)
+    if isVisible(row) { text(s, x: row.minX + 8, midY: row.midY, color: DialStyle.textTertiary, maxWidth: row.width - 16) }
+    y = row.maxY
+  }
+
+  /// A selectable list row (the App motion list): label, a quiet detail at the right.
+  static let listStep: CGFloat = 32
+  func listRow(_ id: String, _ label: String, detail: String, selected: Bool, modified: Bool) {
+    let row = CGRect(x: x, y: y, width: width, height: 30)
+    if isVisible(row) {
+      if selected {
+        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surfaceActive, clipPt: clip)
+      } else if hovered == id {
+        ctx.addRect(row, radiusPt: 6, fill: DialStyle.surface, clipPt: clip)
+      }
+      let dw = measure(detail, size: 11, role: .mono)
+      _ = ctx.drawText(detail, xPt: Float(row.maxX - 8 - dw), yPt: DialStyle.top(centringCapsOn: row.midY, size: 11, scale: scale),
+                       role: .mono, sizePt: 11, color: DialStyle.textSecondary, clipPt: clip)
+      text(label, x: row.minX + 8, midY: row.midY, color: selected ? DialStyle.textPrimary : DialStyle.textLabel,
+           maxWidth: row.width - dw - 30)
+      if modified {
+        ctx.addDot(CGPoint(x: row.maxX - 12 - dw - 4, y: row.midY), radiusPt: 2.5, color: DialStyle.focus,
+                   layer: .baseChrome)
+      }
+    }
+    explain(id, row)
+    register(id, row, .button, role: .button, label: label, value: detail, selected: selected)
+    y = row.maxY + 2
+  }
+
+  /// A value made of several (a colour, a text style) in one row: a swatch, its label, a summary
+  /// and a chevron. Returns whether it's open, so the caller draws its parts.
+  @discardableResult
+  func disclosure(_ id: String, _ label: String, detail: String, swatch: SIMD4<Float>? = nil, open: Bool) -> Bool {
+    let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
+    if isVisible(row) {
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: hovered == id ? DialStyle.surfaceHover : DialStyle.surface, clipPt: clip)
+      var tx = row.minX + 10
+      if let swatch {
+        let chip = CGRect(x: tx, y: row.midY - 8, width: 16, height: 16)
+        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
+        tx = chip.maxX + 8
+      }
+      let dw = measure(detail, size: 12)
+      text(label, x: tx, midY: row.midY - 0.5, color: DialStyle.textLabel, maxWidth: row.maxX - 36 - dw - tx)
+      text(detail, x: row.maxX - 28 - dw, midY: row.midY, size: 12, color: DialStyle.textSecondary)
+      _ = ctx.drawSymbol(open ? "chevron.down" : "chevron.right", centerXPt: Float(row.maxX - 15),
+                         centerYPt: Float(row.midY), pointSize: 9, role: .semibold, color: DialStyle.textTertiary, clipPt: clip)
+    }
+    explain(id, row)
+    register(id, row, .button, role: .button, label: label, value: "\(detail), \(open ? "open" : "closed")")
+    y = row.maxY + DialStyle.gap
+    return open
+  }
+
+  /// "Hold H over a control…": quiet text round a key cap.
+  static func keyHint(_ ctx: RenderContext, x: CGFloat, midY: CGFloat, before: String, key: String, after: String,
+                      opacity: Float = 1) {
+    let size: CGFloat = 12
+    let top = DialStyle.top(centringCapsOn: midY, size: size, scale: CGFloat(ctx.scale))
+    func put(_ s: String, _ x: CGFloat) -> CGFloat {
+      _ = ctx.drawText(s, xPt: Float(x), yPt: top, role: .systemMedium, sizePt: size, color: DialStyle.textSecondary,
+                       opacity: opacity)
+      return x + ctx.atlas.measureWidth(text: s, role: .systemMedium, sizePt: size)
+    }
+    let edge = put(before, x) + 5
+    let cap = CGRect(x: edge.rounded(), y: (midY - 9).rounded(), width: 18, height: 18)
+    ctx.addRect(cap, radiusPt: 5, fill: DialStyle.glass, border: DialStyle.borderHover, borderWidthPt: 1, opacity: opacity)
+    _ = put(key, cap.midX - ctx.atlas.measureWidth(text: key, role: .systemMedium, sizePt: size) / 2)
+    _ = put(after, cap.maxX + 5)
+  }
+
+  /// A group's caption in a list.
+  static let captionStep: CGFloat = 30
+  func caption(_ s: String) {
+    let row = CGRect(x: x, y: y + 6, width: width, height: 22)
+    if isVisible(row) {
+      text(s, x: x + 8, midY: row.midY, size: 12, role: .systemSemibold, color: DialStyle.textTertiary)
+    }
+    y = row.maxY + 2
+  }
+
+  // MARK: Curves
+
+  /// `.dialkit-easing-viz`: 148 tall, a 5% × 10% dot grid, the curve, and for a bezier its two
+  /// draggable handles on their tangents. `ease` draws any easing; `bezier`, when given, adds
+  /// the handles (registered as `"\(id).1"` and `"\(id).2"`).
+  func easing(_ id: String, ease: (Double) -> Double, bezier: (Double, Double, Double, Double)?,
+              cornerRadii: SIMD4<Float>? = nil) {
+    let box = CGRect(x: x, y: y, width: width, height: 148)
+    explain(id, box)
+    // The unit square: x across the middle 80%; y fitted so 0…1 and both handles show, with
+    // room for a handle's halo (overshooting curves such as a back ease shrink to fit).
+    var lo = 0.0, hi = 1.0
+    if let (_, y1, _, y2) = bezier {
+      lo = min(lo, y1, y2)
+      hi = max(hi, y1, y2)
+    }
+    for i in 0...48 {
+      let v = ease(Double(i) / 48)
+      if v.isFinite { lo = min(lo, v); hi = max(hi, v) }
+    }
+    let span = CGFloat(hi - lo)
+    let usable = box.height - 28
+    let unitH = min(box.height * 0.56, usable / span)
+    let base = box.midY + unitH * CGFloat(hi + lo) / 2
+    let unit = CGRect(x: box.minX + box.width * 0.1, y: base - unitH, width: box.width * 0.8, height: unitH)
+    func point(_ px: Double, _ py: Double) -> CGPoint {
+      CGPoint(x: unit.minX + unit.width * CGFloat(px), y: unit.maxY - unit.height * CGFloat(py))
+    }
+    if isVisible(box) {
+      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+      let inner = box.intersection(clip)
+      // `radial-gradient(circle, border-hover .75px, transparent 1px)` at `5% 10%`: one dot per tile's centre.
+      for row in 0..<10 {
+        for col in 0..<20 {
+          let c = CGPoint(x: box.minX + box.width * (CGFloat(col) + 0.5) / 20,
+                          y: box.minY + box.height * (CGFloat(row) + 0.5) / 10)
+          if inner.contains(c) { ctx.addDot(c, radiusPt: 0.75, color: DialStyle.borderHover) }
+        }
+      }
+      ctx.withClip(box.intersection(clip)) {
+        var points: [CGPoint] = []
+        let n = 96
+        for i in 0...n {
+          let t = Double(i) / Double(n)
+          points.append(point(t, ease(t)))
+        }
+        if let (x1, y1, x2, y2) = bezier {
+          ctx.addPolyline([point(0, 0), point(x1, y1)], widthPt: 1.5, color: DialStyle.textSecondary)
+          ctx.addPolyline([point(1, 1), point(x2, y2)], widthPt: 1.5, color: DialStyle.textSecondary)
+        }
+        ctx.addPolyline(points, widthPt: 2, color: DialStyle.textPrimary)
+        ctx.addDot(point(0, 0), radiusPt: 3, color: DialStyle.textPrimary)
+        ctx.addDot(point(1, 1), radiusPt: 3, color: DialStyle.textPrimary)
+        if let (x1, y1, x2, y2) = bezier {
+          for (i, p) in [(x1, y1), (x2, y2)].enumerated() {
+            let c = point(p.0, p.1)
+            let hid = "\(id).\(i + 1)"
+            if hovered == hid || active == hid {
+              ctx.addDot(c, radiusPt: 9.5, color: DialStyle.textPrimary, opacity: 0.2)
+            }
+            ctx.addDot(c, radiusPt: 4.5, color: DialStyle.textPrimary)
+          }
+        }
+      }
+    }
+    if let (x1, y1, x2, y2) = bezier {
+      for (i, p) in [(x1, y1), (x2, y2)].enumerated() {
+        let c = point(p.0, p.1)
+        register("\(id).\(i + 1)", CGRect(x: c.x - 12, y: c.y - 12, width: 24, height: 24), .handle(i + 1, unit: unit),
+                 role: .slider, label: "Handle \(i + 1)", value: String(format: "%.2f, %.2f", p.0, p.1),
+                 control: id)
+      }
+    }
+    y = box.maxY + (cornerRadii == nil ? DialStyle.gap : 0)
+  }
+
+  /// `.dialkit-spring-viz`: 72 tall, the spring's step response from 0 to 1 with a dashed guide at
+  /// the target and a tick every 100 ms along the foot.
+  func spring(_ id: String, samples: [Double], durationMs: Double, cornerRadii: SIMD4<Float>? = nil) {
+    let box = CGRect(x: x, y: y, width: width, height: 72)
+    explain(id, box)
+    if isVisible(box) {
+      ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, cornerRadiiPt: cornerRadii)
+      let plot = CGRect(x: box.minX + 10, y: box.minY + 18, width: box.width - 20, height: box.height - 30)
+      func py(_ v: Double) -> CGFloat { plot.maxY - plot.height * CGFloat(v) }
+      ctx.withClip(box.intersection(clip)) {
+        // `.dialkit-spring-guide`: dashed 3 on, 4 off.
+        var gx = plot.minX
+        while gx < plot.maxX {
+          ctx.addRect(CGRect(x: gx, y: py(1) - 0.5, width: min(3, plot.maxX - gx), height: 1), fill: DialStyle.border)
+          gx += 7
+        }
+        if durationMs.isFinite, durationMs > 0 {
+          var t = 0.0
+          while t <= durationMs + 0.5 {
+            let tx = plot.minX + plot.width * CGFloat(t / durationMs)
+            ctx.addRect(CGRect(x: tx - 0.5, y: box.maxY - 8, width: 1, height: 4), fill: DialStyle.textSecondary,
+                        opacity: 0.6)
+            t += 100
+          }
+        }
+        let n = max(1, samples.count - 1)
+        let points = samples.enumerated().map { i, v in
+          CGPoint(x: plot.minX + plot.width * CGFloat(i) / CGFloat(n), y: py(v))
+        }
+        ctx.addPolyline(points, widthPt: 1.6, color: DialStyle.textPrimary)
+      }
+    }
+    y = box.maxY + (cornerRadii == nil ? DialStyle.gap : 0)
+  }
+}
+
+extension DialStyle {
+  /// Top corners rounded, bottom square: a curve box joined to the row under it.
+  static let topRadii = SIMD4<Float>(radius, radius, 0, 0)
+  /// Bottom corners rounded: the row under a curve box.
+  static let bottomRadii = SIMD4<Float>(0, 0, radius, radius)
+}

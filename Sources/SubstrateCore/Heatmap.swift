@@ -3,6 +3,9 @@ import Foundation
 import SubstrateMotion
 import ZeroKitCore
 
+/// The pointer the heat map's timeline wants: an open hand over the brush, a closed one while held.
+public enum TimelineCursor: Sendable { case grab, grabbing }
+
 /// The heat map in the hero (`heroes/heatmap/heatmap.tsx`): one tile per day, Sunday on top, one
 /// column per week, coloured by how much happened. Two-finger swipes move it through time and it
 /// settles on a week; the tile under the pointer pops and a tooltip says what happened that day.
@@ -21,7 +24,7 @@ final class Heatmap {
   /// Swipes on the timeline move the brush this share of the fingers' travel: it squeezes ~5½
   /// years into its width, so at full scale a swipe would throw the map months at a time.
   /// Dragging the brush stays 1:1, so it stays under the pointer.
-  static let timelineSwipeScale: CGFloat = 0.2
+  static var timelineSwipeScale: CGFloat { AppTokens.Timeline.swipeSpeed.cg }
   /// A press on the timeline becomes a drag once the pointer has moved this far.
   static let dragThreshold: CGFloat = 3
   /// How close the tooltip may come to the panel's edges.
@@ -33,11 +36,11 @@ final class Heatmap {
   static let movingSpeed = 0.1
   static let dayLabels = ["S", "M", "T", "W", "T", "F", "S"]
   /// `.hm-months span`, `.hm-rows span`: 500 11px, 0.022em, ink at 50%.
-  static let label = TextStyle(.medium, 11, tracking: 11 * 0.022)
+  static var label: TextStyle { AppTokens.Text.mapLabel.value }
 
-  let strip: HeatStrip
+  private(set) var strip: HeatStrip
   /// Each strip day's fill.
-  let fills: [SIMD4<Float>]
+  private(set) var fills: [SIMD4<Float>]
   let days: Days
   let measurer: TextMeasuring
   let hatch = HatchTexture()
@@ -79,6 +82,14 @@ final class Heatmap {
     fills = strip.days.map { HeatColors.fill($0.heat) }
     geometry = HeatmapGeometry(width: PageLayout.columnMaxWidth, scale: 2)
     refreshLimits()
+  }
+
+  /// The invoices changed: their days show the new totals at once. The strip covers the same days, so
+  /// the map stays where it is.
+  func show(_ docs: [Doc]) {
+    strip = HeatStrip(HeatDays(docs, days: days), days: days)
+    fills = strip.days.map { HeatColors.fill($0.heat) }
+    refreshHover()
   }
 
   // MARK: Layout
@@ -161,7 +172,7 @@ final class Heatmap {
   var brushRect: CGRect { timeline.brush(left: brushSpan.left, width: brushSpan.width) }
 
   /// How tall the brush stands: 1, and 1.05 while held.
-  var brushScaleY: CGFloat { 1 + 0.05 * CGFloat(grip.value) }
+  var brushScaleY: CGFloat { 1 + (AppTokens.Timeline.heldStretch.cg - 1) * CGFloat(grip.value) }
 
   /// The years the map shows right now: one, or two when the window straddles New Year.
   var windowYears: ClosedRange<Int> {
@@ -172,10 +183,14 @@ final class Heatmap {
   /// Weeks of map per point of track: a point of drag moves the brush a point.
   private var weeksPerPoint: Double { timelineDays / 7 / Double(max(1, timeline.ticks.width)) }
 
-  /// The pointer the timeline wants: an open hand over the brush, a closed one while held.
-  enum Cursor { case grab, grabbing }
+  /// The first and last day the map shows right now.
+  var windowDates: (first: String, last: String) {
+    let start = Int(((Double(home) + motion.value) * 7).rounded())
+    let first = min(max(0, start), strip.days.count - 1)
+    return (strip.days[first].iso, strip.days[min(strip.days.count - 1, first + geometry.cols * 7 - 1)].iso)
+  }
 
-  func cursor(at point: CGPoint?) -> Cursor? {
+  func cursor(at point: CGPoint?) -> TimelineCursor? {
     if timelinePress != nil { return .grabbing }
     guard let point, let track = visible(timeline.track), track.contains(point),
           brushRect.contains(point) else { return nil }
@@ -232,7 +247,7 @@ final class Heatmap {
     if reduceMotion {
       grip.snap(to: to)
     } else {
-      grip.animate(to: to, with: .tween(durationMs: HeatmapHover.lift.durationMs, ease: HeatmapHover.lift.ease))
+      grip.animate(to: to, with: HeatmapHover.grip)
     }
   }
 
@@ -310,5 +325,8 @@ final class Heatmap {
   var tooltipTrackX: CGFloat { hover.isOpen ? trackX : tipTrackX }
 
   /// Fonts changed: measure the month labels again.
-  func remeasure() { monthWidths = [:] }
+  func remeasure() {
+    monthWidths = [:]
+    fills = strip.days.map { HeatColors.fill($0.heat) }
+  }
 }

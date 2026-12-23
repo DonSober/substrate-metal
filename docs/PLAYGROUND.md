@@ -1,0 +1,75 @@
+# Playground: game plan
+
+The component browser (Clients in the rail) shows each component on its own, drawn by the app's own
+code, with its design values and transitions tunable. Reference: the SolidJS playground
+(`~/App Development/Solid/Substrate/playground`), whose stories are the list below.
+
+## Adding a story
+
+1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`,
+   `tokens` and `motions`; `ComponentBrowser` builds the panel, saves the tokens, and handles zoom,
+   help and playback speed.
+2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as
+   `RowParts` was) rather than copying it.
+3. Turn its constants into `AppTokens`, each with its help line, and list its `paints` and `styles`. Renders of the app before and after
+   must be pixel-identical (`tools/glass-baseline.py`).
+4. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`.
+
+A component that isn't in the app yet starts here, as a Prototype, and moves into the app once its
+look is settled. Ask which reference to follow (SolidJS or AppKit) before building one.
+
+## Order
+
+**1. Foundation and first stories. Done (December 21, 2026).** Declared panels, playback speed, links
+to the Motion story, an Invoices backdrop for glass. Stories: SelectionBar, SearchField, PeriodSelect,
+Icons, StatusIcon, PaidRing, ClientAvatar, Checkbox (joining DocRow, Motion, Liquid Glass).
+
+**2. The rest of what the app already draws. Done (December 21, 2026).** Stories: LayoutToggle,
+PeriodBar, SectionHeader (letter morph), TableHeader (tab, sort glyphs, dust), TimelineScrubber,
+Heatmap with its tooltip, DocTable (show more, sort, select, fold) and Morphing table. Stories can now
+hold a press, take swipes and scrolls, ask for a cursor, and have buttons. A table's motion is one
+value, `TableMotion`, which the page keeps per slot and the table stories (`StoryTable`) share.
+Presets added for motion that was fixed: letters, rows in and out, the bar's labels, the heat map's
+hover and tooltip.
+
+**3. Tuning tools. Done (December 21, 2026).**
+- Colours (`ColorToken`: lightness, chroma, hue and sometimes opacity) and ink strengths, in each
+  story's Colour folder; text styles (`TextToken`: weight, size, tracking) in its Text folder. Both are
+  made of ordinary tokens, so they save to `component-tokens.json` like the rest. Read them through
+  `Theme`, `HeatColors` and the metrics each time they're drawn: a `static let` made from one goes stale.
+- Undo and Redo (⌘Z, ⇧⌘Z) for every saved value: tokens, transitions and glass. One step per press, drag
+  or typed value. Undoing shows the story the change was made in.
+- A dot marks what isn't saved: stories in the sidebar, and values, transitions and presets in the panels.
+- Click a slider's number to type one. Return or a click elsewhere takes it, Tab goes on to the next,
+  Escape leaves it. Values stay in the slider's range but can fall between its steps.
+- Hold S to see the saved values. A press goes back to the tuned ones.
+
+What the canvas shows (a story's Content, the glass story's backdrop and pieces) isn't saved, so undo leaves
+it alone.
+
+To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: the three JSON
+files are read from and saved to that folder.
+
+**4. New components. Done (December 21, 2026).** Stories: FilterMenu, FilterChip, RowMenu and ⌘ Actions,
+all connected in the app. StatsRow, DocCard and DocPage were dropped, so the grid layout stays empty.
+- One panel, `MenuPanel` (motion) drawn by `MenuScene`, laid out by `MenuLayout`: a glass house of rows that grows
+  out of what opened it, with one pill following the highlight. `Menus` holds the page's three and the
+  filter bar; each story keeps its own. What's open and highlighted is `PageState`'s, and the rows come from
+  `MenuItems`.
+- The filter menu keeps its button as the first row, as the period select does. Statuses picked become chips.
+- The ⌘ Actions palette (⌘K) grows out of the selection bar. With nothing selected it lists only the page's commands.
+- `DocAction.built` holds the invoice actions that work: Send, Record payment, Send reminder, Download, Copy number,
+  Duplicate, Void and Delete. `Invoices` makes the changes (in memory, nothing is sent) and undoes them (⌘Z, ⇧⌘Z).
+  Edit and Copy link are listed and dimmed: there is no editor, and no page for a link to open.
+- The Veil token lays canvas colour behind the rows, so text under the glass doesn't compete with them.
+
+**5. Shell. Done (December 21, 2026), but for dark mode, which waits for a dark theme.**
+- ⌘K (or a click) searches the list from the field above it, by name, tier and `covers`. Arrow keys and Return
+  open a component, Escape puts the whole list back. It is a field, not a floating palette, because a story's own
+  glass and text would draw over one.
+- "Not in the playground yet", at the list's end, names each `struct …Scene` in `Scene/` that no story is named
+  after or lists in its `StoryInfo.covers`. It is read from the source, so it only shows on a Mac that has it.
+- The Stage folder: the canvas at 360, 520 or 680 pt or full width, Reduce Motion and Reduce Transparency.
+  They hold for every component, start from the Mac's settings and aren't saved. Liquid Glass has Reduce
+  Transparency in its Glass folder. Read motion through `StoryEnvironment.reduceMotion` for a story to follow it.
+- Found at 360 pt: the period bar has no layout for that width, so New invoice covers the pager.

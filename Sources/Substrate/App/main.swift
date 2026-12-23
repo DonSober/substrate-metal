@@ -26,6 +26,14 @@ func makeCanvas(today: Date, viewport: CGSize, appearance: Appearance) throws ->
   guard let device = MTLCreateSystemDefaultDevice() else { throw CocoaError(.featureUnsupported) }
   let canvas = try ZeroKitCanvasView(frame: NSRect(origin: .zero, size: viewport), device: device)
   canvas.compositor.atlas.symbolRasterizer = IconRasterizer.rasterizer
+  // The page's theme is light only, until there's a dark one. The glass shaders pick their dark or
+  // light material from `isLightMode`, which otherwise follows the view's effective appearance: in
+  // the window that's the window's (`.aqua`, `AppKitWindowHost`), but off screen (`--snapshot`,
+  // `--agent-inspect`) there is none and the flag starts dark, which drew dark glass over the
+  // light page. Pinned here so every path draws the same.
+  canvas.followSystemAppearance = false
+  canvas.isLightMode = true
+  Page.loadMotionPresets()
   let page = Page(today: today, viewport: viewport, measurer: canvas.compositor.atlas, appearance: appearance)
   let controller = PageController(page: page)
   controller.requestRender = { [weak canvas] in canvas?.requestRender() }
@@ -124,6 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                 appearance: options.appearance)
       self.controller = controller
       options.configure(controller.page)
+      // The panel's line about holding H goes for good once it has been used.
+      let helpUsed = "componentBrowser.helpUsed"
+      if UserDefaults.standard.bool(forKey: helpUsed) { controller.page.hideHelpHint() }
+      controller.page.onFirstHelp = { UserDefaults.standard.set(true, forKey: helpUsed) }
       controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
       // --click in the window: press each point once the first frames are up, as a pointer would.

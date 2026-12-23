@@ -7,7 +7,8 @@
     "Sources/SubstrateMotion/**",
     "Sources/SubstrateCore/Motion/ScrollPosition.swift",
     "Sources/ZeroKitCore/Input/MomentumFriction.swift",
-    "Sources/ZeroKitCore/Input/ScrollResampler.swift"
+    "Sources/ZeroKitCore/Input/ScrollResampler.swift",
+    "Sources/SubstrateCore/Motion/AppMotion.swift"
   ],
   "flow": [
     {
@@ -50,6 +51,10 @@
     {
       "name": "Scroll resampling",
       "summary": "Trackpad deltas are resampled to one movement per display frame."
+    },
+    {
+      "name": "Motion presets",
+      "summary": "Named transitions, sequences and staggers are read from a JSON file."
     }
   ],
   "dependsOn": [],

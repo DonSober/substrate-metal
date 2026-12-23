@@ -6,10 +6,10 @@ import SubstrateCore
 ///     swift run Substrate                       open the window
 ///     swift run Substrate --snapshot shots/x.png [--change month] [--at 300] [--size 1440x900]
 ///     add --buttons web to draw button faces as the web's pills instead of liquid glass
-///     add --scroll 600 to scroll the panel that many points down first (with --bounce, a negative
-///     value drags it past the top on the rubber band, as a finger would)
-///     add --bounce to give the panel elastic edges (off to match the web), and --friction 2 to set
-///     the extra friction on trackpad momentum, per second (default 1.5; 0 is macOS's own glide)
+///     add --scroll 600 to scroll the panel that many points down first (a negative value drags it
+///     past the top on the rubber band, as a finger would)
+///     elastic edges are on by default (--bounce is accepted for compatibility), and --friction 2
+///     sets the extra friction on trackpad momentum, per second (default 1.5; 0 is macOS's own glide)
 ///     add --pointer 700,640 to rest the pointer there; --pointer 700,640:700,700 rests it at
 ///     the first point, lets the page settle, then moves it to the last, and --at counts from that
 ///     add --click 374,643:374,695 to then click each point in turn (settling between); --at
@@ -22,12 +22,15 @@ import SubstrateCore
 /// local), `--at` ms after applying `--change`, stepped at exactly 1/120 s like the web harness.
 struct LaunchOptions {
   enum Change: String, CaseIterable {
-    case week, month, next, prev, focus, list, grid, timeline
+    case week, month, quarter, year, menu, next, prev, focus, list, grid, timeline
 
     var action: Action {
       switch self {
       case .week: .choosePeriod(.week)
       case .month: .choosePeriod(.month)
+      case .quarter: .choosePeriod(.quarter)
+      case .year: .choosePeriod(.year)
+      case .menu: .togglePeriodMenu
       case .next: .stepPeriod(1)
       case .prev: .stepPeriod(-1)
       case .focus: .focusSearch
@@ -54,7 +57,7 @@ struct LaunchOptions {
   var viewport = PageLayout.referenceViewport
   var appearance = Appearance()
   var scrollY: CGFloat = 0
-  var bounces = false
+  var bounces = true
   var momentumFriction: Double?
   var pointer: [CGPoint] = []
   var clicks: [CGPoint] = []

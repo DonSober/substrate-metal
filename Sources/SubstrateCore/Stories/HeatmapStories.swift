@@ -1,0 +1,163 @@
+import CoreGraphics
+import SubstrateMotion
+import ZeroKitCore
+
+/// A status to filter invoices by, or all of them.
+enum StatusFilter {
+  static let options: [(label: String, status: Doc.Status?)] = [
+    ("All", nil), ("Draft", .draft), ("Paid", .paid), ("Unpaid", .unpaid), ("Partial", .partial), ("Void", .void),
+  ]
+
+  static func control(_ index: Int) -> StoryControl {
+    .slider("status", "Status", Double(index), 0...Double(options.count - 1), help: "Shows only invoices with this status.") {
+      options[min(max(0, Int($0.rounded())), options.count - 1)].label
+    }
+  }
+
+  static func apply(_ index: Int, _ docs: [Doc]) -> [Doc] {
+    guard let status = options[index].status else { return docs }
+    return docs.filter { $0.status == status }
+  }
+}
+
+@MainActor
+final class TimelineStory: ComponentStory {
+  let info = StoryInfo(id: "timelineScrubber", name: "TimelineScrubber", tier: .component,
+                       description: "The heat map's timeline. Drag the brush, press anywhere on it, or swipe sideways. It lands on whole weeks.")
+  private let env: StoryEnvironment
+  private var weeks = 36
+  private var width: CGFloat = 640
+  private lazy var map = Heatmap(docs: [], days: env.days, measurer: env.measurer)
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  var controls: [StoryControl] {
+    [
+      .slider("weeks", "Weeks", Double(weeks), 4...60, help: "How many weeks the brush covers. On the page it's as many as the map shows."),
+      .slider("width", "Width", Double(width), 320...800, step: 4, help: "The timeline's width here.") { "\(Int($0)) pt" },
+    ]
+  }
+
+  var tokens: [Token] { AppTokens.Timeline.all }
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    typealias H = AppTokens.HeatPalette
+    return [
+      .color(H.brush), .color(H.brushEdge), .strength(H.brushHatch), .strength(H.tick), .strength(H.year),
+      .strength(H.currentYear), .strength(P.card), .strength(P.hairline), .strength(P.group),
+    ]
+  }
+  var styles: [TextToken] { [AppTokens.Text.year] }
+  var motions: [MotionPreset] { [AppMotion.brushGrip] }
+
+  var note: String? {
+    let dates = map.windowDates
+    return "\(Format.date(dates.first, .short, days: env.days)) to \(Format.date(dates.last, .short, days: env.days))"
+  }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "weeks": weeks = Int(value)
+    case "width": width = CGFloat(value)
+    default: break
+    }
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    map.reduceMotion = env.reduceMotion()
+    let w = min(width, stage.width), h = TimelineGeometry.height
+    let box = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
+    // The map isn't drawn: it's as wide as the weeks asked for need, which sets the brush's width.
+    let mapWidth = HeatmapGeometry.width(weeks: weeks, scale: env.scale())
+    map.place(body: CGRect(x: 0, y: -10_000, width: mapWidth, height: 1), timeline: box, panel: stage, toolbar: .zero,
+              scale: env.scale())
+    map.drawTimeline(ctx)
+  }
+
+  func press(at point: CGPoint) { _ = map.pressTimeline(at: point) }
+  func dragged(to point: CGPoint) { _ = map.dragTimeline(to: point) }
+  func released() { _ = map.releaseTimeline() }
+  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? { map.cursor(at: point) }
+
+  func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
+    onTimeline && map.swipe(dx: dx, onTimeline: true, began: began, ended: ended, cancelled: cancelled)
+  }
+
+  func advance(dtMs: Double) -> Bool { map.advance(dtMs: dtMs) }
+  func tokensChanged() { map.remeasure() }
+}
+
+@MainActor
+final class HeatmapStory: ComponentStory {
+  let info = StoryInfo(id: "heatmap", name: "Heatmap", tier: .composite,
+                       description: "Money in and due by day. Swipe or scrub through time; hover a day to see what happened.")
+  private let env: StoryEnvironment
+  private var status = 0
+  private var width: CGFloat = 640
+  private lazy var map = makeMap()
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  private func makeMap() -> Heatmap {
+    Heatmap(docs: StatusFilter.apply(status, env.docs), days: env.days, measurer: env.measurer)
+  }
+
+  var controls: [StoryControl] {
+    [
+      StatusFilter.control(status),
+      .slider("width", "Width", Double(width), 240...800, step: 4,
+              help: "The map's width here. Fewer weeks fit in a narrower one.") { "\(Int($0)) pt" },
+    ]
+  }
+
+  var tokens: [Token] { AppTokens.Heatmap.all }
+  var paints: [Paint] {
+    typealias P = AppTokens.Palette
+    typealias H = AppTokens.HeatPalette
+    return [
+      .color(H.quiet), .color(H.busy), .strength(H.empty), .strength(H.edge), .strength(H.outline),
+      .strength(H.hatch), .color(P.ink), .strength(P.muted), .strength(P.secondary),
+    ]
+  }
+  var styles: [TextToken] { [AppTokens.Text.mapLabel, AppTokens.Text.tipTitle, AppTokens.Text.tipLabel, AppTokens.Text.tipValue] }
+  var motions: [MotionPreset] {
+    [AppMotion.tilePop, AppMotion.tileRest, AppMotion.tipIn, AppMotion.tipOut, AppMotion.tipLift, AppMotion.tipGlide]
+  }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "status":
+      guard Int(value) != status else { return }
+      status = Int(value)
+      map = makeMap()
+    case "width": width = CGFloat(value)
+    default: break
+    }
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    map.reduceMotion = env.reduceMotion()
+    let w = min(width, stage.width), h = HeatmapGeometry.restingHeight
+    let gap: CGFloat = 20
+    let top = (stage.midY - (h + gap + TimelineGeometry.height) / 2).rounded()
+    let x = (stage.midX - w / 2).rounded()
+    map.place(body: CGRect(x: x, y: top, width: w, height: h),
+              timeline: CGRect(x: x, y: top + h + gap, width: w, height: TimelineGeometry.height),
+              panel: stage, toolbar: .zero, scale: env.scale())
+    map.draw(in: ctx)
+  }
+
+  func pointerMoved(to point: CGPoint?) { _ = map.pointerMoved(to: point) }
+  func press(at point: CGPoint) { if !map.pressTimeline(at: point) { _ = map.press(at: point) } }
+  func dragged(to point: CGPoint) { _ = map.dragTimeline(to: point) }
+  func released() { _ = map.releaseTimeline() }
+  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? { map.cursor(at: point) }
+
+  func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
+    map.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
+  }
+
+  func advance(dtMs: Double) -> Bool { map.advance(dtMs: dtMs) }
+  func tokensChanged() { map.remeasure() }
+  func leave() { _ = map.pointerMoved(to: nil) }
+}

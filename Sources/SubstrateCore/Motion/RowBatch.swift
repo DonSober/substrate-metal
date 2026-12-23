@@ -7,10 +7,8 @@ import SubstrateMotion
 /// of its own: it's the rows that stay plus each moving row's progress, clamped so a spring's
 /// overshoot never opens a gap under the last row.
 struct RowBatch {
-  /// Each row's spring (`rowMotionConfig.enter/exit.transition`).
-  static let spring = (stiffness: 351.0, damping: 40.0, mass: 2.5)
   /// A full batch's starts spread linearly over 0.2 s.
-  static let staggerMs = 200.0
+  static var staggerMs: Double { AppTokens.DocTable.stagger.value }
   /// A hidden row's scale.
   static let hiddenScale = 0.96
 
@@ -23,6 +21,7 @@ struct RowBatch {
   let leavesTopFirst: Bool
   /// When each moving row starts, in ms, in the order they move.
   private let starts: [Double]
+  private let curve: Curve
   /// From the press until the last row settles.
   let durationMs: Double
   private(set) var elapsed = 0.0
@@ -37,28 +36,42 @@ struct RowBatch {
     self.leaving = leaving
     self.leavesTopFirst = leavesTopFirst
     let count = abs(to - from)
+    let curve = Self.curves.value
+    self.curve = curve
+    let stagger = Self.staggerMs
     // `startTimes`: the stagger covers a full batch; a smaller one takes proportionally less.
     starts = count <= 1 ? Array(repeating: 0, count: count) : (0..<count).map { i in
-      Self.staggerMs * Double(i) / Double(max(1, batch - 1))
+      stagger * Double(i) / Double(max(1, batch - 1))
     }
-    durationMs = (starts.last ?? 0) + Self.curve.durationMs
+    durationMs = (starts.last ?? 0) + curve.durationMs
   }
 
   /// The row spring's progress, sampled at 240 Hz as the card's path is (`curveOf`).
-  private static let curve: (samples: [Double], durationMs: Double) = {
-    let s = MotionSpring(MotionSpringOptions(from: 0, to: 1, stiffness: spring.stiffness, damping: spring.damping,
-                                             mass: spring.mass))
-    var values: [Double] = []
-    for i in 0...(5 * 240) {
-      let state = s.next(Double(i) * 1000 / 240)
-      values.append(state.value)
-      if state.done { break }
+  private struct Curve: Sendable {
+    var samples: [Double]
+    var durationMs: Double { Double(samples.count - 1) * 1000 / 240 }
+  }
+  private static let curves = SpecCache(AppMotion.rowBatch) { spec -> Curve in
+    switch spec.kind {
+    case .spring(let p):
+      let s = MotionSpring(p.springOptions(from: 0, to: 1, velocity: 0))
+      var values: [Double] = []
+      for i in 0...(5 * 240) {
+        let state = s.next(Double(i) * 1000 / 240)
+        values.append(state.value)
+        if state.done { break }
+      }
+      return Curve(samples: values)
+    case .tween(let duration, let ease):
+      let count = max(1, Int((duration * 240 / 1000).rounded(.up)))
+      return Curve(samples: (0...count).map { ease.function(Double($0) / Double(count)) })
+    case .inertia, .instant:
+      return Curve(samples: [0, 1])
     }
-    return (values, Double(values.count - 1) * 1000 / 240)
-  }()
+  }
 
   /// The spring's progress `ms` after a row starts: 0 before it, and it may overshoot 1.
-  private static func progress(_ ms: Double) -> Double {
+  private func progress(_ ms: Double) -> Double {
     guard ms > 0 else { return 0 }
     let x = ms / 1000 * 240
     let i = Int(x)
@@ -69,7 +82,7 @@ struct RowBatch {
 
   /// How many rows' height the card holds now.
   var rows: CGFloat {
-    let moved = starts.reduce(0) { $0 + min(1, max(0, Self.progress(elapsed - $1))) }
+    let moved = starts.reduce(0) { $0 + min(1, max(0, progress(elapsed - $1))) }
     return CGFloat(from) + (expanding ? 1 : -1) * CGFloat(moved)
   }
 
@@ -82,7 +95,7 @@ struct RowBatch {
     // In the order they move: top first coming in; going out, bottom first after "Show less"
     // and top first in a reflow.
     let k = expanding || leavesTopFirst ? i - min(from, to) : from - 1 - i
-    return Self.progress(elapsed - starts[k])
+    return progress(elapsed - starts[k])
   }
 
   /// Row `i`'s opacity and scale.
