@@ -261,3 +261,7 @@ blur on small groups.
     caret (a steady one), and selects with the pointer. In `ZeroKitCore`, `textEditor(colors:)` takes
     `TextEditorColors`, and `textEditorTextRect` says where a field's text goes. A focused `textEditor` now
     shows its caret unless `showSolidCaret` is false; before, nothing passed it, so no field had one.
+57. **Eased values in ZeroKitUI's parts.** `PartVisuals` has `hover`, `press`, `focus` and `presence`, from
+    0 to 1 (`ZeroKitRenderer+Motion.swift`), timed by `ui.motion` and each popup's `animation`. In
+    `ZeroKitUI`, a part says where it is with `Transition`, `ToastRegionOptions` takes `enter`, and a
+    popup's first open now enters like the rest; before, it was never `entering`.

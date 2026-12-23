@@ -16,6 +16,8 @@ import ZeroKitUI
   /// Focused, and by something other than the pointer: draw a focus ring.
   public let showsFocus: Bool
   public var isDisabled: Bool { semantics.isDisabled }
+  let transition: Transition?
+  unowned let renderer: ZeroKitRenderer
 }
 
 /// Renders ZeroKitUI's parts through a `RenderContext` and feeds their `UIRuntime` input.
@@ -39,6 +41,12 @@ import ZeroKitUI
   var editors: [String: Editor] = [:]
   /// The press that's selecting text, from where it began.
   var textDrag: TextDrag?
+  /// How fast parts ease into hover, press and focus.
+  public var motion = MotionTimings()
+  /// The values on their way, or there, that the last frames read.
+  var eases: [EaseKey: Ease] = [:]
+  /// Ends the frame callback that keeps frames coming while one is on its way.
+  var easing: Cleanup?
   struct TextDrag {
     enum Unit { case character, word, line }
     var id: String
@@ -126,7 +134,7 @@ import ZeroKitUI
       }
       open.append(inner)
       parents.append(id)
-      content(visuals(of: part.ref, role: role, semantics: semantics, frame: frame))
+      content(visuals(of: part, role: role, semantics: semantics, frame: frame))
       parents.removeLast()
       inner = open.removeLast()
       open[open.count - 1].nodes.append(
@@ -145,15 +153,17 @@ import ZeroKitUI
     runtime.commit(roots)
     editors = editors.filter { refs[$0.key] != nil }
     hoverIsStale = true
+    keepEasing()
   }
 
-  private func visuals(of ref: PartRef, role: Role?, semantics: Semantics, frame: CGRect) -> PartVisuals {
+  private func visuals(of part: AnyPart, role: Role?, semantics: Semantics, frame: CGRect) -> PartVisuals {
+    let ref = part.ref
     let isHovered = runtime.hovered.contains(ref)
     let isFocused = runtime.focused == ref
     return PartVisuals(
       ref: ref, role: role, semantics: semantics, frame: frame, isHovered: isHovered,
       isPressed: runtime.captured == ref || (runtime.pressed == ref && isHovered),
-      isFocused: isFocused, showsFocus: isFocused && runtime.showsFocus)
+      isFocused: isFocused, showsFocus: isFocused && runtime.showsFocus, transition: part.transition, renderer: self)
   }
 }
 

@@ -100,6 +100,11 @@ extension MenuTreeApi {
       return false
     }
     slot.bind = { $0.api.tree.level($0.key)?.popup.bindContent() }
+    // A submenu has its own phase.
+    slot.transition = { part in
+      guard let menu = part.state.menu(part.key), let level = part.api.tree.level(part.key) else { return nil }
+      return Transition(phase: menu.phase, durations: level.popup.options.animation)
+    }
     return slot
   }
 

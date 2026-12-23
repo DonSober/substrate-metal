@@ -126,6 +126,10 @@ extension CheckRun {
     let page = page.popups
     about("popover")
     try click("filters/trigger")
+    expect("it fades in", page.filtersPresence > 0 && page.filtersPresence < 1, page.filtersPresence)
+    expect("asking for frames until it has", runtime.needsFrames)
+    try frames(0.2)
+    equal("all the way", page.filtersPresence, 1)
     equal("a click opens it, on its first control", focused, "filters/close")
     let trigger = frame("filters/trigger"), content = frame("filters/content")
     equal("beneath its trigger, centered", [content.midX, content.minY], [trigger.midX, trigger.maxY + 8])
@@ -144,6 +148,7 @@ extension CheckRun {
     equal("Tab goes on to what follows its trigger", focused, "bold/trigger")
     expect("which closes it", !page.filters.api.isOpen)
     equal("it stays while it leaves", page.filters.state.phase, .leaving)
+    expect("fading out", page.filtersPresence > 0 && page.filtersPresence < 1, page.filtersPresence)
     try frames(0.2)
     equal("and is gone after", page.filters.state.phase, .hidden)
     try press(.tab, .shift)

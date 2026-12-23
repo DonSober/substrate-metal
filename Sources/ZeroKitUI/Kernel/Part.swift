@@ -45,6 +45,8 @@ import Foundation
   public var onAction: (@MainActor (Context, AccessibilityAction) -> Bool)?
   /// Runs when the part enters the tree, with its frame known, and its cleanup when it leaves.
   public var bind: (@MainActor (Context) -> Cleanup?)?
+  /// How the part appears and leaves, when it does more than come and go.
+  public var transition: (@MainActor (Context) -> Transition?)?
 
   public init(
     _ name: String,
@@ -88,6 +90,7 @@ import Foundation
   public var isPresent: Bool { true }
   public var focusPolicy: FocusPolicy { .none }
   public var semantics: Semantics { Semantics() }
+  public var transition: Transition? { nil }
   public var hasPress: Bool { false }
   public var hasPointer: Bool { false }
   public var hasScroll: Bool { false }
@@ -134,6 +137,7 @@ import Foundation
   public override var isPresent: Bool { slot.present(context) }
   public override var focusPolicy: FocusPolicy { slot.focus(context) }
   public override var semantics: Semantics { slot.semantics(context) }
+  public override var transition: Transition? { slot.transition?(context) }
   public override var hasPress: Bool { slot.press != nil }
   public override var hasPointer: Bool { slot.onPointer != nil }
   public override var hasScroll: Bool { slot.onScroll != nil }

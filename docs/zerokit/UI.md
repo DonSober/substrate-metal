@@ -97,6 +97,31 @@ ZeroKitUI's, like Substrate's, conforms to `ZeroKitPageController` and forwards 
 of calls is at the top of `ZeroKitRenderer+Input.swift`, and `componentRuntime` is the one that lets
 the canvas in on the parts.
 
+### Motion
+
+A part's drawing has its states as booleans, and as values from 0 to 1 that ease between them:
+
+| Value | Follows | Takes |
+| --- | --- | --- |
+| `look.hover`, `look.press` | `isHovered`, `isPressed` | `ui.motion` |
+| `look.focus` | `showsFocus` | `ui.motion` |
+| `look.presence` | a popup or toast appearing and leaving | the `enter` and `exit` in its options |
+
+```swift
+let popup = popover.make(id: "filters", host: ui.runtime, options: .init(animation: .init(enter: 0.15, exit: 0.1)))
+
+ui.part(popup.part(\.content), frame: place.frame, z: 200) { look in
+  ctx.withOpacity(look.presence) { … }  // and everything in it
+}
+```
+
+- Only a value that's read is animated, and frames stop once it has arrived.
+- Popups and toasts come and go at once unless their options give a duration. An exit duration is also
+  what keeps one rendered while it leaves.
+- With Reduce Motion on, every value snaps.
+- The values change what you draw, never where a part takes input. `withOpacity` doesn't fade glass.
+- Accordion, collapsible, tabs and radio group panels have no `presence` yet: it's always 1.
+
 ### Values the page owns
 
 ```swift

@@ -34,7 +34,7 @@ import ZeroKitUIAdapter
     let host = ui.runtime
     let events = events, registry = ShortcutRegistry(host: host)
     shortcuts = registry
-    let leaves = PopupOptions(animation: .init(exit: 0.1))
+    let leaves = PopupOptions(animation: .init(enter: 0.15, exit: 0.1))
 
     actions = menu.make(id: "actions", host: host, options: MenuOptions([
       .item(MenuItem("new", label: "New File", shortcut: "mod+n")),
@@ -314,8 +314,8 @@ import ZeroKitUIAdapter
   private func renderList(_ draw: Draw, _ select: SelectInstance) {
     guard let anchor = select.api.popup.anchorFrame,
           let place = select.api.position(for: CGSize(width: anchor.width, height: draw.height(of: select.api))) else { return }
-    draw.ctx.withOpacity(select.state.popup.phase == .leaving ? 0.5 : 1) {
-      ui.part(select.part(\.content), frame: place.frame, z: 200) { look in
+    ui.part(select.part(\.content), frame: place.frame, z: 200) { look in
+      draw.ctx.withOpacity(look.presence) {
         draw.panel(look.frame)
         let lines = Lines(in: look.frame)
         draw.options(select, lines) { check(draw, select.part(\.indicator, $0), $1) }

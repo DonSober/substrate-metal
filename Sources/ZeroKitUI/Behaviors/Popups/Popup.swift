@@ -168,6 +168,9 @@ public struct PopupCloseRequest {
     openedWithoutTrigger = state.open
     context.onDestroy(context.store.subscribe { [weak self] _, _ in self?.stateChanged() })
     context.onDestroy { [weak self] in self?.destroy() }
+    // Now, while the state still says how it starts. Made on first use, it would take the first open
+    // for the start, and that one wouldn't animate in.
+    _ = presence
   }
 
   /// A popup whose state is one of several a primitive keeps, like a submenu's. Its `open` is
@@ -200,6 +203,7 @@ public struct PopupCloseRequest {
     isFocusPending = start.open && kind.focusesFromStart
     openedWithoutTrigger = start.open
     unsubscribe = store.subscribe { [weak self] _, _ in self?.stateChanged() }
+    _ = presence
   }
 
   /// A popup on its own. Call `sync()` when what `options` returns changed, and `destroy()` at the end.

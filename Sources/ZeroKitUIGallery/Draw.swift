@@ -17,9 +17,13 @@ import ZeroKitUIAdapter
   func well(_ frame: CGRect) {
     ctx.addRect(frame, radiusPt: 6, fill: colors.surfaceSubtle, border: colors.border, borderWidthPt: 1, layer: layer)
   }
-  func ring(_ frame: CGRect, _ isShown: Bool, radius: Float = 8) {
-    guard isShown else { return }
-    ctx.addRect(frame.insetBy(dx: -3, dy: -3), radiusPt: radius, fill: .zero, border: colors.accent, borderWidthPt: 2, layer: layer)
+  func ring(_ frame: CGRect, _ isShown: Bool, radius: Float = 8) { ring(frame, amount: isShown ? 1 : 0, radius: radius) }
+  /// A ring part of the way there, as `PartVisuals.focus` has it.
+  func ring(_ frame: CGRect, amount: Float, radius: Float = 8) {
+    guard amount > 0 else { return }
+    var color = colors.accent
+    color.w *= amount
+    ctx.addRect(frame.insetBy(dx: -3, dy: -3), radiusPt: radius, fill: .zero, border: color, borderWidthPt: 2, layer: layer)
   }
   /// Centered on `y`. `isTrailing` ends it at `x`.
   func string(_ string: String, x: CGFloat, y: CGFloat, muted: Bool = false, size: CGFloat = 13, width: CGFloat? = nil,
@@ -45,14 +49,15 @@ import ZeroKitUIAdapter
   }
   /// A button's box. `on` fills it.
   func box(_ look: PartVisuals, _ title: String, on: Bool = false, inset: CGFloat = 10) {
-    box(look.frame, title, hovered: look.isHovered, pressed: look.isPressed, on: on, muted: look.isDisabled, ring: look.showsFocus, inset: inset)
+    box(look.frame, title, hover: look.hover, press: look.press, on: on, muted: look.isDisabled, ring: look.focus, inset: inset)
   }
-  func box(_ frame: CGRect, _ title: String, hovered: Bool, pressed: Bool = false, on: Bool = false, muted: Bool = false,
-           ring isRinged: Bool, inset: CGFloat = 10) {
-    ctx.addRect(frame, radiusPt: 6, fill: on ? colors.accentSoft : pressed ? colors.borderStrong : hovered ? colors.border : colors.surface,
+  func box(_ frame: CGRect, _ title: String, hover: Float, press: Float = 0, on: Bool = false, muted: Bool = false,
+           ring: Float, inset: CGFloat = 10) {
+    let hovered = colors.surface + (colors.border - colors.surface) * hover
+    ctx.addRect(frame, radiusPt: 6, fill: on ? colors.accentSoft : hovered + (colors.borderStrong - hovered) * press,
                 border: on ? colors.accent : colors.borderStrong, borderWidthPt: 1, layer: layer)
     string(title, x: frame.minX + inset, y: frame.midY, muted: muted, width: frame.width - inset)
-    ring(frame, isRinged)
+    self.ring(frame, amount: ring)
   }
   /// A box named by its text.
   func button(_ look: PartVisuals, _ title: String) {

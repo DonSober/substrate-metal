@@ -46,11 +46,11 @@ func snapshot(to path: String, page name: String?, open: Bool, dialog: Bool, men
   }
   if let menu {
     page.menus.show(menu)
-    // Focus moves in on the next step, and shows in the frame after.
-    for frame in 1...3 {
-      _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
-      _ = page.step(dt: 1 / 120, viewportPt: GalleryPage.size, now: Double(frame) / 120)
-    }
+  }
+  // Focus moves in on the next step and shows in the frame after, and what opened has time to appear.
+  for frame in 1...30 {
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+    _ = page.step(dt: 1 / 120, viewportPt: GalleryPage.size, now: Double(frame) / 120)
   }
   let image = try canvas.captureHeadlessSnapshot(scaleOverride: 2).image
   guard let destination = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)
