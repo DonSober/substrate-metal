@@ -1,0 +1,255 @@
+# ZeroKitUI
+
+ZeroKitUI separates what a component does from how it looks, as UI SDK does. A component is plain
+Swift: state, named parts, and how each part answers input. ZeroKit draws the parts and sends the
+input. VoiceOver reads the same tree of parts that answers clicks and Tab.
+
+| Layer | Where | What it holds | Imports |
+| --- | --- | --- | --- |
+| Kernel | `ZeroKitUI/Kernel` | Stores, changes, slots, parts, layers, input, `UIRuntime` | Foundation, CoreGraphics |
+| Behaviors | `ZeroKitUI` | One interaction each, usable without a primitive | the kernel |
+| Primitives | `ZeroKitUI` | Behaviors combined into a component with `definePrimitive` | the kernel, behaviors |
+| Adapter | `ZeroKitUIAdapter` | `ZeroKitRenderer`: render parts, translate input, keep time | ZeroKitCore |
+| Host | `ZeroKitMac/ZeroKitComponentAccessibility.swift` | Canvas focus, timer wakes, VoiceOver | AppKit |
+
+A frame goes: `step` runs timers and frame callbacks; the page renders its parts, reading state to
+draw them; `end` commits the tree, which binds new parts and unbinds those that left. Input goes to
+the parts of the last committed tree. A state change asks for a frame through `runtime.onInvalidate`.
+
+## Define a primitive
+
+```swift
+struct DisclosureOptions { var open = Control(initial: false) }
+struct DisclosureState: Equatable { var open: Bool }
+
+@MainActor final class DisclosureApi {
+  private let context: PrimitiveContext<DisclosureOptions, DisclosureState>
+  init(_ context: PrimitiveContext<DisclosureOptions, DisclosureState>) { self.context = context }
+  func setOpen(_ open: Bool, reason: ChangeReason, event: InputEvent? = nil) {
+    context.change(\.open, \.open, to: open, reason: reason, event: event)
+  }
+}
+
+@MainActor struct DisclosureSlots {
+  let trigger = Slot<DisclosureState, DisclosureApi, Void>(
+    "trigger", role: { _ in .button }, focus: { _ in .tabStop },
+    semantics: { part in
+      Semantics { $0.label = "Details"; $0.isExpanded = part.state.open; $0.controls = part.ref("panel") }
+    },
+    press: { part, event in part.api.setOpen(!part.state.open, reason: .triggerPress, event: event) })
+  let panel = Slot<DisclosureState, DisclosureApi, Void>("panel", role: { _ in .region }, present: { $0.state.open })
+}
+
+@MainActor let disclosure = definePrimitive(
+  name: "disclosure", state: { DisclosureState(open: $0.open.start) }, sync: { $0.open.sync(&$1.open) },
+  api: DisclosureApi.init, slots: DisclosureSlots())
+```
+
+- `Control(initial:)` lets the component keep the value; `Control(value:onChange:)` means its owner does.
+  Change values with `context.change`, never by writing state, so `onChange` can cancel.
+- A handler returns whether it took the event. One it didn't take goes to the part around it.
+- Taking a pointer's `.down` captures it until `.up` or `.cancel`. `press` covers clicks, Return,
+  Space and VoiceOver at once.
+- A press focuses the closest part that takes focus. It stops looking at one with a `press`: a button
+  with no focus of its own, like a field's clear button, leaves focus where it is.
+- `bind` runs when a part appears, with its frame known. It returns what to undo when it leaves.
+
+## Render it
+
+The page controller owns a `ZeroKitRenderer` and one instance of each component.
+
+```swift
+let ui = ZeroKitRenderer()
+lazy var details = disclosure.make(id: "details", host: ui.runtime, options: DisclosureOptions())
+
+func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
+  ui.begin(ctx, pointer: pointerPt)
+  ui.part(details.part(\.trigger), frame: triggerFrame) { look in
+    ctx.addRect(look.frame, radiusPt: 6, fill: look.isPressed ? pressedFill : look.isHovered ? hoverFill : fill)
+    if look.showsFocus { drawRing(look.frame) }
+  }
+  ui.part(details.part(\.panel), frame: panelFrame) { look in … }  // skipped while closed
+  ui.end()
+}
+```
+
+- Nesting `part` calls nests the tree: events pass outward through it, and VoiceOver reads it.
+- `clip` applies to a part and everything in it. Render a popup outside the clip, with a higher `z`.
+- Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
+- `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
+
+Forward the canvas's calls, a line each, and return their results. The full list is at the top of
+`ZeroKitRenderer+Input.swift`; `ZeroKitUIGallery/GalleryPage.swift` is a complete controller.
+`componentRuntime` is the one that lets the canvas in on it:
+
+```swift
+var componentRuntime: UIRuntime? { ui.runtime }
+```
+
+A right click comes through `contextMenu`. When a part takes it, the canvas sends the drag and release
+after it as it does the left button's, so one press can open a menu and choose from it:
+
+```swift
+func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
+  ui.secondaryDown(at: pointPt) ? nil : defaultMenu
+}
+```
+
+A field's label, title or option takes its name from the text inside it, so render that text as a
+part with a label, not only as pixels.
+
+The canvas doesn't pass modifiers with scrolling. Give `ui.scroll` the ones in `NSEvent.modifierFlags`
+if a part needs them, such as to zoom. Sideways scrolling reaches the page only over a horizontal
+scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, such as `Viewport`.
+
+### Popups
+
+Render what opens a popup where it belongs, and the popup itself after the page, at the root:
+
+```swift
+if let place = filters.api.position(for: size, arrow: arrowSize) {
+  ui.part(filters.part(\.content), frame: place.frame, z: 200) { look in … }  // skipped while closed
+}
+```
+
+- Ask for the position on every frame, after the trigger is rendered, so the popup moves with it. It's
+  nil for a dialog, which you place yourself over its `backdrop`.
+- `place.arrowOffset` is where an arrow starts along the edge that faces the trigger, `place.side`.
+- A popup opened from inside a modal dialog is usable above it wherever it's rendered.
+- ZeroKit draws all of a `RenderLayer`'s text over all its shapes. Popups that can cover each other
+  each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers and menus in
+  `.promotedCard`, and tooltips and toasts in `.overlay`. A submenu beside its menu can share its layer.
+- Render a toast region on every frame, even without toasts, or their time stands still.
+
+### Menus and pickers
+
+What they hold is data, and the api says what to draw of it now. A menu and its submenus are one
+instance, whose parts are keyed by submenu, `""` being the menu itself:
+
+```swift
+for key in actions.api.mounted {
+  let entries = actions.api.entries(in: key)
+  guard let place = actions.api.position(of: key, for: size(of: entries), inset: topInset) else { continue }
+  ui.part(actions.part(\.content, key), frame: place.frame, z: 200) { look in … }  // an `item` part for each entry
+}
+```
+
+- `inset` is the space above the first item, so a submenu's lines up with the item it opens from.
+- An item is highlighted, checked, pending or failed: `isHighlighted`, `isChecked`, `isPending`,
+  `failure`. Don't use `look.isHovered`: the highlight also follows the keys.
+- A closing menu stays in `mounted` until its exit time is up. Call `animationFinished(in:)` if your
+  animation ends sooner.
+- Items' shortcuts run once the menu has a `ShortcutRegistry`. In `handleKeyDown`, offer it the
+  keys no part took: `if let press = KeyPress(event), shortcuts.key(press) { return true }`.
+
+A picker (`select`, `combobox`, `command`) has `api.entries` left after filtering. Draw a label from
+`api.segments(for:)` to mark what matched, and `PickerKey.selectAll` and `.create` as options too when
+`api.listbox.visibleKeys` has them. Render its `list` part only beside something else, like a search
+field; otherwise its `content` is the list. Its field is a text editor, as below: select's shows
+`api.query`, the others' `api.text`, and all send edits to `api.setText`.
+
+`ZeroKitUIGallery/MenuDrawing.swift` draws any of these.
+
+### Text fields
+
+Render the part with `ui.textEditor`. The canvas edits the text, the primitive keeps it, and an edit
+the primitive refuses is undone:
+
+```swift
+ui.textEditor(name.part(\.control), frame: frame, text: name.api.value) { name.api.setText($0) }
+```
+
+Hand the active one to the canvas, and pass it to `ui.key`, so typing, Space and Return reach it:
+
+```swift
+var activeTextInputContext: ActiveTextInputContext? {
+  ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline) }
+}
+func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
+func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }
+func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
+```
+
+A click focuses the field but doesn't place the caret; ZeroKit's text editors have no pointer selection.
+
+### Outside a frame
+
+Call `ui.sync()` before changing a component from outside input or a frame, such as when a request
+finishes. The runtime's clock stands still while the canvas sleeps; without this, a timer the change
+starts would count from the last frame.
+
+## Beside a page's own regions
+
+A page without `componentRuntime` behaves as before. On a page with both:
+
+- Every part is a `HitRegion` whose ID is `ref.description`, such as `details/trigger` or
+  `list/option:3`, so `hitTest`, `diagnoseClick` and `--agent-inspect` see it. A plain part inside
+  one that takes input isn't registered: the outer part answers for it.
+- Whichever is on top gets the pointer, by `zOrder`, then by the order drawn. A press on a page's own
+  region still closes popups and takes focus from the parts, then reaches `handleAction` as always.
+- Tab goes through both in the order they were drawn, except inside a modal layer.
+- `canvas.focusedElementID` and `runtime.focused` always agree about parts. Setting the first moves
+  the second.
+
+The canvas still sleeps at 0 Hz. A pending timer sets one wake for when it's due.
+
+## Accessibility
+
+`ZeroKitComponentHost` turns the component tree into `NSAccessibility` elements when a client first
+asks, and at most once per scene. An element is the same object for as long as its part stays on
+screen.
+
+- Roles map as WebKit and Chromium map WAI-ARIA's to macOS. `Role.native` is the table.
+- A part with no role and no label isn't an element; its children take its place. `isHidden` leaves
+  out a part and everything in it.
+- The name is `labelledBy`, then `label`, then, for roles such as buttons and options, the text inside.
+  Those roles don't repeat that text as children, but do keep controls inside them.
+- `controls` links to the part's element or, if it isn't one, to the elements inside it.
+- A part drawn with `ui.textEditor` is a text field to VoiceOver whether it has focus or not. With the
+  `combobox` role it's a combo box, and without an editor that role is a pop-up button.
+- Asked to show a menu, a part passes it on to those around it, up to a context menu's area.
+- A tree item can be opened and closed by VoiceOver. That focuses it and sends Right or Left.
+- What AppKit has no attribute for (invalid, busy, read-only, "3 of 40", a menu item's or an option's
+  check mark, shortcuts) is custom content.
+- While a modal layer is open, only its content and the layers above it (`runtime.layers.scope`) are exposed.
+- A list that keeps focus and moves `activeDescendant` reports that item as focused. A text field stays
+  the focus itself, and its list posts a selection change.
+- Changes of value, name, expansion, selection and layout are gathered for 0.1 s, then posted. Focus is
+  posted with the next frame, announcements at once.
+
+VoiceOver presses, increments, sets values, moves focus and runs custom actions through
+`UIRuntime.accessibility(_:on:)`, so handlers see them as `.accessibility` events, source `.virtual`.
+
+## What differs from UI SDK
+
+- `UIHost` stands in for the DOM. There's no markup, CSS, SSR, hydration or form posting.
+- `attrs` is `Semantics`: typed values with no attribute names.
+- Parts are rendered every frame, so `present` and `semantics` are functions of state and nothing is
+  patched. What a behavior measures is the frame its part was last rendered at.
+- Popups needn't be portaled for stacking, only to escape a clip.
+- Time is the runtime's (`host.now`, `after`, `onFrame`), so tests step it.
+- `press` fires on release for the pointer and on key down for Return and Space.
+
+## Check it
+
+```sh
+swift run ZeroKitUIGallery                      # a window
+swift run ZeroKitUIGallery --check              # input and VoiceOver through a real canvas, as JSON
+swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
+```
+
+`--page controls|navigation|lists|canvas|popups|menus` picks the page a window or snapshot shows. In a
+snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
+`--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
+`--open menu|context|menubar|select|search|combobox|dialog`.
+
+`--check` goes through every page, and exits 1 if anything fails.
+
+Each page of the gallery is also an example of drawing its primitives. `--check` can't cover a finger
+on a trackpad, which the display link paces, or what VoiceOver says.
+
+## License
+
+The kernel, behaviors and primitives are ported from [UI SDK](https://github.com/vercel-labs/ui) at
+`8485a13`, Copyright 2026 Vercel, Inc., Apache License 2.0 (`LICENSE-UI-SDK`). Each ported file names
+its source and says it was modified. The adapter, the host and the gallery are this project's own.

@@ -1,0 +1,174 @@
+// Ported to Swift from UI SDK (https://github.com/vercel-labs/ui at 8485a13), packages/core/src/foundation/kernel.
+// Copyright 2026 Vercel, Inc. Licensed under the Apache License, Version 2.0; see docs/zerokit/LICENSE-UI-SDK.
+// Modified: rewritten in Swift for ZeroKit, with a UIHost in place of the DOM.
+
+import CoreGraphics
+import Foundation
+
+/// What a primitive's `api` is built from.
+@MainActor public final class PrimitiveContext<Options, State: Equatable> {
+  public let id: String
+  public let store: Store<State>
+  public unowned let host: any UIHost
+  public fileprivate(set) var options: Options
+  fileprivate var parts: [PartRef: AnyPart] = [:]
+  fileprivate var destroys: [Cleanup] = []
+  fileprivate var optionListeners: [@MainActor (Options) -> Void] = []
+  private var asked: [AnyKeyPath: Int] = [:]
+  private var changing: [AnyKeyPath: Any] = [:]
+
+  init(id: String, options: Options, store: Store<State>, host: any UIHost) {
+    self.id = id
+    self.options = options
+    self.store = store
+    self.host = host
+  }
+
+  public var state: State { store.state }
+  public func ref(_ slot: String, _ key: String = "") -> PartRef { PartRef(id, slot, key) }
+  /// Runs after new options are in place and synced.
+  public func onOptions(_ body: @escaping @MainActor (Options) -> Void) { optionListeners.append(body) }
+  public func onDestroy(_ body: @escaping Cleanup) { destroys.append(body) }
+
+  /// The bound parts of a slot, in the order they're rendered.
+  public func elements(_ slot: String) -> [AnyPart] {
+    parts.values.filter { $0.ref.slot == slot && $0.isBound }.sorted { $0.order < $1.order }
+  }
+  /// The bound part with `key`, or the first bound one.
+  public func element(_ slot: String, _ key: String? = nil) -> AnyPart? {
+    guard let key else { return elements(slot).first }
+    return parts[ref(slot, key)].flatMap { $0.isBound ? $0 : nil }
+  }
+  /// The props a part last rendered with.
+  public func props<Props>(_ slot: String, _ key: String = "", as type: Props.Type = Props.self) -> Props? {
+    (parts[ref(slot, key)] as? any HasProps)?.anyProps as? Props
+  }
+
+  /// Asks to change a value: calls its `onChange`, then writes state unless the change was canceled,
+  /// the value is controlled, or the callback asked for another. Returns false when nothing changed
+  /// or the change was canceled.
+  @discardableResult public func change<Value: Equatable>(
+    _ key: WritableKeyPath<State, Value>, _ control: KeyPath<Options, Control<Value>>, to value: Value,
+    reason: ChangeReason, event: InputEvent? = nil, source: ChangeSource? = nil
+  ) -> Bool {
+    // Unwrapped before the cast: `as? Value` turns a missing entry into nil when Value is optional.
+    if let current = changing[key], current as? Value == value { return false }
+    let ask = (asked[key] ?? 0) + 1
+    asked[key] = ask
+    guard store.state[keyPath: key] != value else { return false }
+    let details = ChangeDetails(reason: reason, event: event, source: source)
+    let isControlled = options[keyPath: control].isControlled
+    let outer = changing[key]
+    changing[key] = value
+    defer { changing[key] = outer }
+    options[keyPath: control].onChange?(value, details)
+    if !details.isCanceled, !isControlled, asked[key] == ask {
+      store.update { $0[keyPath: key] = value }
+    }
+    return !details.isCanceled
+  }
+
+  /// Reports the final value of an interaction that changed it in steps.
+  public func commit<Value: Equatable>(
+    _ control: KeyPath<Options, Control<Value>>, _ value: Value, reason: ChangeReason, event: InputEvent? = nil,
+    source: ChangeSource? = nil
+  ) {
+    options[keyPath: control].onCommit?(value, ChangeDetails(reason: reason, event: event, source: source))
+  }
+}
+
+@MainActor protocol HasProps { var anyProps: Any { get } }
+extension Part: HasProps { var anyProps: Any { props } }
+
+/// A component's behavior without its looks: its state, an api that changes it, and its named parts.
+/// `Slots` is a struct with one `Slot` per part, so a part is named by key path and its props typed.
+@MainActor public struct Primitive<Options, State: Equatable, Api, Slots> {
+  public let name: String
+  public let slots: Slots
+  let state: @MainActor (Options) -> State
+  let sync: @MainActor (Options, inout State) -> Void
+  let api: @MainActor (PrimitiveContext<Options, State>) -> Api
+
+  /// An instance keeps the host unowned: the host outlives what it shows.
+  public func make(id: String, host: any UIHost, options: Options) -> PrimitiveInstance<Options, State, Api, Slots> {
+    PrimitiveInstance(id: id, primitive: self, host: host, options: options)
+  }
+}
+
+/// Defines a component once, for any renderer.
+///
+/// - Parameters:
+///   - state: The starting state, from the first options.
+///   - sync: Writes options that state mirrors, like a controlled value or `isDisabled`. Runs at the
+///     start and whenever options change.
+///   - api: Runs once per instance. Its result is what slots and callers use to change things.
+///   - slots: The parts.
+@MainActor public func definePrimitive<Options, State: Equatable, Api, Slots>(
+  name: String,
+  state: @escaping @MainActor (Options) -> State,
+  sync: @escaping @MainActor (Options, inout State) -> Void = { _, _ in },
+  api: @escaping @MainActor (PrimitiveContext<Options, State>) -> Api,
+  slots: Slots
+) -> Primitive<Options, State, Api, Slots> {
+  Primitive(name: name, slots: slots, state: state, sync: sync, api: api)
+}
+
+@MainActor public final class PrimitiveInstance<Options, State: Equatable, Api, Slots> {
+  public let id: String
+  public let primitive: Primitive<Options, State, Api, Slots>
+  public let api: Api
+  let context: PrimitiveContext<Options, State>
+  private var isDestroyed = false
+
+  init(id: String, primitive: Primitive<Options, State, Api, Slots>, host: any UIHost, options: Options) {
+    var state = primitive.state(options)
+    primitive.sync(options, &state)
+    self.id = id
+    self.primitive = primitive
+    context = PrimitiveContext(id: id, options: options, store: Store(state), host: host)
+    api = primitive.api(context)
+    context.destroys.append(context.store.subscribe { [weak host] _, _ in host?.invalidate() })
+  }
+
+  public var state: State { context.store.state }
+  public var options: Options { context.options }
+  public func subscribe(_ body: @escaping @MainActor (State, State) -> Void) -> Cleanup { context.store.subscribe(body) }
+
+  public func setOptions(_ options: Options) {
+    context.options = options
+    context.store.update { primitive.sync(options, &$0) }
+    for listener in context.optionListeners { listener(options) }
+  }
+
+  /// The part of a slot, made the first time it's asked for, with its newest props. Call it each
+  /// time the part is rendered. `key` tells parts of one slot apart.
+  @discardableResult public func part<Props>(
+    _ slot: KeyPath<Slots, Slot<State, Api, Props>>, _ key: String = "", _ props: Props
+  ) -> Part<State, Api, Props> {
+    let definition = primitive.slots[keyPath: slot]
+    let ref = PartRef(id, definition.name, key)
+    if let found = context.parts[ref] as? Part<State, Api, Props> {
+      found.props = props
+      return found
+    }
+    let part = Part(ref: ref, slot: definition, props: props, api: api, store: context.store, host: context.host) {
+      [weak context] in context?.parts[$0] = nil
+    }
+    context.parts[ref] = part
+    return part
+  }
+  @discardableResult public func part(
+    _ slot: KeyPath<Slots, Slot<State, Api, Void>>, _ key: String = ""
+  ) -> Part<State, Api, Void> { part(slot, key, ()) }
+
+  /// The instance left for good. Unbinds its parts, then stops what its api started.
+  public func destroy() {
+    guard !isDestroyed else { return }
+    isDestroyed = true
+    for part in context.parts.values.sorted(by: { $0.order < $1.order }) { part.unbind() }
+    context.parts = [:]
+    let running = context.destroys
+    context.destroys = []
+    for body in running { body() }
+  }
+}

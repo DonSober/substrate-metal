@@ -1,14 +1,18 @@
 ---
 name: zerokit
-description: Work on Substrate's Metal UI and the ZeroKit layer under it (Sources/ZeroKitCore, Sources/ZeroKitMac). Use when adding or changing anything drawn on the canvas (scenes, controls, text, glass, shaders, motion, input, accessibility), when ZeroKit seems to lack a primitive, or when verifying a UI change with --agent-inspect or snapshots.
+description: Work on Substrate's Metal drawing and the ZeroKit layer under it (Sources/ZeroKitCore, Sources/ZeroKitMac). Use when adding or changing how something is drawn on the canvas (scenes, text, glass, shaders, motion, scroll input), when ZeroKit seems to lack a shape or effect, or when verifying a UI change with --agent-inspect or snapshots. For a control or anything a person operates (buttons, dialogs, lists, fields, tabs), start from the table in AGENTS.md: ZeroKitUI probably has it.
 ---
 
 # ZeroKit in Substrate
 
 ZeroKit is copied in and owned, like shadcn/ui for Metal: it is this app's code, not a dependency.
-When it lacks something (a blend mode, a font weight, a shape, a shader path), **build the
-primitive in ZeroKit** and record it in `docs/zerokit/CHANGES.md`. Don't work around it in the app,
+When it lacks something to draw with (a blend mode, a font weight, a shape, a shader path), **build it
+in ZeroKit** and record it in `docs/zerokit/CHANGES.md`. Don't work around it in the app,
 and don't describe a gap as "something ZeroKit can't do".
+
+A control is another matter. Its behavior (keyboard, focus, selection, popups, VoiceOver) comes from
+`Sources/ZeroKitUI`, and only its looks are drawn here. The table in `AGENTS.md` says which primitive to
+use, and `docs/zerokit/UI.md` how to render one.
 
 Before building a new UI element, ask which reference to follow: the SolidJS app
 (`~/App Development/Solid/Substrate`) or the AppKit app (`~/App Development/macOS/AppKit/Substrate`).
@@ -29,7 +33,10 @@ Read the source; it is the documentation.
 - Glyph and SF Symbol atlas, `FontRole`: `Sources/ZeroKitCore/Typography/GlyphAtlas.swift`; Geist (static
   faces plus the variable face for in-between weights such as `.book` = 450): `GeistFonts.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`
-- Controls (`button`, `textEditor`, scrollbars…): `Sources/ZeroKitCore/Primitives/UIPrimitives.swift`, `MacOSControls.swift`
+- Controls: `Sources/ZeroKitUI/Primitives`, listed in `AGENTS.md`; the renderer that draws their parts: `Sources/ZeroKitUIAdapter`
+- Older controls drawn in one call, without the keyboard, focus and state ZeroKitUI gives (`button`, `mac…`):
+  `Sources/ZeroKitCore/Primitives/UIPrimitives.swift`, `MacOSControls.swift`. Don't start new UI from them.
+  `textEditor` in the first is current: ZeroKitUI's fields draw with it, through `ui.textEditor`
 - What differs from upstream ZeroKit, and why: `docs/zerokit/CHANGES.md`
 
 Colours are Display P3 (the layer, atlas and textures are P3). Write them in OKLCH through
@@ -44,6 +51,8 @@ The shaders ship precompiled. After any change to `ZeroKitShaders.swift`, run
 stale one silently falls back to compiling the MSL at launch (about 120 ms and 11 MB).
 
 ## Verify, don't guess
+
+`tools/check.sh` runs everything below that can pass or fail, and says what to fix.
 
 **`--agent-inspect`** renders the page headless, runs actions, and prints JSON: every hit region
 (ID, role, rect, z-order), the NSAccessibility tree, frame metrics, and invariant checks.

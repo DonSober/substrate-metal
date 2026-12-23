@@ -1,0 +1,12 @@
+# Guardrail files: changing these needs the owner's review.
+/.github/                                      @DonSober
+/tools/check.sh                                @DonSober
+/tools/setup.sh                                @DonSober
+/tools/setup-github.sh                         @DonSober
+/tools/bin/                                    @DonSober
+/tools/env.sh                                  @DonSober
+/.githooks/                                    @DonSober
+/AGENTS.md                                     @DonSober
+/CLAUDE.md                                     @DonSober
+/.claude/                                      @DonSober
+/Tests/ZeroKitUITests/RepositoryTests.swift    @DonSober

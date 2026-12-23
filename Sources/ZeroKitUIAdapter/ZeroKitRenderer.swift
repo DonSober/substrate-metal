@@ -1,0 +1,180 @@
+import CoreGraphics
+import ZeroKitCore
+import ZeroKitUI
+
+/// What a part's drawing may depend on, besides its primitive's state.
+@MainActor public struct PartVisuals {
+  public let ref: PartRef
+  public let role: Role?
+  public let semantics: Semantics
+  public let frame: CGRect
+  /// The pointer is over the part or something inside it.
+  public let isHovered: Bool
+  /// The pointer is down on the part and still over it, or the part is being dragged.
+  public let isPressed: Bool
+  public let isFocused: Bool
+  /// Focused, and by something other than the pointer: draw a focus ring.
+  public let showsFocus: Bool
+  public var isDisabled: Bool { semantics.isDisabled }
+}
+
+/// Renders ZeroKitUI's parts through a `RenderContext` and feeds their `UIRuntime` input.
+///
+/// A page controller owns one, brackets each frame with `begin` and `end`, nests `part` calls in
+/// between, and forwards its input calls (see `ZeroKitRenderer+Input.swift`). It draws nothing: how a
+/// part looks is up to the closure it's rendered with.
+@MainActor public final class ZeroKitRenderer {
+  public let runtime: UIRuntime
+
+  /// The last frame's context. Its hit regions stay valid until the next frame begins.
+  var context: RenderContext?
+  /// The parts on screen by the ID of their hit region.
+  var refs: [String: PartRef] = [:]
+  /// The pointer, or nil while it's off the canvas.
+  public internal(set) var pointer: CGPoint?
+  var pointerModifiers: Modifiers = []
+  /// The button of the press under way: 1 for the right one or a Control-click.
+  var pointerButton = 0
+  /// The text editors on screen, by the ID of the part each is in.
+  var editors: [String: Editor] = [:]
+  /// The parts moved since the pointer was last checked against them.
+  var hoverIsStale = false
+  /// The system time that stands for `runtime.now == 0`, once a frame has been stepped.
+  var origin: Double?
+  /// False when a headless driver steps with a clock of its own.
+  var followsSystemClock = false
+
+  /// The children gathered so far of each part being rendered, outermost first.
+  private var open: [Open] = []
+  private struct Open {
+    var z: Int
+    /// The frame of the closest part that takes input, which speaks for plain parts drawn inside it.
+    var target: CGRect?
+    var nodes: [ComponentNode] = []
+  }
+  /// The hit region IDs of the parts being rendered, outermost first.
+  private var parents: [String] = []
+
+  public init(runtime: UIRuntime = UIRuntime()) { self.runtime = runtime }
+
+  /// Starts a frame. `pointer` is the canvas's `pointerPt`, which also covers moves the canvas kept
+  /// to itself, like those during a scroll.
+  public func begin(_ context: RenderContext, pointer: CGPoint? = nil) {
+    self.context = context
+    if let pointer { self.pointer = pointer }
+    runtime.viewport = CGRect(origin: .zero, size: context.viewportPt)
+    refs.removeAll(keepingCapacity: true)
+    open = [Open(z: 0)]
+  }
+
+  /// Renders a part and, through nested calls in `content`, the parts inside it. A part that isn't
+  /// present is skipped with its content.
+  ///
+  /// Every part is also a hit region named `part.ref.description`, so hit testing, `--agent-inspect`
+  /// and `diagnoseClick` see it. A plain part inside one that takes input isn't: the outer one
+  /// answers for it.
+  ///
+  /// - Parameters:
+  ///   - clip: Clips the part and its content, on top of the clips around it.
+  ///   - z: Its place in the stack; by default that of the part around it. A part raised above its
+  ///     surroundings, like a popup, keeps the pointer from what it covers even if it takes no input.
+  ///   - scrollsSideways: Registers a horizontal scroll zone, which the canvas needs before it sends
+  ///     sideways scrolling. On by itself for a part with a horizontal `orientation` and `onScroll`.
+  /// - Returns: Whether the part is present.
+  @discardableResult public func part(
+    _ part: AnyPart, frame: CGRect, clip: CGRect? = nil, z: Int? = nil, scrollsSideways: Bool = false,
+    content: (PartVisuals) -> Void = { _ in }
+  ) -> Bool {
+    guard let context, let around = open.last else {
+      assertionFailure("Render parts between begin and end")
+      return false
+    }
+    guard part.isPresent else { return false }
+    let id = part.ref.description
+    assert(refs[id] == nil, "\(id) was rendered twice in one frame")
+    refs[id] = part.ref
+    // At once, so a popup rendered after its trigger is placed against where that is now.
+    part.frame = frame
+
+    let place = z ?? around.z
+    let semantics = part.semantics
+    let role = part.role
+    let takesInput = part.hasPress || part.hasPointer || part.focusPolicy != .none
+    let isRaised = place > around.z
+    assert(isRaised || (role != .dialog && role != .alertDialog && role != .tooltip),
+           "Render \(id) with a higher z than what's around it, or what it covers takes its input")
+    var inner = Open(z: place, target: takesInput ? frame : around.target)
+
+    func render() {
+      if takesInput || isRaised || around.target?.contains(frame) != true {
+        context.registerHit(HitRegion(
+          id: id, rectPt: frame, zOrder: place, role: role.map { $0.hitRole(for: semantics) } ?? (part.hasPress ? .button : .group),
+          label: semantics.label ?? "", value: semantics.value, groupID: parents.last,
+          isSelected: semantics.isSelected ?? semantics.isPressed ?? (semantics.checked == .on),
+          isEnabled: !semantics.isDisabled, isInteractive: takesInput || isRaised))
+      }
+      if scrollsSideways || (part.hasScroll && semantics.orientation == .horizontal) {
+        context.registerScrollZone(id: id, rectPt: context.scopedClipPt.map(frame.intersection) ?? frame, isHorizontal: true)
+      }
+      open.append(inner)
+      parents.append(id)
+      content(visuals(of: part.ref, role: role, semantics: semantics, frame: frame))
+      parents.removeLast()
+      inner = open.removeLast()
+      open[open.count - 1].nodes.append(
+        ComponentNode(part: part, frame: frame, clip: context.scopedClipPt, z: place, children: inner.nodes))
+    }
+    if let clip { context.withClip(clip, render) } else { render() }
+    return true
+  }
+
+  /// Ends the frame: new parts bind, parts that left unbind. A state change made while binding asks
+  /// for another frame through `runtime.onInvalidate`, which the canvas answers.
+  public func end() {
+    guard open.count == 1 else { return assertionFailure("end without begin") }
+    let roots = open[0].nodes
+    open = []
+    runtime.commit(roots)
+    editors = editors.filter { refs[$0.key] != nil }
+    hoverIsStale = true
+  }
+
+  private func visuals(of ref: PartRef, role: Role?, semantics: Semantics, frame: CGRect) -> PartVisuals {
+    let isHovered = runtime.hovered.contains(ref)
+    let isFocused = runtime.focused == ref
+    return PartVisuals(
+      ref: ref, role: role, semantics: semantics, frame: frame, isHovered: isHovered,
+      isPressed: runtime.captured == ref || (runtime.pressed == ref && isHovered),
+      isFocused: isFocused, showsFocus: isFocused && runtime.showsFocus)
+  }
+}
+
+extension Role {
+  /// The closest role a hit region has, for the cursor, the canvas's Tab order and `--agent-inspect`.
+  /// VoiceOver doesn't read it: it gets the part's own role.
+  func hitRole(for semantics: Semantics) -> AXRole {
+    switch self {
+    case .button: semantics.hasPopup == nil ? .button : .popUpButton
+    case .link: .link
+    case .checkbox, .switch: .toggle
+    case .radio, .tab: .tab
+    case .slider, .spinButton, .scrollbar: .slider
+    case .combobox: .popUpButton
+    case .menu, .menuBar: .menu
+    case .menuItem, .menuItemCheckbox, .menuItemRadio: .menuItem
+    case .listbox, .list, .tree: .list
+    case .option, .listItem, .treeItem, .row: .row
+    case .grid, .table: .table
+    case .gridCell, .cell, .columnHeader, .rowHeader: .cell
+    case .textField: .textField
+    case .searchField: .searchField
+    case .textArea: .textArea
+    case .progressBar, .meter: .progressIndicator
+    case .image: .image
+    case .heading: .heading
+    case .text, .status, .alert: .staticText
+    case .radioGroup, .tabList, .tabPanel, .group, .region, .toolbar, .separator, .dialog, .alertDialog, .tooltip,
+         .form, .navigation: .group
+    }
+  }
+}

@@ -28,6 +28,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var caBackdropLayer: CALayer?
     private var systemBackdropView: PassThroughDesktopGlassView?
     public private(set) lazy var axBridge = ZeroKitAccessibilityBridge(hostView: self)
+    /// Ties the page's ZeroKitUI parts, if it has any, to this view.
+    public private(set) lazy var components = ZeroKitComponentHost(canvas: self)
 
     /// Controls live behind-window desktop blending (`opaque`, public `NSGlassEffectView`/`NSVisualEffectView`,
     /// or private QuartzCore `CABackdropLayer` + `CAFilter` keeping strictly `1 NSView`).
@@ -48,6 +50,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             if controller !== oldValue {
                 hoveredElementID = nil
                 focusedElementID = nil
+                components.attach()
                 requestRender()
             }
         }
@@ -69,7 +72,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     public private(set) var hoveredElementID: String?
     public var focusedElementID: String? {
         didSet {
-            if focusedElementID != oldValue {
+            focusedElementID = components.settleFocus(focusedElementID)
+            if focusedElementID != oldValue && !components.defersFocusNotice() {
                 axBridge.notifyFocusChanged()
             }
         }
@@ -157,6 +161,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private var lastVideoDrawTime: CFTimeInterval = 0
     private var recentFrameTimestamps: [CFTimeInterval] = []
     private var isPointerDragging: Bool = false
+    /// The right button is down, on a part that took it.
+    private var isSecondaryDragging = false
     private var lastScrollTime: CFTimeInterval = 0
     /// Which axis a trackpad gesture has committed to: decided on its first deltas, kept through
     /// its momentum.
@@ -981,6 +987,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         lastSceneBuildMs = (CACurrentMediaTime() - tBuild0) * 1000.0
         lastScene = scene
         sceneGeneration &+= 1
+        components.frameBuilt()
         syncCaretBlinkTimer()
 
         let tDrawable0 = CACurrentMediaTime()
@@ -1054,6 +1061,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         let scene = renderContext.finishScene()
         lastScene = scene
         sceneGeneration &+= 1
+        components.frameBuilt()
         syncCaretBlinkTimer()
         let (img, metrics) = try compositor.encodeOffscreen(scene: scene)
         return (img, scene, metrics)
@@ -1197,9 +1205,27 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
             updateLayer()
             NSMenu.popUpContextMenu(finalMenu, with: event, for: self)
             requestRender()
+        } else if !isPointerDragging, controller?.componentRuntime?.captured != nil {
+            isSecondaryDragging = true
         } else {
             super.rightMouseDown(with: event)
         }
+    }
+
+    /// A part that took the right button's press hears the rest of it like any drag.
+    public override func rightMouseDragged(with event: NSEvent) {
+        guard isSecondaryDragging else { return super.rightMouseDragged(with: event) }
+        let pt = convert(event.locationInWindow, from: nil)
+        pointerPt = pt
+        controller?.handlePointerDrag(pointPt: pt)
+        requestRender()
+    }
+
+    public override func rightMouseUp(with event: NSEvent) {
+        guard isSecondaryDragging else { return super.rightMouseUp(with: event) }
+        isSecondaryDragging = false
+        controller?.handlePointerUp(pointPt: convert(event.locationInWindow, from: nil))
+        requestRender()
     }
 
     public override func quickLook(with event: NSEvent) {
@@ -1456,7 +1482,9 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     private func cycleKeyboardFocus(backward: Bool) -> Bool {
         guard let scene = lastScene else { return false }
         let modalTrapped = controller?.isModalOverlayOpen ?? false
+        var parts = Set<String>()
         let focusable = scene.hitRegions.filter { r in
+            if let takesTab = components.takesTab(r.id) { return takesTab && parts.insert(r.id).inserted }
             guard r.isEnabled else { return false }
             if modalTrapped && r.zOrder < 190 { return false }
             switch r.role {
@@ -1872,6 +1900,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     public override var accessibilityFocusedUIElement: Any? { axBridge.focusedElement() ?? self }
 
     public func performAccessibilityPress(regionID: String, centerPt: CGPoint) {
+        // Parts answer Return, Space and VoiceOver themselves: one named here has already declined.
+        if components.owns(regionID) { return }
         focusedElementID = regionID
         controller?.handleAction(id: regionID, pointPt: centerPt, modifiers: [], clickCount: 1)
         requestRender()

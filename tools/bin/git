@@ -1,0 +1,35 @@
+#!/bin/bash
+# A thin git wrapper that refuses the usual ways to skip the pre-push check.
+# Put tools/bin first on PATH (see tools/setup.sh) so every shell and agent uses it.
+
+set -u
+self_dir="$(cd "$(dirname "$0")" && pwd)"
+
+for arg in "$@"; do
+  lower="$(printf '%s' "$arg" | tr '[:upper:]' '[:lower:]')"
+  case "$lower" in
+    --no-verify)
+      echo "Blocked by tools/bin/git: --no-verify skips the pre-push check." >&2
+      echo "Run tools/check.sh and push without --no-verify." >&2
+      exit 1
+      ;;
+    *hookspath*)
+      echo "Blocked by tools/bin/git: changing core.hooksPath turns off the pre-push check." >&2
+      exit 1
+      ;;
+  esac
+done
+
+# Find the real git without recursing into this wrapper.
+old_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+  [ -n "$dir" ] || continue
+  [ "$dir" = "$self_dir" ] && continue
+  if [ -x "$dir/git" ]; then
+    IFS=$old_ifs
+    exec "$dir/git" "$@"
+  fi
+done
+IFS=$old_ifs
+exec /usr/bin/git "$@"
