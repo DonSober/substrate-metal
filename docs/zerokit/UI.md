@@ -97,6 +97,22 @@ ZeroKitUI's, like Substrate's, conforms to `ZeroKitPageController` and forwards 
 of calls is at the top of `ZeroKitRenderer+Input.swift`, and `componentRuntime` is the one that lets
 the canvas in on the parts.
 
+### Default look
+
+A primitive has none, so draw what you like. To start from a plain one, call these inside `part`:
+
+```swift
+ui.part(save.part(\.root), frame: frame) { look in
+  ui.drawControl(look)  // surface, hover, press and focus ring; `isOn: true` for one that stays chosen
+  ctx.drawText("Save", …, sizePt: ui.tokens.textSize, color: ctx.palette.textPrimary)
+}
+```
+
+`ui.drawPanel(frame, layer:)` is what popups, menus and toasts sit on, and `ui.drawFocusRing` a ring
+alone. They draw text for nobody: render yours, with a label, as below. Sizes are in `ui.tokens`
+(`LookTokens`), so change one there, not at each call. Colors are `ctx.palette`'s, which follows
+light, dark and the accessibility settings.
+
 ### Motion
 
 A part's drawing has its states as booleans, and as values from 0 to 1 that ease between them:
@@ -293,7 +309,7 @@ swift run ZeroKitUIGallery --check              # input and VoiceOver through a 
 swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas|popups|menus` picks the page a window or snapshot shows. In a
+`--page controls|navigation|lists|canvas|popups|menus|actions` picks the page a window or snapshot shows. In a
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
 `--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
 `--open menu|context|menubar|select|search|combobox|dialog`.

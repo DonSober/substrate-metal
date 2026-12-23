@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitUIPage {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
   let controls: ControlsPage
@@ -18,6 +18,7 @@ final class GalleryPage: ZeroKitUIPage {
   let canvas: CanvasPage
   let popups: PopupsPage
   let menus: MenusPage
+  let actions: ActionsPage
   private let area: Area
 
   init() {
@@ -32,6 +33,7 @@ final class GalleryPage: ZeroKitUIPage {
     canvas = CanvasPage(ui: ui)
     popups = PopupsPage(ui: ui)
     menus = MenusPage(ui: ui)
+    actions = ActionsPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -42,8 +44,9 @@ final class GalleryPage: ZeroKitUIPage {
     let draw = Draw(ctx: ctx, ui: ui, area: area)
     ui.begin(ctx, pointer: pointerPt)
     ui.part(pages.part(\.list), frame: CGRect(24, 16, 644, 28)) { _ in
+      let gap: CGFloat = 4, width = (644 - gap * CGFloat(Self.names.count - 1)) / CGFloat(Self.names.count)
       for (index, name) in Self.names.enumerated() {
-        ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * 108, 16, 104, 28)) {
+        ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * (width + gap), 16, width, 28)) {
           draw.box($0, name.capitalized, on: pages.state.value == name)
         }
       }
@@ -58,6 +61,7 @@ final class GalleryPage: ZeroKitUIPage {
         case "lists": lists.render(draw)
         case "canvas": canvas.render(draw)
         case "menus": menus.render(draw)
+        case "actions": actions.render(draw)
         default:
           controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
           popups.render(draw)

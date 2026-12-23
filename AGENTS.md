@@ -2,7 +2,8 @@
 
 A native macOS app drawn on Metal. `ZeroKitCore` draws, `ZeroKitMac` hosts, and `ZeroKitUI` holds the
 interaction: keyboard, focus, selection, popups and VoiceOver, ported from UI SDK. A primitive has no
-looks. You render its parts and draw them.
+looks. You render its parts and draw them; for a plain start, use `ui.drawControl`, `ui.drawPanel` and
+the sizes in `ui.tokens` rather than your own numbers.
 
 ## Check your work
 
@@ -33,11 +34,11 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 
 | The person needs to | Entry | File | Example |
 | --- | --- | --- | --- |
-| Run an action, or wait for one | `button` | Controls/Button | none yet |
+| Run an action, or wait for one | `button` | Controls/Button | ActionsPage |
 | Turn a setting on or off | `switchControl` | Controls/Switch | ControlsPage |
-| Keep one button pressed | `toggle` | Controls/Toggle | none yet |
+| Keep one button pressed | `toggle` | Controls/Toggle | ActionsPage |
 | Keep some of a group pressed | `ToggleGroup.primitive` | Navigation/ToggleGroup | NavigationPage |
-| Tick one box | `checkbox` | Controls/Checkbox | none yet |
+| Tick one box | `checkbox` | Controls/Checkbox | ActionsPage |
 | Tick several, with a parent box | `checkboxGroup` | Controls/CheckboxGroup | ControlsPage |
 | Choose one of a few, all visible | `RadioGroup.primitive` | Navigation/RadioGroup | NavigationPage |
 | The same as a compact row | `SegmentedControl.primitive` | Navigation/SegmentedControl | NavigationPage |
@@ -53,8 +54,8 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Switch between panels | `Tabs.primitive` | Navigation/Tabs | GalleryPage |
 | Show and hide one section | `collapsible` | Controls/Collapsible | ControlsPage |
 | Show and hide several | `Accordion.primitive` | Navigation/Accordion | NavigationPage |
-| Go through steps in order | `stepper` | Controls/Stepper | none yet |
-| Page through results | `pagination` | Controls/Pagination | none yet |
+| Go through steps in order | `stepper` | Controls/Stepper | ActionsPage |
+| Page through results | `pagination` | Controls/Pagination | ActionsPage |
 | Group controls under one Tab stop | `Toolbar.primitive` | Navigation/Toolbar | NavigationPage |
 | Resize panels | `resizable` | Manipulation/Resizable | CanvasPage |
 | Open a menu from a button | `menu` | Menus/Menu | MenusPage |

@@ -41,6 +41,8 @@ import ZeroKitUI
   var editors: [String: Editor] = [:]
   /// The press that's selecting text, from where it began.
   var textDrag: TextDrag?
+  /// The sizes its default look draws with.
+  public var tokens = LookTokens()
   /// How fast parts ease into hover, press and focus.
   public var motion = MotionTimings()
   /// The values on their way, or there, that the last frames read.

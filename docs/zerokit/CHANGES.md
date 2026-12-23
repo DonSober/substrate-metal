@@ -265,3 +265,5 @@ blur on small groups.
     0 to 1 (`ZeroKitRenderer+Motion.swift`), timed by `ui.motion` and each popup's `animation`. In
     `ZeroKitUI`, a part says where it is with `Transition`, `ToastRegionOptions` takes `enter`, and a
     popup's first open now enters like the rest; before, it was never `entering`.
+58. **A default look for ZeroKitUI.** `ui.drawControl`, `drawFocusRing` and `drawPanel` draw a plain
+    one, sized by `ui.tokens` (`LookTokens`, in `ZeroKitRenderer+Look.swift`), in the palette's colors.
