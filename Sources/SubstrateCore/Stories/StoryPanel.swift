@@ -30,6 +30,8 @@ enum PanelEvent {
 struct Swaps {
   /// The pieces of glass it draws, whose presets its panel picks.
   var glass: [GlassSurface] = []
+  /// The text and icons whose ink strength its panel picks.
+  var inks: [InkUse] = []
 }
 
 /// What the browser lends every story: the state its panels share.
@@ -49,6 +51,8 @@ final class StoryHost {
   var copy: ((String) -> Void)?
   /// The panel's visible box, for a row that draws its own control in it.
   var clip: CGRect = .zero
+  /// Opens Color on a colour or ink strength, with the story that asked on its canvas.
+  var showColor: (String) -> Void = { _ in }
   /// Opens a transition by name in the Motion story.
   var showMotion: (String) -> Void = { _ in }
   /// Opens Material on the piece that draws a piece of glass.
@@ -91,6 +95,7 @@ extension ComponentStory {
   var hasUnsaved: Bool {
     allTokens.contains(where: TokenLibrary.shared.isUnsaved)
       || swaps.glass.contains(where: GlassPresetLibrary.shared.isUnsaved)
+      || swaps.inks.contains(where: TokenLibrary.shared.isUnsaved)
   }
 
   func restore(selection: String, _ host: StoryHost) {}
@@ -159,10 +164,10 @@ extension ComponentStory {
 
   func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection] {
     let controls = controls, tokens = tokens, motions = motions, paints = paints, styles = styles
-    let surfaces = swaps.glass
+    let surfaces = swaps.glass, inks = swaps.inks
     var sections = [PanelSection { [self] b in
       b.title(info.name, note: info.tier.rawValue)
-      if !allTokens.isEmpty || !surfaces.isEmpty {
+      if !allTokens.isEmpty || !surfaces.isEmpty || !inks.isEmpty {
         b.buttons([(id: "cb.save", label: "Save", style: .primary), (id: "cb.copy", label: "Copy", style: .plain),
                    (id: "cb.reset", label: "Reset", style: .plain)])
         if let status = host.status { b.note(status) }
@@ -212,19 +217,16 @@ extension ComponentStory {
         }
       })
     }
+    if !inks.isEmpty {
+      sections.append(PanelSection(folder: "cb.folder.ink", title: "Ink") { [self] b in
+        for use in inks { inkRow(b, use, host) }
+      })
+    }
     if !paints.isEmpty {
-      sections.append(PanelSection(folder: "cb.folder.colour", title: "Colour") { [self] b in
+      sections.append(PanelSection(folder: "cb.folder.colour", title: "Color") { b in
         for paint in paints {
-          switch paint {
-          case .strength(let token): tokenRow(b, token)
-          case .color(let color):
-            let detail = String(format: "%.2f  %.3f  %.0f°", color.l.value, color.c.value, color.h.value)
-            if b.disclosure("cb.open.\(color.name)", marked(color.label, color.parts), detail: detail, swatch: color.value,
-                            open: host.openRows.contains(color.name)) {
-              for part in color.parts { tokenRow(b, part) }
-              b.space(DialStyle.gap)
-            }
-          }
+          b.listRow("cb.color.\(paint.name)", paint.label, detail: "", selected: false,
+                    modified: paint.tokens.contains(where: TokenLibrary.shared.isUnsaved), swatch: paint.swatch)
         }
       })
     }
@@ -272,6 +274,20 @@ extension ComponentStory {
     }
   }
 
+  /// The strength a text or an icon is drawn in, opening into the ones to pick from.
+  private func inkRow(_ b: DialBuilder, _ use: InkUse, _ host: StoryHost) {
+    let picked = use.picked, key = "ink.\(use.name)"
+    let label = TokenLibrary.shared.isUnsaved(use) ? "\(use.label) •" : use.label
+    let name = AppTokens.Inks.choices.first { $0.token == picked }?.label ?? ""
+    if b.disclosure("cb.open.\(key)", label, detail: name, swatch: use.color, open: host.openRows.contains(key)) {
+      for choice in AppTokens.Inks.choices {
+        b.listRow("cb.inkset.\(use.name):\(choice.token)", choice.label,
+                  detail: choice.token == use.fallback ? "default" : "", selected: choice.token == picked, modified: false)
+      }
+      b.space(DialStyle.gap)
+    }
+  }
+
   private func tokenRow(_ b: DialBuilder, _ token: Token) {
     let id = "cb.token.\(token.name)", label = marked(token.label, [token])
     if token.choices.isEmpty {
@@ -283,11 +299,12 @@ extension ComponentStory {
 
   func help(_ id: String, _ host: StoryHost) -> String? {
     if id.hasPrefix("cb.open.glass.") { return "Which preset this piece of glass is drawn in. Tune presets in Material." }
-    if id.hasPrefix("cb.open.") {
-      let name = id.dropFirst("cb.open.".count)
-      for case .color(let c) in paints where c.name == name { return c.help }
-      return styles.first { $0.name == name }?.help
+    if id.hasPrefix("cb.open.ink.") {
+      return swaps.inks.first { "cb.open.ink.\($0.name)" == id }.map { "\($0.help) Pick which ink strength it takes." }
     }
+    if id.hasPrefix("cb.inkset.") { return "Draws it in this strength, here and in the app. Color tunes the strength." }
+    if id.hasPrefix("cb.color.") { return "Opens the Color view on this, with this component on its canvas." }
+    if id.hasPrefix("cb.open.") { return styles.first { "cb.open.\($0.name)" == id }?.help }
     if id.hasPrefix("cb.part.") { return "Opens its story, where its own values are tuned." }
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
     if id.hasPrefix("cb.material.") { return "Opens the Material view on this piece of glass, where its preset is tuned." }
@@ -345,6 +362,15 @@ extension ComponentStory {
       }
       return
     }
+    if id.hasPrefix("cb.color.") { return host.showColor(String(id.dropFirst("cb.color.".count))) }
+    if id.hasPrefix("cb.inkset.") {
+      let parts = id.dropFirst("cb.inkset.".count).split(separator: ":", maxSplits: 1)
+      if parts.count == 2, let use = swaps.inks.first(where: { $0.name == parts[0] }) {
+        TokenLibrary.shared.set(use: use, to: String(parts[1]))
+        host.status = nil
+      }
+      return
+    }
     if id.hasPrefix("cb.open.") {
       host.openRows.formSymmetricDifference([String(id.dropFirst("cb.open.".count))])
       return
@@ -354,7 +380,7 @@ extension ComponentStory {
     case "cb.save":
       do {
         var files: [String] = []
-        if !tokens.isEmpty {
+        if !tokens.isEmpty || !swaps.inks.isEmpty {
           try TokenLibrary.shared.save(AppTokens.all)
           files.append("component-tokens.json")
         }
@@ -377,6 +403,7 @@ extension ComponentStory {
     case "cb.reset":
       for token in tokens { TokenLibrary.shared.reset(token) }
       for surface in swaps.glass { GlassPresetLibrary.shared.assign(surface.defaultPreset, to: surface) }
+      for use in swaps.inks { TokenLibrary.shared.set(use: use, to: use.fallback) }
       host.status = nil
     default:
       set(String(id.dropFirst("cb.".count)), to: 1)

@@ -72,12 +72,74 @@ public struct TextToken: Sendable {
   }
 }
 
-/// One row of a story's Colour folder.
+/// An ink a text or an icon can be drawn in: full ink, or one of the strengths.
+public struct InkChoice: Sendable {
+  public let token: String
+  public let label: String
+  let strength: Token?
+}
+
+/// The ink one piece of text or an icon is drawn in. Which strength it takes is stored by name, so
+/// tuning that strength later still reaches it.
+public struct InkUse: Hashable, Sendable {
+  public let name: String
+  public let label: String
+  public let fallback: String
+  public let help: String
+
+  /// The strength picked, by its token's name. A name no longer known is the default.
+  public var picked: String {
+    guard let name = TokenLibrary.shared.use(self.name),
+          AppTokens.Inks.choices.contains(where: { $0.token == name }) else { return fallback }
+    return name
+  }
+
+  /// How strongly it shows, 0 to 1.
+  public var alpha: Float {
+    let picked = picked
+    return Float(AppTokens.Inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
+  }
+  public var color: SIMD4<Float> { Theme.ink(alpha) }
+}
+
+/// One colour or ink strength a story draws with.
 enum Paint {
   /// A colour, opening into its sliders.
   case color(ColorToken)
   /// How strongly the ink (or white) shows, 0 to 1.
   case strength(Token)
+
+  /// The name it's stored by.
+  var name: String {
+    switch self {
+    case .color(let c): c.name
+    case .strength(let t): t.name
+    }
+  }
+
+  var label: String {
+    switch self {
+    case .color(let c): c.label
+    case .strength(let t): t.label
+    }
+  }
+
+  var help: String {
+    switch self {
+    case .color(let c): c.help
+    case .strength(let t): t.help
+    }
+  }
+
+  /// What it looks like: the colour, or the ink (white, for the card) at its strength.
+  @MainActor
+  var swatch: SIMD4<Float> {
+    switch self {
+    case .color(let c): c.value
+    case .strength(let t):
+      t == AppTokens.Palette.card ? SIMD4(1, 1, 1, Float(t.value)) : Theme.ink(Float(t.value))
+    }
+  }
 
   var tokens: [Token] {
     switch self {

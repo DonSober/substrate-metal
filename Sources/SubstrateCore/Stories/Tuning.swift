@@ -9,8 +9,11 @@ struct Tuning: Equatable {
   var tokens: [String: Double]
   var motion: [String: MotionSpec]
   var glass: GlassPresetLibrary.Snapshot
+  var uses: [String: String]
 
-  init(tokens: [String: Double], motion: [String: MotionSpec], glass: GlassPresetLibrary.Snapshot) {
+  init(tokens: [String: Double], motion: [String: MotionSpec], glass: GlassPresetLibrary.Snapshot,
+       uses: [String: String] = [:]) {
+    self.uses = uses
     self.tokens = tokens.filter { Self.tokenFallbacks[$0.key] != $0.value }
     self.motion = motion.filter { Self.motionFallbacks[$0.key] != $0.value }
     self.glass = glass
@@ -18,16 +21,17 @@ struct Tuning: Equatable {
 
   static var current: Tuning {
     Tuning(tokens: TokenLibrary.shared.values, motion: MotionLibrary.shared.overrides,
-           glass: GlassPresetLibrary.shared.snapshot)
+           glass: GlassPresetLibrary.shared.snapshot, uses: TokenLibrary.shared.uses)
   }
 
   static var saved: Tuning {
     Tuning(tokens: TokenLibrary.shared.saved, motion: MotionLibrary.shared.saved,
-           glass: GlassPresetLibrary.shared.saved)
+           glass: GlassPresetLibrary.shared.saved, uses: TokenLibrary.shared.savedUses)
   }
 
   func apply() {
     TokenLibrary.shared.restore(tokens)
+    TokenLibrary.shared.restore(uses: uses)
     MotionLibrary.shared.restore(motion)
     GlassPresetLibrary.shared.restore(glass)
   }

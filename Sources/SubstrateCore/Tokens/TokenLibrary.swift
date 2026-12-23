@@ -68,6 +68,11 @@ public final class TokenLibrary: Sendable {
     }
     /// The overrides as last loaded or saved.
     var saved: [String: Double] = [:]
+    /// Which ink each swapped use takes, by name: now, and as last loaded or saved.
+    var uses: [String: String] = [:] {
+      didSet { revision += 1 }
+    }
+    var savedUses: [String: String] = [:]
     var revision = 0
     /// Colours and text styles made from `values`, kept until it changes.
     var colors: [String: SIMD4<Float>] = [:]
@@ -102,6 +107,27 @@ public final class TokenLibrary: Sendable {
     state.withLock {
       $0.values[token.name] = nil
     }
+  }
+
+  // MARK: Uses
+
+  /// The name a use was swapped to, or nil for its default.
+  public func use(_ name: String) -> String? { state.withLock { $0.uses.isEmpty ? nil : $0.uses[name] } }
+
+  /// Only a name that differs from the default is kept.
+  public func set(use: InkUse, to name: String) {
+    state.withLock { $0.uses[use.name] = name == use.fallback ? nil : name }
+  }
+
+  var uses: [String: String] { state.withLock { $0.uses } }
+  var savedUses: [String: String] { state.withLock { $0.savedUses } }
+
+  func restore(uses: [String: String]) {
+    state.withLock { if $0.uses != uses { $0.uses = uses } }
+  }
+
+  public func isUnsaved(_ use: InkUse) -> Bool {
+    state.withLock { $0.uses[use.name] != $0.savedUses[use.name] }
   }
 
   func color(_ token: ColorToken) -> SIMD4<Float> {
@@ -148,9 +174,10 @@ public final class TokenLibrary: Sendable {
 
   // MARK: The tokens file
 
-  /// `{"tokens": {"docRow.height": 52, …}}`
+  /// `{"tokens": {"docRow.height": 52, …}, "uses": {"sectionHeader.subtitle": "color.secondary"}}`
   private struct File: Codable {
     var tokens: [String: Double]
+    var uses: [String: String]?
   }
 
   /// The checked-in file, when running from the source tree; Save writes here.
@@ -173,6 +200,8 @@ public final class TokenLibrary: Sendable {
     state.withLock {
       $0.values = file.tokens
       $0.saved = file.tokens
+      $0.uses = file.uses ?? [:]
+      $0.savedUses = file.uses ?? [:]
     }
   }
 
@@ -183,7 +212,8 @@ public final class TokenLibrary: Sendable {
     for token in tokens where current[token.name] == nil { current[token.name] = token.fallback }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    return try encoder.encode(File(tokens: current))
+    let uses = self.uses
+    return try encoder.encode(File(tokens: current, uses: uses.isEmpty ? nil : uses))
   }
 
   public func save(_ tokens: [Token], to url: URL = TokenLibrary.sourceURL) throws {
@@ -192,6 +222,7 @@ public final class TokenLibrary: Sendable {
     try data.write(to: url, options: .atomic)
     state.withLock {
       $0.saved = $0.values
+      $0.savedUses = $0.uses
       $0.revision += 1
     }
   }

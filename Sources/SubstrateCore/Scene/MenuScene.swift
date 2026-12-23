@@ -139,7 +139,7 @@ struct MenuScene {
     let t = CGFloat(open)
     ctx.draw(trigger.icon, center: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), color: Theme.ink,
              opacity: 0.8 * opacity, layer: Self.content)
-    text(ctx, trigger.title, MenuLayout.text, x: row.minX + Self.triggerTextX, midY: row.midY, color: Theme.mutedInk,
+    text(ctx, trigger.title, MenuLayout.text, x: row.minX + Self.triggerTextX, midY: row.midY, color: AppTokens.Inks.menuButton.color,
          opacity: max(0, open * 2 - 1))
   }
 
@@ -148,7 +148,7 @@ struct MenuScene {
     for heading in layout.headings {
       let rect = heading.rect.offsetBy(dx: shell.minX, dy: area.minY - panel.scroll)
       guard rect.maxY > area.minY, rect.minY < area.maxY else { continue }
-      text(ctx, heading.title, MenuLayout.heading, x: rect.minX + T.rowPadding.cg, midY: rect.midY + 1, color: Theme.mutedInk,
+      text(ctx, heading.title, MenuLayout.heading, x: rect.minX + T.rowPadding.cg, midY: rect.midY + 1, color: AppTokens.Inks.commandsHeading.color,
            opacity: opacity * panel.rowOpacity(0), maxWidth: rect.width - 2 * T.rowPadding.cg)
     }
     if panel.items.isEmpty {
@@ -161,12 +161,12 @@ struct MenuScene {
       let y = rect.midY - T.drift.cg * CGFloat(1 - shown)
       let strength = opacity * shown * (item.isEnabled ? 1 : Float(T.disabled.value))
       text(ctx, item.title, MenuLayout.text, x: rect.minX + T.rowPadding.cg, midY: y,
-           color: Theme.mix(Theme.labelInk, Theme.ink, panel.ink(item)), opacity: strength)
+           color: Theme.mix(AppTokens.Inks.menuRow.color, Theme.ink, panel.ink(item)), opacity: strength)
       if let detail = item.detail {
         let width = MenuLayout.detail.width(detail, ctx.atlas)
         // Where it ends up from the start: the growing panel uncovers it.
         let end = shell.minX + target.width - MenuLayout.inset - T.rowPadding.cg
-        text(ctx, detail, MenuLayout.detail, x: end - width, midY: y, color: Theme.mutedInk, opacity: strength)
+        text(ctx, detail, MenuLayout.detail, x: end - width, midY: y, color: AppTokens.Inks.menuRowEnd.color, opacity: strength)
       }
     }
   }

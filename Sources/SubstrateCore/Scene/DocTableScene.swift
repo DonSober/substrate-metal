@@ -140,11 +140,11 @@ struct DocTableScene {
     // Laid out for the new texts from the first frame, as the row cells are.
     var x = frame.label.minX + M.labelInset
     let titleWidth = width(label.title, M.sectionTitle)
-    show(.title, at: x, end: x + titleWidth, color: Theme.labelInk)
+    show(.title, at: x, end: x + titleWidth, color: AppTokens.Inks.headingTitle.color)
     x += titleWidth + M.titleGap
     text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.ink(0.2))
     x += width("|", M.sectionTitle) + M.titleGap
-    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: Theme.faintInk)
+    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: AppTokens.Inks.headingSubtitle.color)
     // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped. Dates on their
     // way out keep the old layout.
     let rangeParts: [SectionLabel.Part] = [.start, .to, .end]
@@ -154,7 +154,7 @@ struct DocTableScene {
     let widths = texts.map { width($0, M.dateRange) }
     var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(rangeParts.count - 1)
     for (part, w) in zip(rangeParts, widths) {
-      show(part, at: rx, end: rx + w, color: part == .to ? Theme.faintInk : Theme.secondaryInk)
+      show(part, at: rx, end: rx + w, color: part == .to ? Theme.faintInk : AppTokens.Inks.headingDates.color)
       rx += w + M.titleGap
     }
   }
@@ -303,15 +303,15 @@ struct DocTableScene {
           RowParts.avatar(ctx, avatars, doc.clientId, in: avatar, clip: clip)
           let textX = avatar.maxX + M.avatarGap
           let room = minX + width - pad - textX
-          cell(.name, x: textX, capsOn: primaryY, color: Theme.ink, maxWidth: room)
-          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.secondaryInk)
+          cell(.name, x: textX, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color, maxWidth: room)
+          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
         case .amount:
-          cell(.amount, x: x, capsOn: primaryY, color: Theme.ink)
-          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.secondaryInk)
+          cell(.amount, x: x, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color)
+          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
         case .paid:
           RowParts.ring(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction,
                         clip: clip)
-          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.secondaryInk)
+          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: AppTokens.Inks.rowPaid.color)
         case .status:
           // The label takes the new tone's colour at once; the icon swaps on its own.
           let (color, opacity) = RowParts.statusInk(doc.tone)
@@ -325,8 +325,8 @@ struct DocTableScene {
         case .issued:
           let right = minX + width - pad
           let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
-          cell(.issued, x: right, capsOn: primaryY, color: Theme.ink)
-          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.secondaryInk)
+          cell(.issued, x: right, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color)
+          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
         }
       }
     }
@@ -435,7 +435,7 @@ struct DocTableScene {
       let textWidth = M.more.width(button.label, ctx.atlas)
       let labelBox = textWidth + 2 * M.moreLabelPadding
       let start = box.midX - (labelBox + M.moreChevron) / 2
-      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.secondaryInk)
+      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: AppTokens.Inks.tableMore.color)
       // "Show less" points up (`scaleY(-1)`).
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),

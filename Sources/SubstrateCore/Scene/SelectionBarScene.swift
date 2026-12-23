@@ -55,7 +55,7 @@ struct SelectionBarScene {
     if !isOnPalette { ctx.registerHit(HitRegion(id: HitID.selectionBar, rectPt: bar, role: .group, label: "Selection")) }
 
     let text = M.countText(count)
-    drawText(ctx, text, M.count, x: layout.countX, color: Theme.secondaryInk)
+    drawText(ctx, text, M.count, x: layout.countX, color: AppTokens.Inks.barCount.color)
 
     button(ctx, layout.actions, id: HitID.selectionActions, label: "Actions")
     let key = "⌘"
@@ -66,14 +66,14 @@ struct SelectionBarScene {
     // 5 pt below the button's middle; `drawText` takes the top of a Geist line above it.
     let keyBaseline = place(CGRect(x: x, y: layout.actions.midY + M.keyBaseline, width: 0, height: 0)).origin
     ctx.drawText(key, xPt: Float(keyBaseline.x), yPt: Float(keyBaseline.y - M.keySize * scale * TextStyle.ascent),
-                 role: .medium, sizePt: M.keySize * scale, color: Theme.labelInk, opacity: opacity, layer: Self.layer)
+                 role: .medium, sizePt: M.keySize * scale, color: AppTokens.Inks.barButton.color, opacity: opacity, layer: Self.layer)
     x += keyWidth + M.keyGap
-    drawText(ctx, "Actions", M.label, x: x, color: Theme.labelInk)
+    drawText(ctx, "Actions", M.label, x: x, color: AppTokens.Inks.barButton.color)
 
     button(ctx, layout.agent, id: HitID.selectionAgent, label: "Ask the agent")
-    ctx.draw(.agent, center: center(layout.agent), color: Theme.labelInk, opacity: opacity, layer: Self.layer)
+    ctx.draw(.agent, center: center(layout.agent), color: AppTokens.Inks.barButton.color, opacity: opacity, layer: Self.layer)
     button(ctx, layout.clear, id: HitID.selectionClear, label: "Clear selection")
-    ctx.draw(.closeSmall, center: center(layout.clear), color: Theme.labelInk, opacity: opacity, layer: Self.layer)
+    ctx.draw(.closeSmall, center: center(layout.clear), color: AppTokens.Inks.barButton.color, opacity: opacity, layer: Self.layer)
   }
 
   // MARK: Parts

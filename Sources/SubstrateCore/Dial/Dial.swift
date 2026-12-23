@@ -371,7 +371,8 @@ final class DialBuilder {
 
   /// A selectable list row (the App motion list): label, a quiet detail at the right.
   static let listStep: CGFloat = 32
-  func listRow(_ id: String, _ label: String, detail: String, selected: Bool, modified: Bool) {
+  func listRow(_ id: String, _ label: String, detail: String, selected: Bool, modified: Bool,
+               swatch: SIMD4<Float>? = nil) {
     let row = CGRect(x: x, y: y, width: width, height: 30)
     if isVisible(row) {
       if selected {
@@ -382,8 +383,15 @@ final class DialBuilder {
       let dw = measure(detail, size: 11, role: .mono)
       _ = ctx.drawText(detail, xPt: Float(row.maxX - 8 - dw), yPt: DialStyle.top(centringCapsOn: row.midY, size: 11, scale: scale),
                        role: .mono, sizePt: 11, color: DialStyle.textSecondary, clipPt: clip, layer: layer)
-      text(label, x: row.minX + 8, midY: row.midY, color: selected ? DialStyle.textPrimary : DialStyle.textLabel,
-           maxWidth: row.width - dw - 30)
+      var tx = row.minX + 8
+      if let swatch {
+        let chip = CGRect(x: tx, y: row.midY - 8, width: 16, height: 16)
+        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip, layer: layer)
+        ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip, layer: layer)
+        tx = chip.maxX + 8
+      }
+      text(label, x: tx, midY: row.midY, color: selected ? DialStyle.textPrimary : DialStyle.textLabel,
+           maxWidth: row.maxX - dw - 22 - tx)
       if modified {
         ctx.addDot(CGPoint(x: row.maxX - 12 - dw - 4, y: row.midY), radiusPt: 2.5, color: DialStyle.focus,
                    layer: layer)

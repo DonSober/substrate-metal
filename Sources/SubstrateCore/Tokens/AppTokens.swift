@@ -384,6 +384,51 @@ public enum AppTokens {
                       tipTitle, tipLabel, tipValue]
   }
 
+  /// The inks a piece of text or an icon can be drawn in, and which each takes. A swap stores the
+  /// strength's name.
+  public enum Inks {
+    public static let choices: [InkChoice] = [
+      InkChoice(token: "color.ink", label: "Ink", strength: nil),
+      InkChoice(token: Palette.label.name, label: "Label", strength: Palette.label),
+      InkChoice(token: Palette.secondary.name, label: "Secondary", strength: Palette.secondary),
+      InkChoice(token: Palette.muted.name, label: "Muted", strength: Palette.muted),
+      InkChoice(token: Palette.faint.name, label: "Faint", strength: Palette.faint),
+    ]
+
+    public static let statusQuiet = use("statusIcon.quiet", "Quiet statuses", Palette.secondary,
+      "The icon and label of a status that isn't overdue or paid.")
+    public static let rowFirst = use("docRow.first", "First line", nil, "A row's first line: client, amount and date.")
+    public static let rowSecond = use("docRow.second", "Second line", Palette.secondary, "A row's second line.")
+    public static let rowPaid = use("docRow.paid", "Paid share", Palette.secondary, "The share paid, beside its ring.")
+    public static let barCount = use("selectionBar.count", "Count", Palette.secondary, "“3 selected”.")
+    public static let barButton = use("selectionBar.button", "Buttons", Palette.label, "The bar's buttons and their icons.")
+    public static let periodRow = use("periodSelect.row", "Rows", Palette.label, "The units in the list and on the trigger.")
+    public static let periodDates = use("periodBar.dates", "Dates", Palette.label, "The dates in their pills.")
+    public static let periodTo = use("periodBar.to", "“to”", Palette.muted, "The word between the dates.")
+    public static let periodArrows = use("periodBar.arrows", "Arrows", Palette.label, "The previous and next arrows.")
+    public static let headingTitle = use("sectionHeader.title", "Title", Palette.label, "A table's title.")
+    public static let headingSubtitle = use("sectionHeader.subtitle", "Subtitle", Palette.faint, "The heading's subtitle.")
+    public static let headingDates = use("sectionHeader.dates", "Dates", Palette.secondary, "The dates at the heading's right.")
+    public static let menuRow = use("filterMenu.row", "Rows", Palette.label, "A menu row's name.")
+    public static let menuRowEnd = use("filterMenu.rowEnd", "Row ends", Palette.muted, "The count or key at a menu row's end.")
+    public static let menuButton = use("filterMenu.button", "Button name", Palette.muted, "The filter button's name in the open menu.")
+    public static let chipName = use("filterChip.name", "Name", Palette.secondary, "The name on a filter chip.")
+    public static let chipClear = use("filterChip.clear", "Clear all", Palette.muted, "The Clear all button's ×, at rest.")
+    public static let commandsHeading = use("commands.heading", "Headings", Palette.muted, "The names over groups of rows.")
+    public static let mapLabels = use("heatmap.labels", "Days and months", Palette.muted, "The letters beside the map and the months above it.")
+    public static let tipNames = use("heatmap.tipNames", "Tooltip names", Palette.secondary, "What happened, in the tooltip.")
+    public static let tipAmounts = use("heatmap.tipAmounts", "Tooltip amounts", nil, "The amounts in the tooltip.")
+    public static let tableMore = use("docTable.more", "Show more", Palette.secondary, "Show more and Show less.")
+
+    static let all = [statusQuiet, rowFirst, rowSecond, rowPaid, barCount, barButton, periodRow, periodDates, periodTo,
+                      periodArrows, headingTitle, headingSubtitle, headingDates, menuRow, menuRowEnd, menuButton,
+                      chipName, chipClear, commandsHeading, mapLabels, tipNames, tipAmounts, tableMore]
+
+    private static func use(_ name: String, _ label: String, _ strength: Token?, _ help: String) -> InkUse {
+      InkUse(name: name, label: label, fallback: strength?.name ?? "color.ink", help: help)
+    }
+  }
+
   static let sizes: [Token] = DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
     + Menu.all + Commands.all + FilterChip.all
     + PeriodBar.all + LayoutToggle.all + SectionHeader.all + TableHeader.all + DocTable.all + Heatmap.all + Timeline.all
@@ -391,4 +436,13 @@ public enum AppTokens {
     + Palette.strengths + HeatPalette.strengths
 
   public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts)
+
+  /// The 11 named colours and the 19 ink strengths, which Color edits.
+  static let namedColors = Palette.colors + HeatPalette.colors
+  static let strengths = Palette.strengths + HeatPalette.strengths
+
+  static func color(named name: String?) -> ColorToken? {
+    guard let name else { return nil }
+    return namedColors.first { $0.name == name }
+  }
 }

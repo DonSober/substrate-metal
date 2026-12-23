@@ -62,6 +62,8 @@ final class StatusIconStory: ComponentStory {
                        description: "An invoice's status, as the table's Status cell draws it.")
   private var labels = true
 
+  let swaps = Swaps(inks: [AppTokens.Inks.statusQuiet])
+
   var controls: [StoryControl] {
     [.toggle("labels", "Labels", labels, help: "Shows the status's name beside its icon.")]
   }

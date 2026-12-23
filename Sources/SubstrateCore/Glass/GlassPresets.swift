@@ -14,8 +14,13 @@ public struct GlassShadow: Codable, Equatable, Sendable {
   public var lightness: Float
   public var chroma: Float
   public var hue: Float
+  /// The named colour it's cast in ("color.ink"), looked up as it's drawn. The three numbers above
+  /// are its own, used with no name or a name that's gone.
+  public var color: String?
 
-  public init(x: Float = 0, y: Float, blur: Float, opacity: Float, lightness: Float = 0, chroma: Float = 0, hue: Float = 0) {
+  public init(x: Float = 0, y: Float, blur: Float, opacity: Float, lightness: Float = 0, chroma: Float = 0, hue: Float = 0,
+              color: String? = nil) {
+    self.color = color
     self.x = x
     self.y = y
     self.blur = blur
@@ -25,9 +30,22 @@ public struct GlassShadow: Codable, Equatable, Sendable {
     self.hue = hue
   }
 
+  /// With any linked colour written into its own numbers, and no link.
+  var unlinked: GlassShadow {
+    var shadow = self
+    if let token = AppTokens.color(named: color) {
+      shadow.lightness = Float(token.l.value)
+      shadow.chroma = Float(token.c.value)
+      shadow.hue = Float(token.h.value)
+    }
+    shadow.color = nil
+    return shadow
+  }
+
   /// As ZeroKit's liquid field takes it, its opacity scaled by `strength`.
   func field(_ strength: Float) -> LiquidFieldShadow {
-    var color = DisplayColor.oklch(Double(lightness), Double(chroma), Double(hue))
+    var color = AppTokens.color(named: self.color)?.value
+      ?? DisplayColor.oklch(Double(lightness), Double(chroma), Double(hue))
     color.w = opacity * strength
     return LiquidFieldShadow(color: color, offsetPt: SIMD2(x, y), blurPt: blur)
   }
@@ -47,11 +65,31 @@ public struct GlassStyle: Codable, Equatable, Sendable {
   /// The smooth-minimum radius between faces drawn as one group (pt). Two shapes join once their
   /// gap is under half of this.
   public var merge: Float
+  /// The named colour its tint takes ("color.checked"). The tint's strength stays its own, and so do
+  /// its red, green and blue, used with no name or a name that's gone.
+  public var tintColor: String?
 
-  public init(material: GlassMaterial, shadows: [GlassShadow] = [], merge: Float = GlassStyle.defaultMerge) {
+  public init(material: GlassMaterial, shadows: [GlassShadow] = [], merge: Float = GlassStyle.defaultMerge,
+              tintColor: String? = nil) {
+    self.tintColor = tintColor
     self.material = material
     self.shadows = shadows
     self.merge = merge
+  }
+
+  /// As it draws: with its linked tint looked up.
+  var resolved: GlassStyle {
+    guard let linked = AppTokens.color(named: tintColor)?.value else { return self }
+    var style = self
+    (style.material.tint.x, style.material.tint.y, style.material.tint.z) = (linked.x, linked.y, linked.z)
+    return style
+  }
+
+  /// Back to its own tint, starting as the colour it was linked to.
+  var unlinkedTint: GlassStyle {
+    var style = resolved
+    style.tintColor = nil
+    return style
   }
 
   func fieldShadows(_ strength: Float = 1) -> [LiquidFieldShadow] {
@@ -79,10 +117,11 @@ public struct GlassStyle: Codable, Equatable, Sendable {
     let shadows = (0..<max(a.shadows.count, b.shadows.count)).map { i in
       let from = i < a.shadows.count ? a.shadows[i] : faded(b.shadows[i])
       let to = i < b.shadows.count ? b.shadows[i] : faded(a.shadows[i])
+      let (start, end) = (from.unlinked, to.unlinked)
       func lerp(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
       return GlassShadow(x: lerp(from.x, to.x), y: lerp(from.y, to.y), blur: lerp(from.blur, to.blur),
-                         opacity: lerp(from.opacity, to.opacity), lightness: lerp(from.lightness, to.lightness),
-                         chroma: lerp(from.chroma, to.chroma), hue: lerp(from.hue, to.hue))
+                         opacity: lerp(from.opacity, to.opacity), lightness: lerp(start.lightness, end.lightness),
+                         chroma: lerp(start.chroma, end.chroma), hue: lerp(start.hue, end.hue))
     }
     return GlassStyle(material: material, shadows: shadows, merge: a.merge + (b.merge - a.merge) * t)
   }
@@ -128,14 +167,15 @@ public struct GlassPreset: Equatable, Identifiable, Sendable {
 }
 
 extension GlassPreset: Codable {
-  private enum Key: String, CodingKey { case id, name, material, shadows, merge }
+  private enum Key: String, CodingKey { case id, name, material, shadows, merge, tintColor }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Key.self)
     self.init(id: try c.decode(String.self, forKey: .id), name: try c.decode(String.self, forKey: .name),
               style: GlassStyle(material: try c.decode(GlassMaterial.self, forKey: .material),
                                 shadows: try c.decodeIfPresent([GlassShadow].self, forKey: .shadows) ?? [],
-                                merge: try c.decodeIfPresent(Float.self, forKey: .merge) ?? GlassStyle.defaultMerge))
+                                merge: try c.decodeIfPresent(Float.self, forKey: .merge) ?? GlassStyle.defaultMerge,
+                                tintColor: try c.decodeIfPresent(String.self, forKey: .tintColor)))
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -145,6 +185,7 @@ extension GlassPreset: Codable {
     try c.encode(style.material, forKey: .material)
     try c.encode(style.shadows, forKey: .shadows)
     try c.encode(style.merge, forKey: .merge)
+    try c.encodeIfPresent(style.tintColor, forKey: .tintColor)
   }
 }
 
@@ -225,7 +266,9 @@ public final class GlassPresetLibrary: Sendable {
     state.withLock { $0.current.assignments[surface.rawValue] } ?? surface.defaultPreset
   }
 
-  public func style(for surface: GlassSurface) -> GlassStyle {
+  public func style(for surface: GlassSurface) -> GlassStyle { stored(for: surface).resolved }
+
+  private func stored(for surface: GlassSurface) -> GlassStyle {
     state.withLock { state in
       let presets = state.current.presets
       let id = state.current.assignments[surface.rawValue] ?? surface.defaultPreset
@@ -363,6 +406,31 @@ public final class GlassPresetLibrary: Sendable {
 
   public func save(to url: URL = GlassPresetLibrary.sourceURL) throws {
     try write(snapshot, to: url)
+  }
+
+  /// Which colour each preset's tint and shadows are linked to.
+  private static func links(_ preset: GlassPreset?) -> [String?] {
+    guard let preset else { return [] }
+    return [preset.style.tintColor] + preset.style.shadows.map(\.color)
+  }
+
+  public var hasUnsavedLinks: Bool {
+    let (current, saved) = (presets, saved.presets)
+    return saved.contains { s in Self.links(current.first { $0.id == s.id } ?? s) != Self.links(s) }
+  }
+
+  /// Color's Save: which colour each saved preset is linked to, leaving unsaved tuning unsaved.
+  public func saveLinks(to url: URL = GlassPresetLibrary.sourceURL) throws {
+    guard hasUnsavedLinks else { return }
+    var file = saved
+    for (i, preset) in file.presets.enumerated() {
+      guard let current = self.preset(preset.id) else { continue }
+      file.presets[i].style.tintColor = current.style.tintColor
+      for (j, shadow) in current.style.shadows.enumerated() where file.presets[i].style.shadows.indices.contains(j) {
+        file.presets[i].style.shadows[j].color = shadow.color
+      }
+    }
+    try write(file, to: url)
   }
 
   /// A component story's Save: which surface uses which preset, leaving unsaved tuning unsaved. A

@@ -65,7 +65,7 @@ enum RowParts {
     switch tone {
     case .due: (Theme.overdue, 1)
     case .paid: (Theme.paid, 1)
-    default: (Theme.ink, Float(AppTokens.Palette.secondary.value))
+    default: (Theme.ink, AppTokens.Inks.statusQuiet.alpha)
     }
   }
 }

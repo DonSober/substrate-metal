@@ -12,7 +12,7 @@ final class ToggleStrip {
 
   let toggles: [CanvasToggle]
   var state: ToggleState
-  private let ui: ZeroKitRenderer
+  let ui: ZeroKitRenderer
   private let prefix: String
   private lazy var group = ToggleGroup.primitive.make(
     id: "\(prefix).toggles", host: ui.runtime,

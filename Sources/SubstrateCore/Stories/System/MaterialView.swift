@@ -32,8 +32,8 @@ final class MaterialView: SystemView {
   private let controlPieces: [CanvasItem]
   private let menu: CanvasItem
   private let tooltip: CanvasItem
-  private let canvas: CanvasStage
-  private let strip: ToggleStrip
+  let canvas: CanvasStage
+  let strip: ToggleStrip
 
   /// The preset the panel edits while no piece is picked.
   private var editing = GlassPreset.house.id
@@ -44,6 +44,8 @@ final class MaterialView: SystemView {
   /// The story a link came from, for Back.
   private var cameFrom: String?
   private var status: String?
+  /// The tint's or a shadow's colour choice showing its list: "tint", "shadow.0".
+  private var openColor: String?
   private var menuMs = 0.0
 
   /// Opens a file chooser for an image and calls back with its URL (set by the platform layer).
@@ -105,31 +107,16 @@ final class MaterialView: SystemView {
   // MARK: Drawing
 
   func drawStage(_ ctx: RenderContext, _ frame: StoryFrame, _ host: StoryHost) -> [DialHit] {
-    let area = frame.area
-    let width = max(120, frame.panel.minX - area.minX - 40)
-    let top = CGRect(x: area.minX + 24, y: area.minY + 16, width: width, height: ToggleStrip.height)
-    let stage = CGRect(x: top.minX, y: top.maxY + 8, width: width, height: area.height - 40 - ToggleStrip.height)
     if let url = pendingImage {
       pendingImage = nil
       loadImage(url, device: ctx.atlas.device)
     }
+    var hits: [DialHit] = []
     ctx.withAccessibilityOverrides(increaseContrast: ctx.increaseContrast,
                                    reduceTransparency: strip.state.isOn("solid") || ctx.reduceTransparency) {
-      canvas.draw(ctx, in: stage, zoom: frame.zoom, showsBackdrop: strip.state.isOn("backdrop"),
-                  outlined: outlined.filter { item in live.contains { $0 === item } })
-    }
-    strip.draw(ctx, at: top.origin)
-    var hits: [DialHit] = []
-    if canvas.hasMoved {
-      let box = CGRect(x: stage.maxX - 92, y: stage.minY + 8, width: 84, height: 32)
-      let b = DialBuilder(ctx: ctx, x: box.minX, width: box.width, top: box.minY, clip: box, hovered: frame.hovered,
-                          panel: host.panel)
-      b.buttons([(id: "cv.putBack", label: "Put back", style: .plain)])
-      hits += b.hits
-    }
-    hits += strip.drawSettings(ctx, area: stage, panel: host.panel, hovered: frame.hovered,
-                               help: { [unowned self] in help($0, host) }) { [self] id, b in
-      settingsRows(id, b)
+      hits = drawCanvas(ctx, frame, host, showsBackdrop: strip.state.isOn("backdrop"), outlined: outlined) {
+        [self] id, b in settingsRows(id, b)
+      }
     }
     return hits
   }
@@ -151,7 +138,7 @@ final class MaterialView: SystemView {
     }
   }
 
-  private static var fieldStyle: TextEditorStyle {
+  static var fieldStyle: TextEditorStyle {
     TextEditorStyle {
       $0.font = .systemRegular
       $0.fontSizePt = 12
@@ -202,12 +189,12 @@ final class MaterialView: SystemView {
         nameField.draw(frame: frame, style: Self.fieldStyle, clip: host.clip)
       })
     }
-    sections += effects(preset.style)
+    sections += effects(preset.style, host)
     return sections
   }
 
   /// A preset's effects, leaving out what would change nothing.
-  private func effects(_ style: GlassStyle) -> [PanelSection] {
+  private func effects(_ style: GlassStyle, _ host: StoryHost) -> [PanelSection] {
     let m = style.material
     var sections = [PanelSection { b in
       b.caption("Material")
@@ -216,8 +203,12 @@ final class MaterialView: SystemView {
       }
     }]
     for stage in MaterialStage.all {
-      sections.append(PanelSection(folder: "gl.folder.\(stage.key)", title: stage.title) { b in
-        for knob in stage.knobs where knob.changes(m) {
+      sections.append(PanelSection(folder: "gl.folder.\(stage.key)", title: stage.title) { [self] b in
+        let isTint = stage.key == "tint"
+        if isTint, m.tint.w > 0 { colorRows(b, "tint", linked: style.tintColor) }
+        // Linked, the tint's red, green and blue are the colour's.
+        for knob in stage.knobs where knob.changes(m)
+          && !(isTint && AppTokens.color(named: style.tintColor) != nil && ["gl.m.tR", "gl.m.tG", "gl.m.tB"].contains(knob.id)) {
           let v = Double(m[keyPath: knob.row][knob.lane])
           b.slider(knob.id, knob.label, value: v, range: knob.range, step: knob.step) { v in
             knob.step >= 1 ? "\(Int(v.rounded()))" : knob.step >= 0.1 ? String(format: "%.1f", v)
@@ -233,10 +224,12 @@ final class MaterialView: SystemView {
         }
       })
     }
-    sections.append(PanelSection(folder: "gl.folder.shadows", title: "Drop shadows") { b in
+    sections.append(PanelSection(folder: "gl.folder.shadows", title: "Drop shadows") { [self] b in
       for (i, shadow) in style.shadows.enumerated() {
         b.caption("Shadow \(i + 1)")
-        for knob in ShadowKnob.all {
+        colorRows(b, "shadow.\(i)", linked: shadow.color)
+        let isLinked = AppTokens.color(named: shadow.color) != nil
+        for knob in ShadowKnob.all where !(isLinked && ["lightness", "chroma", "hue"].contains(knob.key)) {
           b.slider("gl.shadow.\(i).\(knob.key)", knob.label, value: Double(shadow[keyPath: knob.path]),
                    range: knob.range, step: knob.step) { String(format: knob.step >= 0.5 ? "%.1f" : "%.3f", $0) }
         }
@@ -254,6 +247,33 @@ final class MaterialView: SystemView {
       }
     })
     return sections
+  }
+
+  /// A tint's or a shadow's colour: one of the palette's, by name, or its own.
+  private func colorRows(_ b: DialBuilder, _ key: String, linked: String?) {
+    let color = AppTokens.color(named: linked)
+    if b.disclosure("gl.open.\(key)", "Color", detail: color?.label ?? "Its own", swatch: color?.value,
+                    open: openColor == key) {
+      b.listRow("gl.color.\(key):own", "Its own", detail: "", selected: color == nil, modified: false)
+      for choice in AppTokens.namedColors {
+        b.listRow("gl.color.\(key):\(choice.name)", choice.label, detail: "", selected: choice.name == color?.name,
+                  modified: false, swatch: choice.value)
+      }
+      b.space(DialStyle.gap)
+    }
+  }
+
+  /// Links the tint or a shadow to a colour, or gives it back its own, starting as that colour.
+  private func link(_ key: String, to name: String) {
+    let color = AppTokens.color(named: name)?.name
+    library.update(preset.id) { style in
+      if key == "tint" {
+        if let color { style.tintColor = color } else { style = style.unlinkedTint }
+      } else if let i = Int(key.dropFirst("shadow.".count)), style.shadows.indices.contains(i) {
+        if let color { style.shadows[i].color = color } else { style.shadows[i] = style.shadows[i].unlinked }
+      }
+    }
+    status = nil
   }
 
   func help(_ id: String, _ host: StoryHost) -> String? {
@@ -318,54 +338,20 @@ final class MaterialView: SystemView {
 
   // MARK: Input
 
-  func canvasPointerMoved(to point: CGPoint?, overSidebar: Bool, zoom: StageZoom) {
-    guard !overSidebar else { return }
-    canvas.pointerMoved(to: point.flatMap { strip.covers($0) ? nil : $0 })
-  }
-
-  /// Option held: a toggle goes solo, or a piece is taken hold of.
-  func beginMove(at point: CGPoint, zoom: StageZoom) -> Bool {
-    if let toggle = strip.toggle(at: point) {
-      strip.state.soloOrRestore(toggle)
-      return true
-    }
-    return !strip.covers(point) && canvas.beginMove(at: point)
-  }
-
   func canvasPress(at point: CGPoint, in area: CGRect, zoom: StageZoom, hits: [DialHit]) -> Bool {
     guard !strip.covers(point) else { return false }
     if canvas.frame.contains(point) { marked = [] }
     return canvas.press(at: point)
   }
 
-  func canvasDragged(to point: CGPoint, held: Bool, zoom: StageZoom, hits: [DialHit]) { canvas.dragged(to: point) }
-  func canvasReleased(at point: CGPoint, held: Bool) { canvas.released() }
-
-  /// Number keys flip toggles, unless something is being typed into or a menu takes them.
   func key(_ event: KeyEvent) -> Bool {
-    if isEditingText {
-      let ends = [InputMap.escapeKeyCode, InputMap.returnKeyCode, InputMap.enterKeyCode].contains(event.keyCode)
-      guard ends else { return false }
-      endTextEditing()
-      return true
-    }
-    let number = event.modifiers.isEmpty && ui.activeEditor == nil
-      ? Int(event.charactersIgnoringModifiers).flatMap { toggles.indices.contains($0 - 1) ? toggles[$0 - 1].id : nil }
-      : nil
-    // The menu held up for show takes no typing, so numbers pass it.
-    if canvas.key(event, except: { [menu] in number != nil && $0 === menu }) { return true }
-    if let number {
-      if !event.isRepeat { strip.state.press(number) }
-      return true
-    }
+    if canvasKey(event, passes: { [menu] in $0 === menu }) { return true }
     if event.keyCode == InputMap.escapeKeyCode, picked != nil {
       picked = nil
       return true
     }
     return false
   }
-
-  func releaseKeys() { strip.state.release() }
 
   func advance(dtMs: Double) -> Bool {
     let timing = strip.state.advance(dtMs: dtMs)
@@ -490,6 +476,13 @@ final class MaterialView: SystemView {
       library.update(preset.id) { if $0.shadows.indices.contains(i) { $0.shadows.remove(at: i) } }
       status = nil
       return
+    }
+    if let key = rest(of: "gl.open.") {
+      openColor = openColor == key ? nil : key
+      return
+    }
+    if let pair = rest(of: "gl.color.")?.split(separator: ":", maxSplits: 1), pair.count == 2 {
+      return link(String(pair[0]), to: String(pair[1]))
     }
     switch id {
     case "gl.back":

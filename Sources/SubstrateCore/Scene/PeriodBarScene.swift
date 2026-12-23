@@ -43,7 +43,7 @@ struct PeriodBarScene {
                 layer: layer)
     }
     if widths.to > 0.5 {
-      Chrome.label(ctx, "to", x: firstPill.maxX + M.toInset, in: firstPill, color: Theme.mutedInk, opacity: rangeAlpha,
+      Chrome.label(ctx, "to", x: firstPill.maxX + M.toInset, in: firstPill, color: AppTokens.Inks.periodTo.color, opacity: rangeAlpha,
                    layer: trayLayer)
     }
     let lastPill = CGRect(x: tray.maxX - M.inset - widths.last, y: pillY, width: widths.last, height: M.pillHeight)
@@ -64,9 +64,9 @@ struct PeriodBarScene {
       Chrome.buttonFace(ctx, next, surface: .web, glass: .pagerButtons)
     }
     // `.pager-button svg`: ink at 80%.
-    ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: Theme.labelInk.w,
+    ctx.draw(.chevronLeft, center: CGPoint(x: previous.midX, y: previous.midY), color: Theme.ink, opacity: AppTokens.Inks.periodArrows.alpha,
              layer: pagerLayer)
-    ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: Theme.labelInk.w,
+    ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: AppTokens.Inks.periodArrows.alpha,
              layer: pagerLayer)
     let unit = period.title.lowercased()
     Chrome.button(ctx, controls, id: HitID.periodPrevious, rect: previous, label: "Previous \(unit)")
@@ -97,7 +97,7 @@ struct PeriodBarScene {
   private func crossfade(_ ctx: RenderContext, old: String, new: String, in pill: CGRect, opacity: Float = 1,
                          layer: RenderLayer) {
     func draw(_ text: String, _ alpha: Float) {
-      Chrome.centredLabel(ctx, text, in: pill, opacity: alpha, layer: layer)
+      Chrome.centredLabel(ctx, text, in: pill, color: AppTokens.Inks.periodDates.color, opacity: alpha, layer: layer)
     }
     if old == new || labelProgress >= 1 {
       draw(new, opacity)

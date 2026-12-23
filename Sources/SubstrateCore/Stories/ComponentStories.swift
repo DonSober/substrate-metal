@@ -39,6 +39,8 @@ final class DocRowStory: ComponentStory {
 
   private var isSelecting: Bool { selecting || !selected.isEmpty }
 
+  let swaps = Swaps(inks: [AppTokens.Inks.rowFirst, AppTokens.Inks.rowSecond, AppTokens.Inks.rowPaid])
+
   var controls: [StoryControl] {
     let first = docs.first
     return [
@@ -102,7 +104,8 @@ final class SelectionBarStory: ComponentStory {
   private var hover = HoverFades()
   private var layout: SelectionBarLayout?
   private var lastPress: String?
-  let swaps = Swaps(glass: [.selectionBar, .selectionButtons])
+  let swaps = Swaps(glass: [.selectionBar, .selectionButtons],
+                    inks: [AppTokens.Inks.barCount, AppTokens.Inks.barButton])
 
   init(_ env: StoryEnvironment) {
     self.env = env

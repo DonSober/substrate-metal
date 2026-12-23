@@ -38,6 +38,7 @@ final class ComponentBrowser {
   private var tuned: Tuning?
   /// The Material view, which the platform layer hands an image chooser.
   let material: MaterialView
+  private let color: ColorView
   /// The stage's zoom, shared by every story and reset when the story changes.
   let zoom = StageZoom()
 
@@ -50,6 +51,7 @@ final class ComponentBrowser {
   private var openFolders: Set<String> = [
     "cb.folder.content", "cb.folder.glass", "cb.folder.tokens", "cb.folder.parts", "cb.folder.motion",
     "pg.folder.transition", "pg.folder.playback", "pg.folder.stage",
+    "color.folder.colors", "color.folder.inks", "color.folder.ink", "cb.folder.ink",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
   ]
 
@@ -74,13 +76,11 @@ final class ComponentBrowser {
     env.reduceMotion = { [settings] in settings.reduceMotion ?? system() }
     host = StoryHost(settings: settings, panel: panel, reduceMotion: env.reduceMotion)
     material = MaterialView(env: env)
+    color = ColorView(env: env, table: Self.tablePiece)
     let all: [any ComponentStory] = [
-      IconsStory(), StatusIconStory(), PaidRingStory(), ClientAvatarStory(env), CheckboxStory(env),
-      DocRowStory(env), SelectionBarStory(env), SearchFieldStory(env), PeriodSelectStory(env),
-      LayoutToggleStory(env), PeriodBarStory(env), SectionHeaderStory(env), TableHeaderStory(env), TimelineStory(env),
-      HeatmapStory(env), DocTableStory(env), MorphingTableStory(env),
-      FilterMenuStory(env), FilterChipStory(env), RowMenuStory(env), CommandsStory(env),
-      MotionPlayground(), material,
+      IconsStory(), StatusIconStory(), PaidRingStory(),
+    ] + Self.components.map { $0(env) } + [
+      MotionPlayground(), material, color,
     ]
     stories = Dictionary(uniqueKeysWithValues: all.map { ($0.info.id, $0) })
     infos = all.map(\.info).sorted {
@@ -93,11 +93,40 @@ final class ComponentBrowser {
       show(MotionPlayground.listing.id)
       story.restore(selection: name, host)
     }
+    color.makeStory = { Self.story($0, $1) }
+    host.showColor = { [unowned self] name in
+      let from = storyID
+      show(color.info.id)
+      color.show(name, from: from)
+    }
     host.showMaterial = { [unowned self] surface in
       let from = storyID
       show(material.info.id)
       material.show(surface, from: from)
     }
+  }
+
+  /// The components that need what stories draw with, so a view can make a second copy of one.
+  private static let components: [(StoryEnvironment) -> any ComponentStory] = [
+    { ClientAvatarStory($0) }, { CheckboxStory($0) }, { DocRowStory($0) }, { SelectionBarStory($0) },
+    { SearchFieldStory($0) }, { PeriodSelectStory($0) }, { LayoutToggleStory($0) }, { PeriodBarStory($0) },
+    { SectionHeaderStory($0) }, { TableHeaderStory($0) }, { TimelineStory($0) }, { HeatmapStory($0) },
+    { DocTableStory($0) }, { MorphingTableStory($0) }, { FilterMenuStory($0) }, { FilterChipStory($0) },
+    { RowMenuStory($0) }, { CommandsStory($0) },
+  ]
+
+  private static func story(_ id: String, _ env: StoryEnvironment) -> (any ComponentStory)? {
+    if id == "icons" { return IconsStory() }
+    if id == "statusIcon" { return StatusIconStory() }
+    if id == "paidRing" { return PaidRingStory() }
+    return components.lazy.map { $0(env) }.first { $0.info.id == id }
+  }
+
+  /// Color's table, drawing with what a table and its heading do.
+  private static func tablePiece(_ env: StoryEnvironment) -> TablePiece {
+    let row = DocRowStory(env), heading = SectionHeaderStory(env)
+    let more = AppTokens.Inks.tableMore
+    return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: row.paints + heading.paints)
   }
 
   /// The story showing.

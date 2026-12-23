@@ -73,7 +73,7 @@ struct PeriodSelectScene {
   private func drawLabel(_ ctx: RenderContext, _ index: Int, in row: CGRect, layer: RenderLayer) {
     let opacity = motion.opacity(index)
     guard opacity > 0.002 else { return }
-    let color = Theme.mix(Theme.labelInk, Theme.ink, motion.ink(index))
+    let color = Theme.mix(AppTokens.Inks.periodRow.color, Theme.ink, motion.ink(index))
     Chrome.label(ctx, PeriodKind.allCases[index].title, x: row.minX + B.triggerPillPadding + B.triggerTextPadding,
                  in: row, color: color, opacity: opacity, layer: layer)
   }

@@ -117,7 +117,8 @@ final class FilterMenuStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.filterTray, .filterButtons, .menuPanel, .menuHighlight])
+  let swaps = Swaps(glass: [.filterTray, .filterButtons, .menuPanel, .menuHighlight],
+                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -183,7 +184,8 @@ final class FilterChipStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.canvas
-  let swaps = Swaps(glass: [.filterTray, .filterButtons])
+  let swaps = Swaps(glass: [.filterTray, .filterButtons],
+                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -311,7 +313,8 @@ final class CommandsStory: ComponentStory {
   private var layout: SelectionBarLayout?
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight])
+  let swaps = Swaps(glass: [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight],
+                    inks: [AppTokens.Inks.commandsHeading])
   /// × and Clear selection leave the bar where it is (on a view's canvas, which is there
   /// to look at it).
   var keepsSelection: Bool {
@@ -407,7 +410,8 @@ final class CommandsStory: ComponentStory {
 @MainActor
 final class MenuPiece: ComponentStory {
   let info = StoryInfo(id: "menuPiece", name: "Menu", tier: .component, description: "A row's menu, held open.")
-  let swaps = Swaps(glass: [.menuPanel, .menuHighlight])
+  let swaps = Swaps(glass: [.menuPanel, .menuHighlight],
+                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd])
   private let env: StoryEnvironment
   private let control: MenuControl
   /// Held open; off, something else opens and closes it.
@@ -422,6 +426,7 @@ final class MenuPiece: ComponentStory {
   private var doc: Doc? { env.docs.first { $0.status == .unpaid } }
 
   var controls: [StoryControl] { [] }
+  var paints: [Paint] { menuPaints }
 
   var isOpen: Bool { control.state.menu != nil }
   func setOpen(_ open: Bool) {

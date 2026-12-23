@@ -6,10 +6,12 @@ import ZeroKitUIAdapter
 /// backdrop. Option-drag moves one, and the positions are kept until the app quits.
 @MainActor
 final class CanvasStage {
-  let items: [CanvasItem]
+  var items: [CanvasItem]
   var backdrop = CanvasBackdrop()
   /// The pieces on it now, as the view's toggles say.
   var live: () -> [CanvasItem] = { [] }
+  /// Drawn behind the pieces in the backdrop's place.
+  var page: ((RenderContext, CGRect) -> Void)?
   private let ui: ZeroKitRenderer
   private var pointer: CGPoint?
   private var moving: (item: CanvasItem, grab: CGSize)?
@@ -52,7 +54,9 @@ final class CanvasStage {
     items.forEach { $0.place(in: stage) }
     settle()
     zoom.draw(ctx, in: stage) {
-      if showsBackdrop {
+      if let page {
+        page(ctx, stage)
+      } else if showsBackdrop {
         backdrop.draw(ctx, in: stage)
       } else {
         ctx.addRect(stage, radiusPt: 12, fill: .zero, border: DialStyle.border, borderWidthPt: 1, layer: .baseChrome)

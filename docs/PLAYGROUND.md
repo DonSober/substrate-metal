@@ -26,12 +26,18 @@ look is settled. Ask which reference to follow (SolidJS or AppKit) before buildi
 ## System views
 
 A view shows one family of values on a live canvas (`Canvas/`), with toggles above it that bring pieces
-on (`Stories/System/`). Material is the first.
+on (`Stories/System/`). There are two, Material and Color.
 
 - **The panel shows what's focused, never what's toggled on.** With nothing picked it shows the view's own
   values. ⌘-click a piece for that piece's; ⌘-click the bare canvas or Esc goes back. Flipping a toggle
   leaves the panel as it was (`tools/check-playground.py` checks this).
-- A shared value is edited only in its home view. A component's panel links there (Tune in Material).
+- A shared value is edited only in its home view. A component's panel links there (Tune in Material, and its
+  Color folder), bringing the component along; Back returns.
+- Color edits the 11 colours and 19 ink strengths. Which strength a text or icon takes is an `InkUse`
+  (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
+  saved, under `uses` in `component-tokens.json`.
+- A preset's tint (`tintColor`) and each shadow (`color`) can name one of the colours, looked up as the glass
+  is drawn. Color tries a colour on glass without touching the app until Use in House, Floating or Pill.
 - A control that would change nothing is left out (`MaterialKnob.changes`): the dark appearance's, and an
   effect's while the effect is at zero.
 - A toggle's own settings open from the arrow beside it and aren't saved. Keys 1 to 6 flip a toggle, held
@@ -54,8 +60,8 @@ Presets added for motion that was fixed: letters, rows in and out, the bar's lab
 hover and tooltip.
 
 **3. Tuning tools. Done (December 21, 2026).**
-- Colours (`ColorToken`: lightness, chroma, hue and sometimes opacity) and ink strengths, in each
-  story's Colour folder; text styles (`TextToken`: weight, size, tracking) in its Text folder. Both are
+- Colours (`ColorToken`: lightness, chroma, hue and sometimes opacity) and ink strengths, edited in the
+  Color view; text styles (`TextToken`: weight, size, tracking) in its Text folder. Both are
   made of ordinary tokens, so they save to `component-tokens.json` like the rest. Read them through
   `Theme`, `HeatColors` and the metrics each time they're drawn: a `static let` made from one goes stale.
 - Undo and Redo (⌘Z, ⇧⌘Z) for every saved value: tokens, transitions and glass. One step per press, drag

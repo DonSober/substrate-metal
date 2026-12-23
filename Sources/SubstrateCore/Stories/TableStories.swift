@@ -365,6 +365,8 @@ final class SectionHeaderStory: ComponentStory {
     return SectionLabel(title: s.title, subtitle: s.subtitle, start: date(start), end: date(start + length))
   }
 
+  let swaps = Swaps(inks: [AppTokens.Inks.headingTitle, AppTokens.Inks.headingSubtitle, AppTokens.Inks.headingDates])
+
   var controls: [StoryControl] {
     [
       .choice("section", "Section", Self.sections.map(\.name), section, showsLabel: false, help: "The group the heading names."),
@@ -467,6 +469,8 @@ final class DocTableStory: ComponentStory {
     table = StoryTable(env, story: "docTable", docs: Array(env.docs.prefix(rows)), label: SectionLabel(title: "Due", subtitle: "Following 3 weeks"),
                        limit: limit)
   }
+
+  let swaps = Swaps(inks: [AppTokens.Inks.tableMore])
 
   var controls: [StoryControl] {
     [
