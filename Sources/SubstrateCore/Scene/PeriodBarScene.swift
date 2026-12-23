@@ -2,6 +2,7 @@ import CoreGraphics
 import ZeroKitCore
 
 /// Draws the period bar (`period-bar.tsx`) from a read-only snapshot of state and motion.
+@MainActor
 struct PeriodBarScene {
   let bar: CGRect
   let newInvoice: CGRect
@@ -14,6 +15,7 @@ struct PeriodBarScene {
   /// Opacity of the first pill and "to".
   let rangeAlpha: Float
   let appearance: Appearance
+  var controls: PageControls?
 
   private typealias M = PeriodBarMetrics
 
@@ -65,8 +67,8 @@ struct PeriodBarScene {
     ctx.draw(.chevronRight, center: CGPoint(x: next.midX, y: next.midY), color: Theme.ink, opacity: Theme.labelInk.w,
              layer: pagerLayer)
     let unit = period.title.lowercased()
-    Chrome.button(ctx, id: HitID.periodPrevious, rect: previous, label: "Previous \(unit)")
-    Chrome.button(ctx, id: HitID.periodNext, rect: next, label: "Next \(unit)")
+    Chrome.button(ctx, controls, id: HitID.periodPrevious, rect: previous, label: "Previous \(unit)")
+    Chrome.button(ctx, controls, id: HitID.periodNext, rect: next, label: "Next \(unit)")
 
     // New invoice: a dark tray, shaded toward its foot, holding a faintly lit pill with a white plus.
     ctx.addRect(newInvoice, radiusPt: Float(newInvoice.height / 2), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot,
@@ -74,7 +76,7 @@ struct PeriodBarScene {
     let face = newInvoice.insetBy(dx: 2, dy: 2) // `.new-invoice` padding 2 px; `.new-invoice-face` 36 × 26
     ctx.addRect(face, radiusPt: Float(face.height / 2), fill: Theme.newInvoiceFace)
     ctx.draw(.newInvoice, center: CGPoint(x: face.midX, y: face.midY), color: Theme.white)
-    Chrome.button(ctx, id: HitID.newInvoice, rect: newInvoice, label: "New invoice")
+    Chrome.button(ctx, controls, id: HitID.newInvoice, rect: newInvoice, label: "New invoice")
   }
 
   /// The old text fades out while the new fades in, centred in its pill as the web centres it in

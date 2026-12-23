@@ -16,6 +16,7 @@ struct ToolbarScene {
   let filterCovered: Float
   let hover: HoverFades
   let appearance: Appearance
+  var controls: PageControls?
 
   /// `.view-toggle [data-slot="segmented-control-item"]`.
   nonisolated static var toggleItemWidth: CGFloat { AppTokens.LayoutToggle.item.cg }
@@ -35,9 +36,9 @@ struct ToolbarScene {
   func draw(in ctx: RenderContext) -> TextEditorLayout {
     drawBackground(ctx)
     Self.drawViewToggle(ctx, in: layout.viewToggle, selected: selectedLayout, indicatorPosition: indicatorPosition,
-                        appearance: appearance, layer: Self.layer)
+                        appearance: appearance, layer: Self.layer, controls: controls)
     FilterBarScene(bar: layout.filter, motion: filterBar, hover: hover, appearance: appearance, layer: Self.layer,
-                   covered: filterCovered).draw(in: ctx)
+                   covered: filterCovered, controls: controls).draw(in: ctx)
     return Self.drawSearch(ctx, field: layout.search, state: search, isFocused: isSearchFocused)
   }
 
@@ -56,7 +57,7 @@ struct ToolbarScene {
 
   /// The layout toggle, in `toggle`.
   static func drawViewToggle(_ ctx: RenderContext, in toggle: CGRect, selected: LayoutMode, indicatorPosition: CGFloat,
-                             appearance: Appearance, layer: RenderLayer) {
+                             appearance: Appearance, layer: RenderLayer, controls: PageControls? = nil) {
     Chrome.tray(ctx, toggle, layer: layer)
     func item(_ position: CGFloat) -> CGRect {
       CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
@@ -69,9 +70,13 @@ struct ToolbarScene {
       // `.view-toggle svg`: ink at 50%, 80% when checked.
       ctx.draw(icons[mode] ?? .list, center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
                opacity: Float(mode == selected ? AppTokens.LayoutToggle.selectedInk.value : AppTokens.LayoutToggle.ink.value), layer: iconLayer)
-      Chrome.button(ctx, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
-                    isSelected: mode == selected)
+      if controls == nil {
+        Chrome.button(ctx, nil, id: HitID.layout(mode), rect: rect, label: mode.accessibilityLabel,
+                      isSelected: mode == selected)
+      }
     }
+    controls?.layoutToggle(ctx, bounds: toggle, items: LayoutMode.allCases.map { ($0, item(CGFloat($0.rawValue))) },
+                           selected: selected, layer: layer)
   }
 
   /// The search field, in `field`. Returns its text layout.

@@ -97,8 +97,12 @@ enum Chrome {
     label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity, layer: layer)
   }
 
-  /// One button's hit region, with the label VoiceOver reads.
-  static func button(_ ctx: RenderContext, id: String, rect: CGRect, label: String, isSelected: Bool = false) {
+  /// One button: a ZeroKitUI button on the page, and only its hit region in the component browser's
+  /// stories, which read presses by point.
+  @MainActor
+  static func button(_ ctx: RenderContext, _ controls: PageControls?, id: String, rect: CGRect, label: String,
+                     isSelected: Bool = false) {
+    if let controls { return controls.button(ctx, id: id, frame: rect, label: label) }
     ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label, isSelected: isSelected))
   }
 }

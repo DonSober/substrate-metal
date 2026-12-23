@@ -2,6 +2,8 @@ import AppKit
 import SubstrateCore
 import ZeroKitCore
 import ZeroKitMac
+import ZeroKitUI
+import ZeroKitUIAdapter
 
 /// Adapts `Page` to ZeroKit's AppKit canvas: frames in, input translated to actions through
 /// `InputMap`. Holds no state of its own beyond the page.
@@ -13,6 +15,7 @@ final class PageController: ZeroKitPageController {
 
   init(page: Page) {
     self.page = page
+    page.requestRender = { [weak self] in self?.requestRender() }
     page.copyToClipboard = { text in
       NSPasteboard.general.clearContents()
       NSPasteboard.general.setString(text, forType: .string)
@@ -77,13 +80,16 @@ final class PageController: ZeroKitPageController {
   // MARK: Frames
 
   func step(dt: Float, viewportPt: CGSize, now: CFTimeInterval) -> Bool {
-    page.advance(dtMs: Double(dt) * 1000)
+    let waiting = page.ui.step(dt: Double(dt), now: now)
+    return page.advance(dtMs: Double(dt) * 1000) || waiting
   }
 
   func buildScene(ctx: RenderContext, viewportPt: CGSize, scale: Float, isLightMode: Bool, hoveredID: String?,
                   focusedID: String?, pointerPt: CGPoint?) {
-    page.build(ctx, viewport: viewportPt)
+    page.build(ctx, viewport: viewportPt, pointer: pointerPt)
   }
+
+  var componentRuntime: UIRuntime? { page.ui.runtime }
 
   // MARK: Input
 
@@ -95,10 +101,12 @@ final class PageController: ZeroKitPageController {
       requestRender()
       return
     }
+    if page.ui.press(id) { return }
     if let action = InputMap.action(forHit: id) { perform(action) }
   }
 
   func handleHover(id: String?, pointerPt: CGPoint?) {
+    page.ui.pointerMoved(to: pointerPt)
     if page.pointerMoved(to: pointerPt, over: id) { requestRender() }
   }
 
@@ -159,18 +167,17 @@ final class PageController: ZeroKitPageController {
         requestRender()
         return true
       }
-      return false
-    }
-    // The open period select takes presses on itself; one anywhere else closes it and does
-    // nothing more, as a press outside a pop-up menu.
-    if page.state.isPeriodMenuOpen, !page.periodSelectContains(pointPt) {
-      perform(.closePeriodMenu)
-      return true
+      return page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers)
     }
     // An open menu does the same; the palette's field keeps the text caret.
     if page.state.menu != nil {
       if page.menuContains(pointPt) { return false }
       perform(.closeMenu)
+      return true
+    }
+    // A press on a control is the control's: it acts on release.
+    if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
+      perform(.blurSearch)
       return true
     }
     if page.layout.search.contains(pointPt) {
@@ -189,6 +196,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handlePointerDrag(pointPt: CGPoint) {
+    page.ui.pointerDragged(to: pointPt)
     if page.isPlaygroundActive {
       page.playgroundPointerDragged(to: pointPt)
       requestRender()
@@ -198,6 +206,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handlePointerUp(pointPt: CGPoint) {
+    page.ui.pointerUp(at: pointPt)
     if page.isPlaygroundActive {
       let wasGrabbing = page.heatmapCursor(at: pointPt) == .grabbing
       page.playgroundPointerUp(at: pointPt)
@@ -236,6 +245,11 @@ final class PageController: ZeroKitPageController {
     }
     if page.playgroundTextInput != nil { return false }
     if page.helpKey(event, down: true) || page.compareKey(event, down: true) {
+      requestRender()
+      return true
+    }
+    // An open menu has the keys first; otherwise the focused control does.
+    if page.state.menu == nil, page.ui.key(event, editing: readActiveTextEditor()) {
       requestRender()
       return true
     }

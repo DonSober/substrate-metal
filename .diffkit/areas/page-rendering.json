@@ -10,7 +10,8 @@
     "Sources/SubstrateCore/Motion/Dust.swift",
     "Sources/SubstrateCore/Motion/Fades.swift",
     "Sources/SubstrateCore/Motion/HoverFades.swift",
-    "Sources/SubstrateCore/Scene/ShellScene.swift"
+    "Sources/SubstrateCore/Scene/ShellScene.swift",
+    "Sources/SubstrateCore/Controls"
   ],
   "flow": [
     {
@@ -26,7 +27,7 @@
     {
       "kind": "client",
       "label": "Build scene",
-      "note": "The page lays out and registers hit regions for every control."
+      "note": "The page lays out, renders ZeroKit UI parts for ported controls and registers hit regions for the rest."
     },
     {
       "kind": "client",
@@ -45,7 +46,7 @@
     },
     {
       "name": "Hit regions",
-      "summary": "Every control registers a hit region with a role and label."
+      "summary": "Every control has a hit region with a role and label. The rail, period select and pager, layout toggle, filter buttons, table and selection bar controls are ZeroKit UI primitives."
     },
     {
       "name": "Reduce motion",

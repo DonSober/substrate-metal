@@ -2,6 +2,8 @@ import CoreGraphics
 import Foundation
 import SubstrateMotion
 import ZeroKitCore
+import ZeroKitUI
+import ZeroKitUIAdapter
 
 /// The page: state, motion and drawing, with no platform types. A host (the AppKit controller
 /// today, a UIKit one later) feeds it actions and frames and draws what it builds.
@@ -26,6 +28,12 @@ public final class Page {
   private var selectionBar = SelectionBarMotion()
   /// The period select: the bar's trigger, opening into the list of units.
   private var periodSelect: PeriodSelectMotion
+  /// The controls' behaviour: ZeroKitUI's primitives, drawn by the scenes.
+  private let controls = PageControls()
+  /// The renderer the host forwards input to.
+  public var ui: ZeroKitRenderer { controls.ui }
+  /// Asks the host for a frame after a control changed the page. Set by the platform layer.
+  public var requestRender: () -> Void = {}
   /// The filter bar, and the filter, row and ⌘ Actions menus.
   private let menus: Menus
   /// Device pixels per point, from the last frame drawn.
@@ -81,6 +89,15 @@ public final class Page {
     )
     periodSelect = PeriodSelectMotion(selected: state.period.index, count: PeriodKind.allCases.count)
     menus.reduceMotion = { [unowned self] in self.reduceMotion }
+    controls.periodAction = { [unowned self] action in
+      let changed = apply(action)
+      controls.syncPeriod(self.state.period, open: self.state.isPeriodMenuOpen)
+      if changed { requestRender() }
+    }
+    controls.activate = { [unowned self] id in
+      guard let action = InputMap.action(forHit: id) else { return }
+      if apply(action) { requestRender() }
+    }
     regroup()
     refreshTables()
     refreshHeaders()
@@ -373,38 +390,20 @@ public final class Page {
   private var periodSelectScene: PeriodSelectScene {
     let widths = motion.periodBarWidths
     let bar = layout.periodBar
-    return PeriodSelectScene(origin: CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: bar.height),
-                             closedPill: widths.triggerPill, motion: periodSelect, appearance: appearance)
-  }
-
-  /// Whether `point` is on the open period select: a press anywhere else closes it.
-  public func periodSelectContains(_ point: CGPoint) -> Bool {
-    state.isPeriodMenuOpen && periodSelectScene.shell.contains(point)
-  }
-
-  /// Open, the highlight follows the pointer over the rows, and goes back to the unit once the
-  /// pointer leaves the select (`releaseHighlight`). Returns whether anything changed.
-  private func hoverPeriodSelect(_ point: CGPoint?, _ id: String?) -> Bool {
-    guard state.isPeriodMenuOpen else { return false }
-    let kind: PeriodKind
-    if let id, let option = InputMap.periodOption(id) {
-      kind = option
-    } else if id == HitID.periodTrigger || point.map(periodSelectContains) != true {
-      kind = state.period
-    } else {
-      // In the 2 pt between rows: the highlight stays.
-      return false
-    }
-    return apply(.highlightPeriod(kind))
+    var scene = PeriodSelectScene(origin: CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: bar.height),
+                                  closedPill: widths.triggerPill, motion: periodSelect, appearance: appearance)
+    scene.controls = controls
+    return scene
   }
 
   /// The pointer moved to `point` (nil: off the page), over the hit region `id`. Returns whether
   /// to draw.
   @discardableResult
-  public func pointerMoved(to point: CGPoint?, over id: String?) -> Bool {
+  public func pointerMoved(to point: CGPoint?, over region: String?) -> Bool {
+    let id = region.map(PageControls.control)
     pointer = point
     rowHoverHeld = false
-    var selectChanged = hoverPeriodSelect(point, id)
+    var selectChanged = false
     if state.menu != nil { selectChanged = apply(.highlightMenuItem(menus.highlight(at: point, state))) || selectChanged }
     if isPlaygroundActive {
       let changed = browser.pointerMoved(to: point)
@@ -821,7 +820,10 @@ public final class Page {
     PageLayout(viewport: viewport, scrollY: scrollY, filterWidth: menus.filterBar.width)
   }
 
-  public func build(_ ctx: RenderContext, viewport: CGSize) {
+  public func build(_ ctx: RenderContext, viewport: CGSize, pointer: CGPoint? = nil) {
+    controls.syncPeriod(state.period, open: state.isPeriodMenuOpen)
+    ui.begin(ctx, pointer: pointer)
+    defer { ui.end() }
     backingScale = CGFloat(ctx.scale)
     if avatarsWarmedScale != backingScale {
       // Off the main thread, so no row's first frame on screen pays for its avatar.
@@ -848,7 +850,7 @@ public final class Page {
       refreshHeaders()
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
-    ShellScene(layout: layout, activeNav: state.activeNav, hover: hover).draw(in: ctx)
+    ShellScene(layout: layout, activeNav: state.activeNav, hover: hover, controls: controls).draw(in: ctx)
     if isPlaygroundActive {
       searchTextLayout = nil
       ctx.withClip(layout.panel) {
@@ -867,7 +869,8 @@ public final class Page {
         widths: motion.periodBarWidths,
         labelProgress: motion.labelProgress,
         rangeAlpha: motion.rangeAlpha,
-        appearance: appearance
+        appearance: appearance,
+        controls: controls
       ).draw(in: ctx)
       if periodSelect.isAtRest { periodSelectScene.drawAtRest(in: ctx) }
       placeHeatmap()
@@ -887,12 +890,13 @@ public final class Page {
         filterBar: menus.filterBar,
         filterCovered: menus.filterCovered,
         hover: hover,
-        appearance: appearance
+        appearance: appearance,
+        controls: controls
       ).draw(in: ctx)
       if let bar = selectionBarLayout, !menus.coversSelectionBar {
         SelectionBarScene(layout: bar, count: selectionBar.count, opacity: selectionBar.opacity,
                           offsetY: selectionBar.offsetY, scale: selectionBar.scale, hover: hover,
-                          appearance: appearance).draw(in: ctx)
+                          appearance: appearance, controls: controls).draw(in: ctx)
       }
     }
     if !periodSelect.isAtRest {
@@ -1048,6 +1052,6 @@ public final class Page {
     motion.draw(in: ctx, TableMotion.Content(
       group: group, shown: shown, sort: state.sorts[group.slot], more: more, rowShown: rowShown, rowChecked: rowChecked,
       selected: state.selected, buttonHover: { [hover] in hover.progress($0) }, days: days, avatars: avatars, menuOpen: menuRow?.doc),
-      frame: frame, clip: layout.panel)
+      frame: frame, clip: layout.panel, controls: controls)
   }
 }

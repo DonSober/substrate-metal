@@ -18,6 +18,7 @@ struct SelectionBarScene {
   let appearance: Appearance
   /// Only the buttons and count, on the ⌘ Actions palette's house as it grows out of the bar's.
   var isOnPalette = false
+  var controls: PageControls?
 
   private static let layer: RenderLayer = .overlay
 
@@ -104,7 +105,7 @@ struct SelectionBarScene {
         ctx.addRect(rect, radiusPt: radius, fill: Theme.ink(ink), opacity: opacity * wash, layer: Self.layer)
       }
     }
-    if !isOnPalette { ctx.registerHit(HitRegion(id: id, rectPt: rect, role: .button, label: label)) }
+    if !isOnPalette { Chrome.button(ctx, controls, id: id, rect: rect, label: label) }
   }
 
   /// A one-device-pixel hairline running from `--edge-to` at the top to `--edge-from` at the

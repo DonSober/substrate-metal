@@ -63,6 +63,7 @@ struct DocTableScene {
   let labelMorph: LabelMorph?
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
+  var controls: PageControls?
 
   /// What to draw: the whole table, or one of its headers on its own (in the component browser).
   enum Part { case table, sectionHeader, columnHeader }
@@ -205,8 +206,12 @@ struct DocTableScene {
       let reachStart = column == .client ? M.reachStart : 0
       let reachEnd = isLast ? M.reachEnd : 0
       let rect = CGRect(x: minX - reachStart, y: top, width: width + reachStart + reachEnd, height: M.headerRowHeight)
-      ctx.registerHit(HitRegion(id: HitID.sort(group.slot, key), rectPt: rect, clipRectPt: clip, role: .button,
-                                label: "Sort by \(column.title)"))
+      if let controls {
+        controls.button(ctx, id: HitID.sort(group.slot, key), frame: rect, label: "Sort by \(column.title)", clip: clip)
+      } else {
+        ctx.registerHit(HitRegion(id: HitID.sort(group.slot, key), rectPt: rect, clipRectPt: clip, role: .button,
+                                  label: "Sort by \(column.title)"))
+      }
     }
   }
 
@@ -335,8 +340,12 @@ struct DocTableScene {
     let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
     if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: SIMD4(1, 1, 1, 0.251), opacity: face, clipPt: clip) }
     ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink, opacity: 0.5 + 0.25 * lit, clip: clip)
-    ctx.registerHit(HitRegion(id: menuID, rectPt: menu, clipRectPt: clip, role: .button,
-                              label: "More actions for \(doc.name)"))
+    if let controls {
+      controls.button(ctx, id: menuID, frame: menu, label: "More actions for \(doc.name)", clip: clip)
+    } else {
+      ctx.registerHit(HitRegion(id: menuID, rectPt: menu, clipRectPt: clip, role: .button,
+                                label: "More actions for \(doc.name)"))
+    }
   }
 
   /// A row's "more" button.
@@ -371,8 +380,13 @@ struct DocTableScene {
     let box = CGRect(x: row.minX + TableTracks.lead - M.checkInset - M.checkbox,
                      y: row.midY - M.checkbox / 2, width: M.checkbox, height: M.checkbox)
     let isChecked = rowStates.selected.contains(doc.id)
-    ctx.registerHit(HitRegion(id: HitID.check(group.slot, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
-                              label: "Select \(doc.name), \(doc.number)", isSelected: isChecked))
+    if let controls {
+      controls.checkbox(ctx, id: HitID.check(group.slot, doc.id), frame: box, label: "Select \(doc.name), \(doc.number)",
+                        isChecked: isChecked, clip: clip)
+    } else {
+      ctx.registerHit(HitRegion(id: HitID.check(group.slot, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
+                                label: "Select \(doc.name), \(doc.number)", isSelected: isChecked))
+    }
     RowParts.checkbox(ctx, box, isChecked: isChecked, fill: rowStates.checked(doc.id), opacity: opacity, clip: clip)
   }
 
@@ -439,7 +453,11 @@ struct DocTableScene {
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),
                      pointSize: Icon.chevronDownSmall.size, color: Theme.ink, opacity: 0.5, clipPt: clip)
-      ctx.registerHit(HitRegion(id: button.id, rectPt: box, clipRectPt: clip, role: .button, label: button.label))
+      if let controls {
+        controls.button(ctx, id: button.id, frame: box, label: button.label, clip: clip)
+      } else {
+        ctx.registerHit(HitRegion(id: button.id, rectPt: box, clipRectPt: clip, role: .button, label: button.label))
+      }
     }
   }
 }

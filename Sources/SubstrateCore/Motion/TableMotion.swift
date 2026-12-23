@@ -239,16 +239,17 @@ struct TableMotion {
   /// fading and shrinking from its top.
   @MainActor
   func draw(in ctx: RenderContext, _ content: Content, frame: GroupFrame, clip: CGRect,
-            part: DocTableScene.Part = .table) {
+            part: DocTableScene.Part = .table, controls: PageControls? = nil) {
     guard let layout = columns.applied else { return }
     let shown = content.rowShown, checked = content.rowChecked
     let states = TableRowStates(shown: { shown.progress($0) }, checked: { checked.progress($0) },
                                 selected: Set(content.selected), isSelecting: !content.selected.isEmpty, fills: fills.rects,
                                 menuOpen: content.menuOpen)
-    let scene = DocTableScene(group: content.group, docs: drawn(content.shown), frame: frame, layout: layout,
+    var scene = DocTableScene(group: content.group, docs: drawn(content.shown), frame: frame, layout: layout,
                               sort: content.sort, more: content.more, batch: batch, buttonHover: content.buttonHover,
                               days: content.days, avatars: content.avatars, hover: hover, rowStates: states,
                               header: header ?? HeaderMotion(), morphs: rows, labelMorph: label, clip: clip)
+    scene.controls = controls
     guard let fold else {
       scene.draw(in: ctx, part)
       return
