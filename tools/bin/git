@@ -3,7 +3,8 @@
 # Put tools/bin first on PATH (see tools/setup.sh) so every shell and agent uses it.
 #
 # It stops slips, not someone set on getting past it: calling /usr/bin/git, an alias, or editing
-# .git/config all go around it. The check GitHub requires on main is what can't be skipped from here.
+# .git/config all go around it. GitHub runs the same check on every pull request and shows what a skipped
+# hook missed, but doesn't hold the merge.
 # tools/test-guardrails.sh tests it. Runs in the bash 3.2 that macOS ships.
 
 set -u

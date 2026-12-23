@@ -1,4 +1,5 @@
-# Guardrail files: changing these needs the owner's review.
+# Guardrail files. GitHub asks for the owner's review of a change, and requires it only after
+# APPROVALS=1 tools/setup-github.sh.
 /.github/                                      @DonSober
 /tools/check.sh                                @DonSober
 /tools/test-guardrails.sh                      @DonSober

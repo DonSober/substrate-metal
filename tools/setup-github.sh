@@ -1,20 +1,23 @@
 #!/bin/bash
-# Makes GitHub require the Mac checks before anything reaches main.
-# Run it once, with gh signed in as the repository's owner, after the "Mac checks" job has passed on main:
+# Protects main on GitHub. Run it once, with gh signed in as the repository's owner:
 #
 #     tools/setup-github.sh
 #
-# It creates or updates a ruleset named "Protect main", which nobody bypasses:
+# It creates a ruleset named "Protect main", or replaces the rules of the one there. Nobody bypasses it:
 #   - no deleting main and no force-pushing it
 #   - changes come through a pull request
-#   - "Mac checks" has passed, run by GitHub Actions on an up-to-date branch
+#
+# It requires no check. The gate is the pre-push hook, which runs tools/check.sh on your Mac. GitHub runs
+# the same check on every pull request and on main, as a backup, but a merge doesn't wait for it: a free
+# GitHub Mac can take many minutes to come. The catch is that GitHub no longer stops a push that skipped
+# the hook. It only shows the failure, which can be after the merge.
 #
 # It asks for no approval, because GitHub never lets you approve your own pull request. With one account
 # an approval rule would block every merge.
 #
-# What that leaves open: an agent that uses your GitHub login can do what you can. It can merge its own
-# pull request once the checks pass, change the checks in that same pull request, or edit this ruleset.
-# To close that, give agents an account of their own with write access and no admin rights, then run
+# What that leaves open: an agent that uses your GitHub login can do what you can. It can skip the hook,
+# merge its own pull request, or edit this ruleset. To have the last word, give agents an account of their
+# own with write access and no admin rights, then run
 #
 #     APPROVALS=1 tools/setup-github.sh
 #
@@ -25,10 +28,6 @@ set -eu
 repo="${GITHUB_REPOSITORY:-DonSober/substrate-metal}"
 approvals="${APPROVALS:-0}"
 name="Protect main"
-# The job's name in .github/workflows/check.yml. No other job may have it.
-check="Mac checks"
-# GitHub Actions, so nothing else can report the check as passed.
-actions_app=15368
 
 stop() {
   echo "tools/setup-github.sh: $1" >&2
@@ -45,12 +44,6 @@ esac
 branch="$(gh api "repos/$repo" --jq .default_branch)" || stop "couldn't read $repo"
 id="$(gh api "repos/$repo/rulesets?per_page=100" --jq "[.[] | select(.name == \"$name\") | .id] | first // empty")" ||
   stop "couldn't read the rulesets of $repo"
-
-# Requiring a check that never reports would block every pull request.
-passed="$(gh api "repos/$repo/commits/$branch/check-runs?per_page=100" \
-  --jq "[.check_runs[] | select(.name == \"$check\" and .app.id == $actions_app and .conclusion == \"success\")] | length")" ||
-  stop "couldn't read the checks of $branch"
-[ "$passed" -gt 0 ] || stop "\"$check\" hasn't passed on the newest commit of $branch. Get it to pass there first, then run this again."
 
 code_owners=false
 if [ "$approvals" -gt 0 ]; then
@@ -85,13 +78,6 @@ payload="$(cat <<JSON
         "required_approving_review_count": $approvals,
         "required_review_thread_resolution": false
       }
-    },
-    {
-      "type": "required_status_checks",
-      "parameters": {
-        "strict_required_status_checks_policy": true,
-        "required_status_checks": [{"context": "$check", "integration_id": $actions_app}]
-      }
     }
   ]
 }
@@ -105,7 +91,8 @@ else
   printf '%s\n' "$payload" | gh api -X POST "repos/$repo/rulesets" --input - >/dev/null
   echo "Created the ruleset \"$name\" on $repo."
 fi
-echo "$branch now takes changes only through a pull request on which \"$check\" passed, with $approvals approval(s)."
+echo "$branch now takes changes only through a pull request, with $approvals approval(s). No check holds a merge."
+echo "The gate is the pre-push hook: run tools/setup.sh in every clone that pushes."
 if [ "$approvals" -eq 0 ]; then
-  echo "An agent that uses your GitHub login can still merge its own pull request, or change this. See the top of this script."
+  echo "An agent that uses your GitHub login can still skip the hook, merge its own pull request, or change this. See the top of this script."
 fi

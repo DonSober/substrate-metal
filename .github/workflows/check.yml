@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   mac:
-    # tools/setup-github.sh requires the job by this name, so no other job may have it.
+    # A backup: the gate is the pre-push hook, and no merge waits for this. See tools/setup-github.sh.
     name: Mac checks
     runs-on: macos-latest
     timeout-minutes: 30
