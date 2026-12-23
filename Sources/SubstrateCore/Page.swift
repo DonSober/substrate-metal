@@ -590,7 +590,7 @@ public final class Page {
       group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
       more: DocTableScene.MoreButtons(less: false, more: false), batch: nil,
       buttonHover: { $0 == state.menuHovered.map { HitID.rowMenu(group.slot, $0) } ? 1 : 0 }, days: days,
-      avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: [], labelMorph: nil,
+      avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: state.morphs, labelMorph: nil,
       clip: stage)
     scene.controls = controls
     scene.sorts = false

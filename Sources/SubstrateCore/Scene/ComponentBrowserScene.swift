@@ -130,7 +130,7 @@ final class ComponentBrowser {
 
   /// Which component Motion takes for a transition several play: the first here.
   static let playerOrder = [
-    "periodBar", "layoutToggle", "periodSelect", "filterMenu", "rowMenu", "commands", "filterChip", "tableHeader",
+    "periodBar", "layoutToggle", "periodSelect", "filterChip", "filterMenu", "rowMenu", "commands", "tableHeader",
     "docTable", "sectionHeader", "morphingTable", "selectionBar", "heatmap", "timelineScrubber", "scrollTable",
   ]
 

@@ -130,6 +130,12 @@ struct DemoStep {
   }
 }
 
+/// The pointer going over buttons, by hit id, and off again: what plays the fade behind small hovers.
+@MainActor
+func hoverDemo(_ ids: [String], _ hover: @escaping @MainActor (String?) -> Void) -> [DemoStep] {
+  (ids + [nil]).enumerated().map { i, id in DemoStep(400 + Double(i) * 700) { hover(id) } }
+}
+
 /// A page of the component browser: usually one component on its own, drawn by the app's own code.
 /// Such a story declares its controls, tokens and transitions, and its panel and stage come from
 /// them (`StoryPanel.swift`); one that lays itself out is a `LaidOutStory`. Points are in the stage's

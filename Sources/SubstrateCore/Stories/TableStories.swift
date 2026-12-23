@@ -80,6 +80,11 @@ final class StoryTable {
     return CGPoint(x: row.midX, y: row.midY)
   }
 
+  /// The middle of the button under the rows, if one shows.
+  var morePoint: CGPoint? {
+    frame.more.flatMap { bar in more.boxes(in: bar, slot: Self.slot).first }.map { CGPoint(x: $0.box.midX, y: $0.box.midY) }
+  }
+
   func showMore() { apply(.showMore(Self.slot)) }
 
   func headerPoint(_ column: DocColumn) -> CGPoint? {
@@ -591,7 +596,7 @@ final class DocTableStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.more] }
   var motions: [MotionPreset] {
     [AppMotion.rowBatch, AppMotion.sectionFold, AppMotion.columnSettle, AppMotion.columnSettleResize, AppMotion.rowHoverGlide,
-     AppMotion.rowHoverFade]
+     AppMotion.rowHoverFade, AppMotion.hoverFade]
   }
 
   private func step(_ at: Double, _ key: String, _ value: Double) -> DemoStep {
@@ -604,6 +609,10 @@ final class DocTableStory: ComponentStory {
     case AppMotion.rowBatch.name:
       let more = DemoStep(400) { [unowned self] in table.showMore() }
       return start + [more, step(1800, "rows", 3), step(2900, "rows", 6)]
+    case AppMotion.hoverFade.name:
+      return start + [(400.0, true), (1100, false), (1800, true), (2500, false)].map { at, on in
+        DemoStep(at) { [unowned self] in pointerMoved(to: on ? table.morePoint : nil) }
+      }
     case AppMotion.sectionFold.name:
       return start + [step(400, "open", 0), step(1600, "open", 1)]
     case AppMotion.columnSettle.name:

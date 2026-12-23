@@ -30,15 +30,23 @@ public enum AppTokens {
                                     help: "The checkbox's corner radius.")
     public static let moreInset = Token("docRow.moreInset", "Menu inset", 14, 0...32,
                                     help: "How far the row's menu button sits from its end.")
+    public static let statusScale = Token("docRow.statusScale", "Swap size", 0.5, 0...1, step: 0.05, unit: "×",
+                                    help: "How small the old status icon shrinks before the new one grows in from there.")
+    public static let letterStagger = Token("docRow.letterStagger", "Letter stagger", 0.05, 0...0.3, step: 0.01, unit: "",
+                                    help: "How long after one letter the next starts to rise when a text changes, as a share of the Letters transition. Headings use it too.")
+    public static let letterSpread = Token("docRow.letterSpread", "Letter spread", 0.25, 0...1, step: 0.05, unit: "",
+                                    help: "The longest a text's letters can take to all start, as a share of the Letters transition. Long texts stagger less to fit it.")
 
     public static let moreHoverInk = hoverInk("docRow.moreHoverInk", "Menu hover ink", 0.25, max: 0.5, "the “…”")
 
     public static let all: [Token] = [
       height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusIcon, statusGap,
-      checkbox, checkboxRadius, moreInset, moreHoverInk,
+      checkbox, checkboxRadius, moreInset, moreHoverInk, statusScale, letterStagger, letterSpread,
     ]
     /// The row's own. The rest are its parts', each tuned in that part's story.
-    static let own: [Token] = [height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset, moreHoverInk]
+    static let own: [Token] = [
+      height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset, moreHoverInk, letterStagger, letterSpread,
+    ]
   }
 
   /// `SelectionBarLayout` (`.selection-bar*`).
@@ -59,9 +67,13 @@ public enum AppTokens {
                                           help: "How far the bar floats above the panel's bottom edge. It shows on the page, not here.")
     public static let hoverInk = Token("selectionBar.hoverInk", "Hover ink", 0, 0...0.2, step: 0.01, unit: "",
                                        help: "How much a button darkens under the pointer.")
+    public static let travel = Token("selectionBar.travel", "Travel", 12, 0...48,
+                                     help: "How far below its place the bar leaves to and comes back from.")
+    public static let awayScale = Token("selectionBar.awayScale", "Away size", 0.96, 0.5...1, step: 0.01, unit: "×",
+                                        help: "How small the bar is once it has left, and as it comes back.")
 
     public static let all: [Token] = [
-      height, padding, countPadding, gap, buttonHeight, actionsWidth, iconButton, bottomInset, hoverInk,
+      height, padding, countPadding, gap, buttonHeight, actionsWidth, iconButton, bottomInset, hoverInk, travel, awayScale,
     ]
   }
 
@@ -86,8 +98,12 @@ public enum AppTokens {
                                          help: "How far the check sits from the row's end.")
     public static let rowDrift = Token("periodSelect.rowDrift", "Row drift", 4, 0...24,
                                        help: "How far rows travel as they fade in and out.")
+    public static let delay = Token("periodSelect.delay", "Row delay", 40, 0...300, step: 5, unit: "ms",
+                                    help: "How long after the select opens its rows start to show.")
+    public static let stagger = Token("periodSelect.stagger", "Stagger", 45, 0...200, step: 5, unit: "ms",
+                                      help: "How much later each row shows for every row it is from the picked one.")
 
-    public static let all: [Token] = [openWidth, rowGap, checkInset, rowDrift]
+    public static let all: [Token] = [openWidth, rowGap, checkInset, rowDrift, delay, stagger]
   }
 
   /// A menu's panel and rows (`MenuLayout`): the filter menu, a row's menu and the ⌘ Actions palette.
@@ -243,8 +259,12 @@ public enum AppTokens {
                               help: "How many rows Show more adds, and Show less takes away.")
     public static let stagger = Token("docTable.stagger", "Stagger", 200, 0...800, step: 10, unit: "ms",
                               help: "How long a full batch takes to start all its rows moving.")
+    public static let batchScale = Token("docTable.batchScale", "Hidden row size", 0.96, 0.5...1, step: 0.01, unit: "×",
+                              help: "How small a row is as it starts to come in, and once it has gone.")
+    public static let foldScale = Token("docTable.foldScale", "Folded size", 0.98, 0.5...1, step: 0.01, unit: "×",
+                              help: "How small the table gets as it folds away.")
 
-    public static let all: [Token] = [trayInset, trayRadius, cardRadius, cardPadding, moreGap, moreHeight, moreRadius, moreButtonGap, gapBelow, batch, stagger]
+    public static let all: [Token] = [trayInset, trayRadius, cardRadius, cardPadding, moreGap, moreHeight, moreRadius, moreButtonGap, gapBelow, batch, stagger, batchScale, foldScale]
   }
 
   /// The heat map (`heatmap.tsx`).

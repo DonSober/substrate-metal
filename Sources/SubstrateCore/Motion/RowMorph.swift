@@ -37,15 +37,62 @@ enum MorphCell: CaseIterable {
   var isRightAligned: Bool { self == .issued }
 }
 
+/// A status icon giving way to another (or to itself, played again): it shrinks away, out 0.1 s
+/// `cubic-bezier(0.4, 0, 1, 1)` to half size, then the new one grows in on a 0.25 s spring with 0.2
+/// bounce.
+struct StatusSwap {
+  static var out: MotionTransition { AppMotion.statusOut.transition }
+  static var `in`: MotionTransition { AppMotion.statusIn.transition }
+  static var hiddenScale: Double { AppTokens.DocRow.statusScale.value }
+
+  /// The icon on show, and the one it's swapping to.
+  private(set) var tone: Doc.Tone
+  private(set) var target: Doc.Tone
+  private(set) var opacity = MotionValue(1)
+  private(set) var scale = MotionValue(1)
+  /// The old icon is leaving: the new one grows in once it has gone.
+  private var growsIn = false
+
+  init(_ tone: Doc.Tone) {
+    self.tone = tone
+    target = tone
+  }
+
+  mutating func show(_ new: Doc.Tone, animate: Bool) {
+    target = new
+    growsIn = animate
+    if animate {
+      opacity.animate(to: 0, with: Self.out, holdsFirstFrame: false)
+      scale.animate(to: Self.hiddenScale, with: Self.out, holdsFirstFrame: false)
+    } else {
+      tone = new
+      opacity.snap(to: 1)
+      scale.snap(to: 1)
+    }
+  }
+
+  var isMoving: Bool { opacity.isAnimating || scale.isAnimating || growsIn }
+
+  /// Returns whether it still moves.
+  @discardableResult
+  mutating func advance(dtMs: Double) -> Bool {
+    opacity.advance(dtMs: dtMs)
+    scale.advance(dtMs: dtMs)
+    // The old icon has gone: the new one grows in.
+    if growsIn, !opacity.isAnimating {
+      growsIn = false
+      tone = target
+      opacity.animate(to: 1, with: Self.in, holdsFirstFrame: false)
+      scale.animate(to: 1, with: Self.in, holdsFirstFrame: false)
+    }
+    return isMoving
+  }
+}
+
 /// A table row that stays where it is while the invoice in it changes (`row-morph.ts`,
 /// `morph-doc-row.tsx`): its texts morph, the paid ring sweeps to the new share, and the status
 /// icon shrinks away and the new one grows in. Everything else shows the new invoice at once.
 struct RowMorph {
-  /// The status icon's swap: out 0.1 s `cubic-bezier(0.4, 0, 1, 1)` to half size, then in on a
-  /// 0.25 s spring with 0.2 bounce.
-  static var statusOut: MotionTransition { AppMotion.statusOut.transition }
-  static var statusIn: MotionTransition { AppMotion.statusIn.transition }
-  static let statusScale = 0.5
   /// The ring sweeps over 0.6 s on a curve that overshoots both ways.
   static var ringSweep: MotionTransition { AppMotion.ringSweep.transition }
 
@@ -55,20 +102,17 @@ struct RowMorph {
   /// The share of the amount paid the ring shows, 0 … 1.
   private(set) var ring: MotionValue
   private var ringTarget: Double
-  /// The status icon on show, and the one it's swapping to.
-  private(set) var tone: Doc.Tone
-  private var toneTarget: Doc.Tone
-  private(set) var statusOpacity = MotionValue(1)
-  private(set) var statusScale = MotionValue(1)
-  /// The old icon is leaving: the new one grows in once it has gone.
-  private var growsIn = false
+  private var status: StatusSwap
+  /// The status icon on show.
+  var tone: Doc.Tone { status.tone }
+  var statusOpacity: MotionValue { status.opacity }
+  var statusScale: MotionValue { status.scale }
 
   init(_ doc: Doc) {
     self.doc = doc
     ring = MotionValue(doc.paidFraction)
     ringTarget = doc.paidFraction
-    tone = doc.tone
-    toneTarget = doc.tone
+    status = StatusSwap(doc.tone)
   }
 
   /// The row now shows `doc`, another invoice or this one changed: morphing when `animate`, at once
@@ -96,24 +140,10 @@ struct RowMorph {
         ring.snap(to: ringTarget)
       }
     }
-    if doc.tone != toneTarget {
-      toneTarget = doc.tone
-      if animate {
-        growsIn = true
-        statusOpacity.animate(to: 0, with: Self.statusOut, holdsFirstFrame: false)
-        statusScale.animate(to: Self.statusScale, with: Self.statusOut, holdsFirstFrame: false)
-      } else {
-        growsIn = false
-        tone = doc.tone
-        statusOpacity.snap(to: 1)
-        statusScale.snap(to: 1)
-      }
-    }
+    if doc.tone != status.target { status.show(doc.tone, animate: animate) }
   }
 
-  var isMoving: Bool {
-    !cells.isEmpty || ring.isAnimating || statusOpacity.isAnimating || statusScale.isAnimating || growsIn
-  }
+  var isMoving: Bool { !cells.isEmpty || ring.isAnimating || status.isMoving }
 
   /// Advances everything. Returns whether anything still moves.
   mutating func advance(dtMs: Double) -> Bool {
@@ -122,15 +152,7 @@ struct RowMorph {
       if cells[cell]!.isDone { cells[cell] = nil }
     }
     ring.advance(dtMs: dtMs)
-    statusOpacity.advance(dtMs: dtMs)
-    statusScale.advance(dtMs: dtMs)
-    // The old icon has gone: the new one grows in.
-    if growsIn, !statusOpacity.isAnimating {
-      growsIn = false
-      tone = toneTarget
-      statusOpacity.animate(to: 1, with: Self.statusIn, holdsFirstFrame: false)
-      statusScale.animate(to: 1, with: Self.statusIn, holdsFirstFrame: false)
-    }
+    status.advance(dtMs: dtMs)
     return isMoving
   }
 }

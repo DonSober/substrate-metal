@@ -15,9 +15,11 @@ struct LetterMorph {
   private let spring: SampledSpring
   /// Share of the duration the old text has to leave before the new starts (`MASK_CLEAR`).
   static let clear = 0.1
-  /// Delay between letters, as a share of the duration; all of a word's start within a quarter.
-  static let stagger = 0.05
-  static let staggerSpread = 0.25
+  /// Delay between letters, as a share of the duration: `stagger`, or less in a long word, whose
+  /// letters all start within `staggerSpread`.
+  static var stagger: Double { AppTokens.DocRow.letterStagger.value }
+  static var staggerSpread: Double { AppTokens.DocRow.letterSpread.value }
+  private let step: Double
   /// The curve old text leaves on (torph's mask).
   static let leaveEase = motionCubicBezier(0.4, 0, 0.7, 0.6)
   /// How far a glyph's ink reaches past its line, either side, in em; the mask fades over half.
@@ -74,10 +76,10 @@ struct LetterMorph {
     keptRange = 0..<utf16(now[0..<keep])
     oldRange = utf16(was[0..<keep])..<from.utf16.count
     travel = boxHeight + 2 * Self.ink * style.size
+    step = min(Self.stagger, Self.staggerSpread / Double(max(1, now.count - keep - 1)))
   }
 
   private var duration: Double { spring.durationMs }
-  private var step: Double { min(Self.stagger, Self.staggerSpread / Double(max(1, letters.count - 1))) }
 
   /// The old run's offset (it leaves upward, then stays out of the line).
   var oldOffset: CGFloat {

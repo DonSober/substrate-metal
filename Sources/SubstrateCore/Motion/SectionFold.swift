@@ -7,7 +7,7 @@ import SubstrateMotion
 /// reflowed down to one, and opens with one row before the rest reflow in.
 struct SectionFold {
   static var transition: MotionTransition { AppMotion.sectionFold.transition }
-  static let foldedScale = 0.98
+  static var foldedScale: Double { AppTokens.DocTable.foldScale.value }
 
   enum Phase: Equatable {
     /// Its rows are reflowing down to one; it folds when they settle.
