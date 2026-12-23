@@ -318,5 +318,5 @@ extension Heatmap {
 
 extension Theme {
   /// The hairline's width, in points.
-  static let hairlineLength = CGFloat(hairlineWidth)
+  static var hairlineLength: CGFloat { CGFloat(hairlineWidth) }
 }

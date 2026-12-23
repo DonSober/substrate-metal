@@ -54,7 +54,7 @@ struct PeriodSelectScene {
     let closedX = origin.width - B.inset - B.chevronWidth
     let openX = M.openWidth - B.inset - M.rowPaddingRight - B.chevronWidth
     return CGRect(x: shell.minX + closedX + (openX - closedX) * motion.widen,
-                  y: shell.minY + B.inset + motion.iconOffsetY, width: B.chevronWidth, height: B.chevronWidth)
+                  y: shell.minY + B.inset + motion.iconOffsetY + (M.rowHeight - B.chevronWidth) / 2, width: B.chevronWidth, height: B.chevronWidth)
   }
 
   /// The trigger's ink at half opacity over the canvas, made opaque: the stroke's segments

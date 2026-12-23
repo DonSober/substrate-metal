@@ -23,6 +23,8 @@ public struct TextEditorStyle {
   public var glass: GlassMaterial?
   /// The shadows the glass casts.
   public var glassShadows: [LiquidFieldShadow] = []
+  /// The glass's corner radius, up to half its height. Nil: a capsule, or 14 pt with several lines.
+  public var radiusPt: Float?
   public var focusBorder: (color: SIMD4<Float>, widthPt: Float)?
   /// Room for an icon at its start.
   public var leadingInsetPt: CGFloat = 0
@@ -83,6 +85,7 @@ extension ZeroKitRenderer {
       let layout = context.textEditor(
         id: id, rect: frame, state: state, placeholder: look.semantics.placeholder ?? "", role: style.font,
         fontSizePt: style.fontSizePt, multiline: isMultiline, isFocused: look.isFocused, glass: style.glass, glassShadows: style.glassShadows,
+        glassRadiusPt: style.radiusPt,
         drawsField: style.drawsField,
         axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
         trailingInsetPt: trailingInsetPt, leadingInsetPt: style.leadingInsetPt, focusBorderOverride: style.focusBorder,

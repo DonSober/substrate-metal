@@ -65,7 +65,7 @@ struct ToolbarScene {
                              appearance: Appearance, layer: RenderLayer, controls: PageControls? = nil) {
     let trayLayer = Chrome.tray(ctx, toggle, surface: appearance.buttons, glass: .layoutTray, layer: layer)
     func item(_ position: CGFloat) -> CGRect {
-      CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.inset,
+      CGRect(x: toggle.minX + M.inset + position * Self.toggleItemWidth, y: toggle.minY + M.pillTop,
              width: Self.toggleItemWidth, height: M.pillHeight)
     }
     let iconLayer = Chrome.buttonFace(ctx, item(indicatorPosition), surface: appearance.buttons, glass: .layoutIndicator, layer: layer)

@@ -41,9 +41,12 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
 - Shape and space lists every size in points: Radii, Heights and widths, Gaps and insets (`ShapeKind` sorts them
   by name). A component's sizes stay in its own panel too, the same value in both. The view's own `tokens`
-  are the sizes no component owns: the gap between tables and the one under the selection bar. Put a size
-  that several components share there. Picking a size opens the menu, or turns on the toggle, that shows it;
-  one that no toggle shows (a filter chip's, the row menu's offset, the heat map's tooltip) brings its
+  are the sizes no component owns: the controls' height and radius, their pills' height, the page panel's radius,
+  the hairline's width (`AppTokens.Page`), the gap between tables and the one under the selection bar. The rail
+  has no story, so its radius is there too. Put a size that several components share there. Read them each time
+  they're drawn (`PeriodBarMetrics`, `Theme.hairlineWidth`), and centre a pill with `PeriodBarMetrics.pillTop`,
+  not the 3 pt inset. Picking a size opens the menu, or turns on the toggle, that shows it;
+  one that no toggle shows (a filter chip's, the row menu's offset, the heat map's tooltip, the rail) brings its
   component on alone. Spacing guides draw the tables' and the bar's gaps, and dragging one tunes it, one step
   to undo. Nested corners marks a radius that no longer follows the one around it. Tune together moves the
   sizes of the same kind that are exactly as big.

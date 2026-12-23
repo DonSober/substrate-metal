@@ -173,7 +173,7 @@ final class FillsPiece: DrawnPiece {
       let text = ctx.atlas.measureWidth(text: name, role: .systemMedium, sizePt: 11)
       caption(ctx, name, x: rect.midX - text / 2, midY: rect.midY, color: Theme.secondaryInk)
     }
-    wash("Menu", x: 6, width: 54, radius: 8, fill: Theme.rowButton)
+    wash("Menu", x: 6, width: 54, radius: AppTokens.DocRow.menuRadius.cg, fill: Theme.rowButton)
     wash("Show more", x: 68, width: 84, radius: DocTableMetrics.moreRadius, fill: Theme.moreHover, edged: true)
     wash("Actions", x: 160, width: 68, radius: 14, fill: Theme.buttonHover)
   }
@@ -186,6 +186,7 @@ final class RailPiece: DrawnPiece {
   let info = StoryInfo(id: "railPiece", name: "Rail", tier: .system, description: "The rail and the avatars.")
   let size = CGSize(width: 52, height: 180)
   private let env: StoryEnvironment
+  let tokens: [Token] = [AppTokens.Page.railRadius]
   /// The rail is no story of its own, so its icons' ink is picked here.
   let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
   var paints: [Paint] {

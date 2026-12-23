@@ -47,7 +47,7 @@ final class TablesPiece: DrawnPiece {
   /// The Paid column, with its ring, is dropped at this width.
   let tokens: [Token] = AppTokens.DocRow.all.filter { ![AppTokens.DocRow.ring, AppTokens.DocRow.ringGap].contains($0) }
     + AppTokens.DocTable.all + AppTokens.SectionHeader.all
-    + AppTokens.TableHeader.all + AppTokens.SelectionBar.all
+    + AppTokens.TableHeader.all + AppTokens.SelectionBar.all + [AppTokens.Page.panelRadius, AppTokens.Page.hairline]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -119,8 +119,11 @@ final class TablesPiece: DrawnPiece {
     switch picked() {
     case AppTokens.DocTable.moreRadius.name: return frame.more.map { CGPoint(x: $0.midX, y: $0.midY) }
     case AppTokens.TableHeader.tabRadius.name, AppTokens.TableHeader.tabEdgeRadius.name, AppTokens.TableHeader.glyph.name,
-         AppTokens.TableHeader.glyphGap.name:
+         AppTokens.TableHeader.glyphRadius.name, AppTokens.TableHeader.glyphGap.name:
       return CGPoint(x: frame.headerRow.minX + 60, y: frame.headerRow.midY)
+    case AppTokens.DocRow.menuRadius.name:
+      let button = DocTableScene.menuButton(in: frame.row(max(0, frame.rowCount - 1)))
+      return CGPoint(x: button.midX, y: button.midY)
     case AppTokens.DocRow.radius.name:
       let row = frame.row(max(0, frame.rowCount - 1))
       return CGPoint(x: row.midX, y: row.midY)

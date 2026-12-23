@@ -14,6 +14,9 @@ import SubstrateMotion
 /// row's trailing slot. Picking another row hands the anchor to it; the old row fades and drifts
 /// on the shell's own collapse spring and is clipped away as the shell runs out of room.
 ///
+/// A pill shorter or taller than the bar's inset leaves is centred down the closed shell, `lead` past the
+/// inset; the open shell starts that much lower, so the row still stays on its pixel.
+///
 /// Positions are in points: the shell's from the trigger's resting top, everything else from the
 /// shell's top. `widen` runs 0 (closed) to 1 (open) and carries the shell's width, the pill's
 /// width and the icon's x together, as one spring moves them all on the web.
@@ -22,6 +25,7 @@ struct PeriodSelectMotion {
 
   static var morph: MotionTransition { AppMotion.selectMorph.transition }
   static var follow: MotionTransition { AppMotion.selectFollow.transition }
+  private static var lead: Double { Double(PeriodBarMetrics.pillLead) }
 
   private(set) var isOpen = false
   private(set) var selected: Int
@@ -32,8 +36,8 @@ struct PeriodSelectMotion {
   private var shellHeight = MotionValue(Double(PeriodBarMetrics.height))
   private var widenValue = MotionValue(0)
   private var stripY: MotionValue
-  private var pillY = MotionValue(0)
-  private var iconY = MotionValue(0)
+  private var pillY = MotionValue(lead)
+  private var iconY = MotionValue(lead)
   /// 0 the caret, 1 the check.
   private var iconMorph = MotionValue(0)
   private var rowOpacity: [MotionValue]
@@ -45,7 +49,7 @@ struct PeriodSelectMotion {
     self.selected = selected
     highlighted = selected
     self.count = count
-    stripY = MotionValue(-Double(M.rowStep) * Double(selected))
+    stripY = MotionValue(Self.lead - Double(M.rowStep) * Double(selected))
     rowOpacity = (0..<count).map { MotionValue($0 == selected ? 1 : 0) }
     rowDrift = (0..<count).map { _ in MotionValue(0) }
     rowInk = (0..<count).map { _ in MotionValue(0) }
@@ -80,20 +84,20 @@ struct PeriodSelectMotion {
     isOpen = open
     selected = newSelected
     highlighted = newHighlighted
-    let step = Double(M.rowStep)
+    let step = Double(M.rowStep), lead = Self.lead
     let still = MotionTransition.instant
 
     // The shell's window and the row strip.
     if toggled || selectedChanged {
       let shape = reduceMotion ? still : Self.morph
-      shellY.animate(to: open ? -step * Double(selected) + Double(shift) : 0, with: shape, holdsFirstFrame: false)
+      shellY.animate(to: open ? lead - step * Double(selected) + Double(shift) : 0, with: shape, holdsFirstFrame: false)
       shellHeight.animate(to: Double(open ? M.openHeight(count) : PeriodBarMetrics.height), with: shape,
                           holdsFirstFrame: false)
       widenValue.animate(to: open ? 1 : 0, with: shape, holdsFirstFrame: false)
       // A closed-to-closed change of unit snaps the strip; its new row is the one the shell frames.
       let glide = open || closingFromOpen
-      stripY.animate(to: open ? 0 : -step * Double(selected), with: glide ? shape : still, holdsFirstFrame: false)
-      iconY.animate(to: open ? step * Double(selected) : 0, with: shape, holdsFirstFrame: false)
+      stripY.animate(to: open ? 0 : lead - step * Double(selected), with: glide ? shape : still, holdsFirstFrame: false)
+      iconY.animate(to: open ? step * Double(selected) : lead, with: shape, holdsFirstFrame: false)
       if toggled {
         iconMorph.animate(to: open ? 1 : 0, spec: reduceMotion ? .instant : AppMotion.selectIcon.spec,
                           holdsFirstFrame: false)
@@ -112,7 +116,7 @@ struct PeriodSelectMotion {
 
     // The pill glides with the shell when it opens or closes, and follows the highlight quicker.
     let pillTransition = reduceMotion ? still : toggled ? Self.morph : Self.follow
-    pillY.animate(to: open ? step * Double(highlighted) : 0, with: pillTransition, holdsFirstFrame: false)
+    pillY.animate(to: open ? step * Double(highlighted) : lead, with: pillTransition, holdsFirstFrame: false)
     let inkSpec = reduceMotion ? MotionSpec.instant : AppMotion.selectInk.spec
     for row in 0..<count {
       rowInk[row].animate(to: open && row == highlighted ? 1 : 0, spec: inkSpec, holdsFirstFrame: false)
@@ -121,12 +125,12 @@ struct PeriodSelectMotion {
 
   /// The rows' metrics changed (a tuned token): puts everything where it now rests, without motion.
   mutating func relayout(shift: CGFloat) {
-    let step = Double(M.rowStep), row = step * Double(selected)
-    shellY.snap(to: isOpen ? -row + Double(shift) : 0)
+    let step = Double(M.rowStep), row = step * Double(selected), lead = Self.lead
+    shellY.snap(to: isOpen ? lead - row + Double(shift) : 0)
     shellHeight.snap(to: Double(isOpen ? M.openHeight(count) : PeriodBarMetrics.height))
-    stripY.snap(to: isOpen ? 0 : -row)
-    iconY.snap(to: isOpen ? row : 0)
-    pillY.snap(to: isOpen ? step * Double(highlighted) : 0)
+    stripY.snap(to: isOpen ? 0 : lead - row)
+    iconY.snap(to: isOpen ? row : lead)
+    pillY.snap(to: isOpen ? step * Double(highlighted) : lead)
   }
 
   /// Opening, the rows fade in after the trigger in order of distance, rising out of it from above

@@ -384,7 +384,7 @@ public final class Page {
     let index = state.period.index
     // Open, the shell grows up around the selected row; where the window can't hold the rows above
     // it, the shell moves down, as a macOS pop-up menu does at the screen's edge.
-    let wantedTop = layout.periodBar.minY - PeriodSelectMetrics.rowStep * CGFloat(index)
+    let wantedTop = layout.periodBar.minY + PeriodBarMetrics.pillLead - PeriodSelectMetrics.rowStep * CGFloat(index)
     let shift = max(0, Self.periodSelectTopRoom - wantedTop)
     periodSelect.update(open: state.isPeriodMenuOpen, selected: index, highlighted: state.periodHighlight.index,
                         shift: shift, reduceMotion: reduceMotion)

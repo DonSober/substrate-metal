@@ -125,8 +125,8 @@ final class Menus {
     let filtering = filterBar.chipsShown > 0.5
     let origin = FilterBarScene.menuOrigin(places.filter, filtering: filtering)
     let x = min(origin.minX, places.area.maxX - 8 - layout.width)
-    return MenuScene(panel: filter, layout: layout, origin: origin, topLeft: CGPoint(x: x, y: origin.minY),
-                     closedPill: origin.width - 2 * MenuLayout.inset, appearance: appearance,
+    return MenuScene(panel: filter, layout: layout, origin: origin, topLeft: CGPoint(x: x, y: origin.minY + PeriodBarMetrics.pillLead),
+                     closedPill: origin.width - 2 * MenuLayout.inset, closedRadius: PeriodBarMetrics.trayRadius, appearance: appearance,
                      trigger: .init(icon: filtering ? .plus : .filter,
                                     iconCentre: CGPoint(x: origin.width / 2, y: origin.height / 2), title: Self.filterTitle))
   }

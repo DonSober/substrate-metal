@@ -23,11 +23,11 @@ enum ShapeKind: String, CaseIterable {
     }
   }
 
-  /// Tuned with their component only: a text size, how far rows drift as they fade in, and a gap that no
+  /// Tuned with their component only: a text size, how far rows and the bar travel as they come and go, and a gap that no
   /// menu is wide enough to show.
   private static let elsewhere: Set<String> = [
     AppTokens.SearchField.textSize.name, AppTokens.Menu.drift.name, AppTokens.PeriodSelect.rowDrift.name,
-    AppTokens.Menu.detailGap.name,
+    AppTokens.SelectionBar.travel.name, AppTokens.Menu.detailGap.name,
   ]
 
   /// Nil for a token that isn't a shape or a space: a time, a count, an ink, a scale.
@@ -44,7 +44,7 @@ enum ShapeKind: String, CaseIterable {
   }
 }
 
-/// Shape and space, the home of the page's two gaps, and where every component's sizes are seen
+/// Shape and space, the home of the page's own sizes, and where every component's sizes are seen
 /// beside their neighbours. A component's own sizes stay in its panel too: the same value there and here.
 ///
 /// The panel shows what's focused and never what's toggled on: with nothing picked, every radius, then
@@ -56,7 +56,7 @@ final class ShapeView: SystemView {
   let info = ShapeView.listing
 
   /// The sizes no component owns, which are tuned only here. A size several components share goes here.
-  let tokens: [Token] = [AppTokens.DocTable.gapBelow, AppTokens.SelectionBar.bottomInset]
+  let tokens: [Token] = AppTokens.Page.all + [AppTokens.DocTable.gapBelow, AppTokens.SelectionBar.bottomInset]
 
   /// Every size the view lists, its own first.
   private(set) lazy var listed: [Token] = tokens + AppTokens.sizes.filter { ShapeKind($0) != nil && !tokens.contains($0) }
@@ -155,14 +155,19 @@ final class ShapeView: SystemView {
   /// The tooltip needs a pointer over the map, so it's brought on by itself.
   private static let tip = [AppTokens.Heatmap.tipRadius, AppTokens.Heatmap.tipWidth]
 
+  /// What a tray with pills in it is drawn with.
+  private static let control = [AppTokens.Page.controlHeight, AppTokens.Page.pillHeight, AppTokens.Page.controlRadius]
+
   /// The sizes a piece is drawn with, whichever toggles are on.
   private func sizes(of item: CanvasItem) -> [Token] {
     let own = item.story.tokens
     let sizes: [Token] = switch item.id {
-    case "periodBar": own + AppTokens.PeriodSelect.all
+    case "periodBar": own + AppTokens.PeriodSelect.all + Self.control
+    case "layoutToggle", "filterMenu", "filterChip", "periodSelect": own + Self.control
+    case "searchField": own + [AppTokens.Page.controlHeight, AppTokens.Page.controlRadius]
     // The gap under it needs a page's end.
     case "commands": own + AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset }
-    case "heatmap": own.filter { !Self.tip.contains($0) } + AppTokens.Timeline.all
+    case "heatmap": own.filter { !Self.tip.contains($0) } + AppTokens.Timeline.all + [AppTokens.Page.hairline]
     case "tooltipPiece": Self.tip
     default: own
     }
@@ -206,6 +211,8 @@ final class ShapeView: SystemView {
         let toggle = item === tables ? "table" : item === heat ? "heat" : item === corners ? "nested" : "controls"
         if !strip.state.isOn(toggle) { strip.state.flip(toggle) }
         if !item.isShown { item.isShown = true }
+      } else if token == AppTokens.Page.railRadius {
+        invite { RailPiece($0) }
       } else if Self.tip.contains(token) {
         invite { TooltipPiece($0) }
       } else if let story = owner(token)?.id {

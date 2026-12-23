@@ -260,7 +260,10 @@ final class StoryTable {
   }
 
   private func button(at point: CGPoint) -> String? {
-    frame.more.flatMap { bar in more.boxes(in: bar, slot: Self.slot).first { $0.box.contains(point) }?.id }
+    if let i = shown.indices.first(where: { DocTableScene.menuButton(in: frame.row($0)).contains(point) }) {
+      return HitID.rowMenu(Self.slot, shown[i].id)
+    }
+    return frame.more.flatMap { bar in more.boxes(in: bar, slot: Self.slot).first { $0.box.contains(point) }?.id }
   }
 
   // MARK: Input

@@ -15,13 +15,13 @@ public struct PageLayout: Equatable, Sendable {
   static var heroHeight: CGFloat { timelineTop + TimelineGeometry.height + 4 }
   /// `.hm-body` (day labels, month row, tiles) from the hero's top: the period bar, 20, the 90 pt
   /// stats row, 20, and the map's 4 pt padding.
-  static let heatmapTop: CGFloat = 166
+  static var heatmapTop: CGFloat { PeriodBarMetrics.height + 134 }
   /// `.hm-timeline` from the hero's top: 20 pt under the map's 170 pt body.
   static var timelineTop: CGFloat { heatmapTop + HeatmapGeometry.restingHeight + 20 }
   /// `.toolbar` starts 8 pt under the hero and holds its controls 24 pt down.
   static let toolbarTop: CGFloat = 8
   static let toolbarControlsInset: CGFloat = 24
-  static let controlHeight: CGFloat = 32
+  static var controlHeight: CGFloat { PeriodBarMetrics.height }
   static let controlGap: CGFloat = 8
   static var viewToggleWidth: CGFloat {
     2 * PeriodBarMetrics.inset + CGFloat(LayoutMode.allCases.count) * ToolbarScene.toggleItemWidth
