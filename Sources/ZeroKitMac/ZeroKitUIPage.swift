@@ -60,7 +60,11 @@ public extension ZeroKitUIPage {
 
   // The canvas types into whatever part the runtime has focused.
   var activeTextInputContext: ActiveTextInputContext? {
-    ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline) }
+    ui.activeEditor.map {
+      // The canvas takes what's off both ends from the trailing one when it keeps the caret in view.
+      ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline,
+                             trailingInsetPt: $0.leadingInsetPt + $0.trailingInsetPt)
+    }
   }
   func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
   func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }

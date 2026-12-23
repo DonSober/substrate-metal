@@ -156,6 +156,25 @@ public extension RenderContext {
         (SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, isLightMode ? 0.24 : 0.34), 3.0, false)
     }
 
+    /// Where `textEditor` puts the text in a field at `rect`: what a point is measured from to find the
+    /// character under it.
+    static func textEditorTextRect(
+        in rect: CGRect,
+        multiline: Bool,
+        fontSizePt: CGFloat,
+        leadingInsetPt: CGFloat = 0,
+        trailingInsetPt: CGFloat = 0
+    ) -> CGRect {
+        let padX: CGFloat = 12
+        let padY = multiline ? 10 : CGFloat(max(6, (Float(rect.height) - Float(fontSizePt * 1.35)) * 0.5))
+        return CGRect(
+            x: rect.minX + padX + leadingInsetPt,
+            y: rect.minY + padY,
+            width: max(24, rect.width - padX * 2 - leadingInsetPt - trailingInsetPt),
+            height: max(18, rect.height - padY * 2)
+        )
+    }
+
     /// Unified 1-call pure-Metal TextField / TextArea: renders background, selection highlights,
     /// CJK IME marked-text clauses, wrapped or single-line Retina text, blinking caret, and AX node.
     @discardableResult
@@ -180,16 +199,11 @@ public extension RenderContext {
         clipPt: CGRect? = nil,
         layer: RenderLayer = .baseChrome,
         zOrder: Int = 12,
-        nowWallTime: TimeInterval = Date().timeIntervalSinceReferenceDate
+        nowWallTime: TimeInterval = Date().timeIntervalSinceReferenceDate,
+        colors: TextEditorColors = TextEditorColors()
     ) -> TextEditorLayout {
-        let padX: Float = 12
-        let padY: Float = multiline ? 10 : max(6, (Float(rect.height) - Float(fontSizePt * 1.35)) * 0.5)
-        let innerRect = CGRect(
-            x: rect.minX + CGFloat(padX) + leadingInsetPt,
-            y: rect.minY + CGFloat(padY),
-            width: max(24, rect.width - CGFloat(padX * 2) - leadingInsetPt - trailingInsetPt),
-            height: max(18, rect.height - CGFloat(padY * 2))
-        )
+        let innerRect = Self.textEditorTextRect(in: rect, multiline: multiline, fontSizePt: fontSizePt,
+                                                leadingInsetPt: leadingInsetPt, trailingInsetPt: trailingInsetPt)
         let effectiveClip = clipPt.map { $0.intersection(innerRect) } ?? innerRect
         let focusBorder = focusBorderOverride?.color
             ?? SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.90)
@@ -234,7 +248,7 @@ public extension RenderContext {
                 yPt: Float(innerRect.minY),
                 role: role,
                 sizePt: fontSizePt,
-                color: palette.textMuted,
+                color: colors.placeholder ?? palette.textMuted,
                 maxWidthPt: innerRect.width,
                 clipPt: effectiveClip,
                 layer: layer
@@ -275,7 +289,7 @@ public extension RenderContext {
                     let x1 = Float(atlas.xOffset(in: line.text, utf16Index: hi - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
                     let y = Float(innerRect.minY) + line.yPt - state.scrollY
                     let r = CGRect(x: CGFloat(Float(innerRect.minX) + min(x0, x1) - state.scrollX), y: CGFloat(y), width: CGFloat(max(4, abs(x1 - x0))), height: CGFloat(line.heightPt))
-                    addRect(r, radiusPt: selStyle.radiusPt, fill: selStyle.fill, clipPt: effectiveClip, layer: layer)
+                    addRect(r, radiusPt: selStyle.radiusPt, fill: colors.selection ?? selStyle.fill, clipPt: effectiveClip, layer: layer)
                 }
             }
 
@@ -312,7 +326,7 @@ public extension RenderContext {
                     yPt: y,
                     role: role,
                     sizePt: fontSizePt,
-                    color: palette.textPrimary,
+                    color: colors.text ?? palette.textPrimary,
                     clipPt: effectiveClip,
                     layer: layer
                 )
@@ -346,7 +360,7 @@ public extension RenderContext {
             let cx = Float(innerRect.minX) + caret.xPt - state.scrollX
             let cy = Float(innerRect.minY) + caret.yPt - state.scrollY
             let caretRect = CGRect(x: CGFloat(cx), y: CGFloat(cy + 1), width: 1.75, height: CGFloat(max(12, lh - 3)))
-            addRect(caretRect, radiusPt: 0.8, fill: palette.accent, clipPt: effectiveClip, layer: layer)
+            addRect(caretRect, radiusPt: 0.8, fill: colors.caret ?? palette.accent, clipPt: effectiveClip, layer: layer)
         }
 
         // 5. Draggable macOS-style overlay scrollbar knob when multiline content overflows
@@ -521,5 +535,21 @@ public extension RenderContext {
             ))
             registerHit(HitRegion(id: id, rectPt: hitRect, clipRectPt: clipPt, zOrder: 160, role: .button, label: isHorizontal ? "Horizontal Scrollbar" : "Vertical Scrollbar"))
         }
+    }
+}
+
+/// What a text editor draws its text in. Nil keeps the palette's.
+public struct TextEditorColors: Sendable {
+    public var text: SIMD4<Float>?
+    public var placeholder: SIMD4<Float>?
+    public var selection: SIMD4<Float>?
+    public var caret: SIMD4<Float>?
+
+    public init(text: SIMD4<Float>? = nil, placeholder: SIMD4<Float>? = nil, selection: SIMD4<Float>? = nil,
+                caret: SIMD4<Float>? = nil) {
+        self.text = text
+        self.placeholder = placeholder
+        self.selection = selection
+        self.caret = caret
     }
 }

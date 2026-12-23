@@ -14,6 +14,21 @@ import ZeroKitUI
 ///     }
 ///     func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
 ///     func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }
+/// How a text field looks. The default is ZeroKit's field.
+public struct TextEditorStyle {
+  public var font: FontRole = .regular
+  public var fontSizePt: CGFloat = 13.5
+  /// False draws the text alone, over the field `background` drew.
+  public var drawsField = true
+  public var glass: GlassMaterial?
+  public var focusBorder: (color: SIMD4<Float>, widthPt: Float)?
+  /// Room for an icon at its start.
+  public var leadingInsetPt: CGFloat = 0
+  public var colors = TextEditorColors()
+
+  public init(_ configure: (inout TextEditorStyle) -> Void = { _ in }) { configure(&self) }
+}
+
 extension ZeroKitRenderer {
   /// A text editor as it was last drawn.
   public struct Editor {
@@ -22,6 +37,11 @@ extension ZeroKitRenderer {
     public internal(set) var frame: CGRect
     public internal(set) var layout: TextEditorLayout
     public internal(set) var isMultiline: Bool
+    public internal(set) var leadingInsetPt: CGFloat
+    public internal(set) var trailingInsetPt: CGFloat
+    /// Where the text is, inside `frame`.
+    var textFrame: CGRect
+    var isSelectable: Bool
     /// The text its owner has, which it goes back to when an edit is refused.
     var text: String
     var edit: (String) -> Bool
@@ -31,24 +51,39 @@ extension ZeroKitRenderer {
   ///
   /// - Parameters:
   ///   - trailingInsetPt: Room for a button at its end.
+  ///   - style: How it looks.
+  ///   - background: Draws what's under the text, like a field of your own with `drawsField` off.
   ///   - edit: Hears each edit, and returns whether it's taken; the editor goes back otherwise. Text an
   ///     input method is still composing waits until it's settled.
   /// - Returns: Whether the part is present.
   @discardableResult public func textEditor(
     _ part: AnyPart, frame: CGRect, text: String, isMultiline: Bool = false, trailingInsetPt: CGFloat = 0,
-    layer: RenderLayer = .baseChrome, edit: @escaping (String) -> Bool
+    layer: RenderLayer = .baseChrome, style: TextEditorStyle = TextEditorStyle(),
+    background: (PartVisuals) -> Void = { _ in }, edit: @escaping (String) -> Bool
   ) -> Bool {
     self.part(part, frame: frame) { look in
+      background(look)
       guard let context else { return }
       let id = look.ref.description
       var state = editors[id]?.state ?? TextEditorState(text: text)
       if state.text != text, !state.hasMarkedText { state.setText(text) }
       // Its region has the part's ID, so whichever of the two is on top, the part has it.
       let layout = context.textEditor(
-        id: id, rect: frame, state: state, placeholder: look.semantics.placeholder ?? "", multiline: isMultiline,
-        isFocused: look.isFocused, axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
-        trailingInsetPt: trailingInsetPt, layer: layer, zOrder: context.hitRegions.last { $0.id == id }?.zOrder ?? 0)
-      editors[id] = Editor(id: id, state: state, frame: frame, layout: layout, isMultiline: isMultiline, text: text, edit: edit)
+        id: id, rect: frame, state: state, placeholder: look.semantics.placeholder ?? "", role: style.font,
+        fontSizePt: style.fontSizePt, multiline: isMultiline, isFocused: look.isFocused, glass: style.glass,
+        drawsField: style.drawsField,
+        axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
+        // The canvas's blink doesn't reach a page, so the caret stays lit.
+        showSolidCaret: state.selectionUTF16.isEmpty,
+        trailingInsetPt: trailingInsetPt, leadingInsetPt: style.leadingInsetPt, focusBorderOverride: style.focusBorder,
+        layer: layer, zOrder: context.hitRegions.last { $0.id == id }?.zOrder ?? 0, colors: style.colors)
+      let textFrame = RenderContext.textEditorTextRect(
+        in: frame, multiline: isMultiline, fontSizePt: style.fontSizePt, leadingInsetPt: style.leadingInsetPt,
+        trailingInsetPt: trailingInsetPt)
+      editors[id] = Editor(
+        id: id, state: state, frame: frame, layout: layout, isMultiline: isMultiline,
+        leadingInsetPt: style.leadingInsetPt, trailingInsetPt: trailingInsetPt, textFrame: textFrame,
+        isSelectable: !look.isDisabled, text: text, edit: edit)
     }
   }
 
@@ -67,6 +102,66 @@ extension ZeroKitRenderer {
     guard !old.edit(state.text) else { return }
     editors[old.id]?.text = old.text
     if old.state.text == old.text { editors[old.id]?.state = old.state } else { editors[old.id]?.state.setText(old.text) }
+  }
+
+  // MARK: Selecting with the pointer
+
+  /// A press in a field's text: one click puts the caret there, two take the word, three the line, and
+  /// Shift stretches the selection there is.
+  func pressText(in id: String, at point: CGPoint, clickCount: Int, modifiers: KeyModifiers) {
+    guard var editor = editors[id], editor.isSelectable, activeEditor?.id == id, let context else { return }
+    let offset = offset(at: point, in: editor)
+    var state = editor.state
+    state.unmarkText()
+    let unit: TextDrag.Unit = modifiers.contains(.shift) ? .character : clickCount == 2 ? .word : clickCount > 2 ? .line : .character
+    let anchor = modifiers.contains(.shift) ? state.selectionAnchorUTF16..<state.selectionAnchorUTF16
+      : range(of: unit, at: offset, in: state, layout: editor.layout)
+    textDrag = TextDrag(id: id, unit: unit, anchor: anchor)
+    select(from: anchor, to: modifiers.contains(.shift) ? offset..<offset : anchor, &state)
+    reveal(&state, in: editor, context)
+    editor.state = state
+    editors[id] = editor
+  }
+
+  /// The pointer moved with that press still down.
+  func dragText(to point: CGPoint) {
+    guard let drag = textDrag, var editor = editors[drag.id], let context else { return }
+    var state = editor.state
+    let offset = offset(at: point, in: editor)
+    select(from: drag.anchor, to: range(of: drag.unit, at: offset, in: state, layout: editor.layout), &state)
+    reveal(&state, in: editor, context)
+    editor.state = state
+    editors[drag.id] = editor
+  }
+
+  private func offset(at point: CGPoint, in editor: Editor) -> Int {
+    guard let context else { return 0 }
+    let local = CGPoint(x: point.x - editor.textFrame.minX + CGFloat(editor.state.scrollX),
+                        y: point.y - editor.textFrame.minY + CGFloat(editor.state.scrollY))
+    return editor.layout.utf16Offset(atLocalPoint: local, atlas: context.atlas)
+  }
+
+  private func range(of unit: TextDrag.Unit, at offset: Int, in state: TextEditorState, layout: TextEditorLayout) -> Range<Int> {
+    var probe = state
+    switch unit {
+    case .character: return offset..<offset
+    case .word: probe.selectWord(atUTF16: offset)
+    case .line: probe.selectLine(atUTF16: offset, layout: layout)
+    }
+    return probe.selectionUTF16
+  }
+
+  /// From where the press began to where the pointer is, keeping the whole of both. The caret ends up
+  /// on the pointer's side.
+  private func select(from anchor: Range<Int>, to head: Range<Int>, _ state: inout TextEditorState) {
+    let backward = head.lowerBound < anchor.lowerBound
+    let lower = min(anchor.lowerBound, head.lowerBound), upper = max(anchor.upperBound, head.upperBound)
+    state.setSelection(utf16Range: lower..<upper, anchor: backward ? upper : lower)
+  }
+
+  private func reveal(_ state: inout TextEditorState, in editor: Editor, _ context: RenderContext) {
+    state.ensureCaretVisible(viewportWidth: Float(editor.textFrame.width), viewportHeight: Float(editor.textFrame.height),
+                             layout: editor.layout, atlas: context.atlas, multiline: editor.isMultiline)
   }
 
   /// Selects a field's text, like after a click on its label.

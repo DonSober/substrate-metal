@@ -185,7 +185,22 @@ func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.edit
 func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }
 ```
 
-A click focuses the field but doesn't place the caret; ZeroKit's text editors have no pointer selection.
+A click places the caret, a drag selects, two clicks take the word, three the line, and Shift-click
+stretches the selection. Dragging past an edge scrolls as the pointer moves, not while it rests there.
+The caret doesn't blink.
+
+`style` sets the font, size, glass, focus border, room for a leading icon and the colors of the text,
+placeholder, selection and caret. For a field of your own, turn off `drawsField` and draw it in
+`background`:
+
+```swift
+ui.textEditor(name.part(\.control), frame: frame, text: name.api.value, style: TextEditorStyle {
+  $0.drawsField = false
+  $0.colors = TextEditorColors(text: ink, caret: accent)
+}, background: { look in
+  ctx.addRect(look.frame, radiusPt: 16, fill: look.isFocused ? focusedFill : fill)
+}) { name.api.setText($0) }
+```
 
 ### Outside a frame
 

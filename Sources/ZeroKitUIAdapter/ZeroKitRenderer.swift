@@ -37,6 +37,14 @@ import ZeroKitUI
   var pointerButton = 0
   /// The text editors on screen, by the ID of the part each is in.
   var editors: [String: Editor] = [:]
+  /// The press that's selecting text, from where it began.
+  var textDrag: TextDrag?
+  struct TextDrag {
+    enum Unit { case character, word, line }
+    var id: String
+    var unit: Unit
+    var anchor: Range<Int>
+  }
   /// The parts moved since the pointer was last checked against them.
   var hoverIsStale = false
   /// The system time that stands for `runtime.now == 0`, once a frame has been stepped.

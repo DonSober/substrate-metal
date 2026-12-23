@@ -257,3 +257,7 @@ blur on small groups.
     input call to its `ZeroKitRenderer`. `ZeroKitMac` now depends on `ZeroKitUIAdapter`. In `ZeroKitUI`,
     `Control(get:set:)` binds a value the owner keeps, and commands build on a value just asked of a
     controlled owner (`PrimitiveContext.latest`), as UI SDK does since `8485a13` (#2373).
+56. **Text in ZeroKitUI's fields.** `ui.textEditor` takes a `TextEditorStyle` and a `background`, shows a
+    caret (a steady one), and selects with the pointer. In `ZeroKitCore`, `textEditor(colors:)` takes
+    `TextEditorColors`, and `textEditorTextRect` says where a field's text goes. A field a page draws with
+    `textEditor` itself is unchanged.
