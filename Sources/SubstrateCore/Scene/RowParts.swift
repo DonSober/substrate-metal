@@ -19,7 +19,7 @@ enum RowParts {
     ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)
     if isChecked {
-      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: SIMD4(1, 1, 1, 1), opacity: opacity, clip: clip)
+      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: Theme.tick, opacity: opacity, clip: clip)
     }
   }
 

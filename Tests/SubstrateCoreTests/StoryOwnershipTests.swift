@@ -60,6 +60,16 @@ final class StoryOwnershipTests: XCTestCase {
     }
   }
 
+  /// A colour or strength no story lists is never outlined, and no panel links to it.
+  func testEveryColorAndStrengthIsPainted() {
+    let stories = stories
+    let pieces = stories.compactMap { $0 as? ColorView }.first?.pieces.map(\.story) ?? []
+    let painted = Set((stories + pieces).flatMap { $0.paints.map(\.name) })
+    for name in AppTokens.namedColors.map(\.name) + AppTokens.strengths.map(\.name) {
+      XCTAssertTrue(painted.contains(name), "Nothing lists \(name) in its paints")
+    }
+  }
+
   func testEveryPartIsAStory() {
     let stories = stories
     let ids = Set(stories.map(\.info.id))

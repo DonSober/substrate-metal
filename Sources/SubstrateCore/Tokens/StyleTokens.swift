@@ -133,13 +133,13 @@ enum Paint {
     }
   }
 
-  /// What it looks like: the colour, or the ink (white, for the card) at its strength.
+  /// What it looks like: the colour, or the ink (or white) at its strength.
   @MainActor
   var swatch: SIMD4<Float> {
     switch self {
     case .color(let c): c.value
     case .strength(let t):
-      t == AppTokens.Palette.card ? SIMD4(1, 1, 1, Float(t.value)) : Theme.ink(Float(t.value))
+      AppTokens.Palette.whites.contains(t) ? Theme.white(t) : Theme.ink(Float(t.value))
     }
   }
 

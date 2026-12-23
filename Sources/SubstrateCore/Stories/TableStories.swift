@@ -581,6 +581,9 @@ final class DocTableStory: ComponentStory {
       .color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
       .strength(P.stripe), .strength(P.rowHover), .strength(P.divider), .strength(P.hairline),
       .strength(P.secondary),
+      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
+      .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
+      .strength(P.rowButton), .strength(P.moreHover),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.more] }
@@ -720,7 +723,8 @@ final class MorphingTableStory: ComponentStory {
   var parts: [String] { ["docTable"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
-    return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe), .strength(P.rowHover)]
+    return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe), .strength(P.rowHover),
+            .color(P.avatarFill), .strength(P.avatarRing)]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.number, AppTokens.Text.secondary, AppTokens.Text.inline] }
   var motions: [MotionPreset] {
