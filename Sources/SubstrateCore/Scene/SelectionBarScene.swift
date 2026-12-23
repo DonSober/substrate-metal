@@ -23,8 +23,8 @@ struct SelectionBarScene {
   private static let layer: RenderLayer = .overlay
 
   /// `--edge-from` (at the bottom) and `--edge-to` (at the top): the bar's and the buttons'
-  /// hairline gradients, black and a light grey at 20%.
-  private static let edgeBottom = SIMD4<Float>(0, 0, 0, 0.2)
+  /// hairline gradients, ink and a light grey at 20%.
+  private static var edgeBottom: SIMD4<Float> { Theme.ink(0.2) }
   private static let barEdgeTop = SIMD4<Float>(0.8009, 0.8009, 0.8009, 0.2)
   private static let buttonEdgeTop = SIMD4<Float>(0.7880, 0.7880, 0.7880, 0.2)
 
@@ -42,9 +42,9 @@ struct SelectionBarScene {
       Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), surface: .selectionButtons,
                         onHouse: true, opacity: opacity)
     case .web:
-      ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, color: SIMD4(0, 0, 0, 0.04), opacity: opacity,
+      ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, color: Theme.ink(0.04), opacity: opacity,
                         clipsToShape: true, layer: Self.layer)
-      ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 0.5, offsetYPt: 1, color: SIMD4(0, 0, 0, 0.04), opacity: opacity,
+      ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 0.5, offsetYPt: 1, color: Theme.ink(0.04), opacity: opacity,
                         clipsToShape: true, layer: Self.layer)
       // Brightening toward the bottom. (The web also blurs what's behind by 4 px; ZeroKit has no
       // backdrop blur yet.)
@@ -84,7 +84,7 @@ struct SelectionBarScene {
     let rect = place(rest)
     let radius = Float(rect.height / 2)
     if appearance.buttons == .web {
-      ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 0.5, offsetYPt: 1, color: SIMD4(0, 0, 0, 0.02),
+      ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 0.5, offsetYPt: 1, color: Theme.ink(0.02),
                         opacity: opacity, clipsToShape: true, layer: Self.layer)
       ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, offsetXPt: 1, color: Theme.ink(0.02),
                         opacity: opacity, clipsToShape: true, layer: Self.layer)

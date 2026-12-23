@@ -179,13 +179,14 @@ final class MenuControls {
   }
 
   /// The palette's field. Returns false while the palette is closed, for the caller to draw it still.
-  func field(frame: CGRect, size: CGFloat, leadingInset: CGFloat, layer: RenderLayer) -> Bool {
+  func field(_ ctx: RenderContext, frame: CGRect, size: CGFloat, leadingInset: CGFloat, layer: RenderLayer) -> Bool {
     let part = palette.part(\.input)
     guard sheet.api.isOpen else { return false }
     let style = TextEditorStyle {
       $0.fontSizePt = size
       $0.drawsField = false
       $0.leadingInsetPt = leadingInset
+      $0.colors = Theme.fieldColors(ctx)
     }
     ui.textEditor(part, frame: frame, text: palette.api.text, layer: layer, style: style) { [unowned self] in
       palette.api.setText($0)

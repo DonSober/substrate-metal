@@ -493,7 +493,7 @@ final class MaterialView: SystemView {
       }
     case "gl.addShadow":
       library.update(preset.id) {
-        if $0.shadows.count < GlassStyle.maxShadows { $0.shadows.append(GlassShadow(y: 8, blur: 24, opacity: 0.12)) }
+        if $0.shadows.count < GlassStyle.maxShadows { $0.shadows.append(GlassShadow(y: 8, blur: 24, opacity: 0.12, color: "color.ink")) }
       }
       status = nil
     case "gl.new":

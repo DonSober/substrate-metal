@@ -16,9 +16,12 @@ public enum InvoicePDF {
   /// US Letter.
   private static let page = CGRect(x: 0, y: 0, width: 612, height: 792)
   private static let margin: CGFloat = 56
-  private static let ink = CGColor(gray: 0.1, alpha: 1)
-  private static let quiet = CGColor(gray: 0.45, alpha: 1)
-  private static let rule = CGColor(gray: 0.88, alpha: 1)
+  private static var ink: CGColor { color(Theme.ink(0.9)) }
+  private static var quiet: CGColor { color(Theme.ink(0.55)) }
+  private static var rule: CGColor { color(Theme.ink(0.12)) }
+  private static func color(_ c: SIMD4<Float>) -> CGColor {
+    CGColor(srgbRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w))
+  }
 
   static func file(_ doc: Doc, days: Days) -> File {
     File(name: "Invoice \(doc.number).pdf", data: data(doc, days: days))

@@ -217,10 +217,11 @@ final class Menus {
       scene.draw(in: ctx, clip: clip, controls: controls) { [self] rect, opacity in
         ctx.withOpacity(opacity) {
           let size = MenuLayout.text.size, inset = AppTokens.Menu.rowPadding.cg - 12
-          if controls?.field(frame: rect, size: size, leadingInset: inset, layer: MenuScene.content) != true {
+          if controls?.field(ctx, frame: rect, size: size, leadingInset: inset, layer: MenuScene.content) != true {
             _ = ctx.textEditor(id: HitID.commandField, rect: rect, state: state.commandQuery, placeholder: "Find a command",
                                role: .regular, fontSizePt: size, multiline: false, isFocused: false, drawsField: false,
-                               axRole: .textField, leadingInsetPt: inset, layer: MenuScene.content, zOrder: MenuScene.zOrder + 1)
+                               axRole: .textField, leadingInsetPt: inset, layer: MenuScene.content, zOrder: MenuScene.zOrder + 1,
+                               colors: Theme.fieldColors(ctx))
           }
         }
       }
