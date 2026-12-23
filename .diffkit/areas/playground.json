@@ -9,7 +9,7 @@
     "Sources/SubstrateCore/Dial/**",
     "Sources/SubstrateCore/Tokens/**",
     "Sources/SubstrateCore/Glass/**",
-    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,GlassStory,StageZoom}.swift",
+    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,GlassStory,GlassCanvas,StageZoom}.swift",
     "Sources/SubstrateCore/Resources/{component-tokens,glass-presets}.json"
   ],
   "flow": [
@@ -49,7 +49,7 @@
     },
     {
       "name": "Liquid Glass",
-      "summary": "Glass pieces are tuned and dragged over a chosen backdrop."
+      "summary": "Named glass presets are tuned on the app's own controls over a chosen backdrop."
     },
     {
       "name": "Undo and compare",

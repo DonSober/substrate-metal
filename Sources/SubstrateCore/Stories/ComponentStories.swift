@@ -101,6 +101,7 @@ final class SelectionBarStory: ComponentStory {
   private var hover = HoverFades()
   private var layout: SelectionBarLayout?
   private var lastPress: String?
+  let glassSurfaces: [GlassSurface] = [.selectionBar, .selectionButtons]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -185,13 +186,14 @@ final class SearchFieldStory: ComponentStory {
   private var text = ""
   private var focused = false
   private lazy var search = SearchControl(
-    ui: env.ui, id: "story.searchField",
+    ui: env.ui, id: "\(env.idPrefix)story.searchField",
     text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in text = new }),
     isFocused: { [unowned self] in focused },
     focusChanged: { [unowned self] in focused = $0 })
   private var width: CGFloat = 320
   private var backdrop = StoryBackdrop.canvas
   private var field: CGRect = .zero
+  let glassSurfaces: [GlassSurface] = [.searchField]
 
   init(_ env: StoryEnvironment) { self.env = env }
 

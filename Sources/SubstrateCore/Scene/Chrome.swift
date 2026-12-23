@@ -12,6 +12,21 @@ enum Chrome {
                 border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, layer: layer)
   }
 
+  /// The house under a group of buttons: glass, or the web's darker tray. Returns the layer what
+  /// lies on it must be drawn on.
+  @discardableResult
+  static func tray(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface, glass style: GlassSurface,
+                   layer: RenderLayer = .baseChrome) -> RenderLayer {
+    switch surface {
+    case .web:
+      tray(ctx, rect, layer: layer)
+      return layer
+    case .glass:
+      glass(ctx, rect, radius: min(PeriodBarMetrics.trayRadius, rect.height / 2), style: style.style)
+      return .glassChrome
+    }
+  }
+
   /// A raised pill: white at 40%, a hairline inside, a faint shadow under (`--pill-bg`).
   static func pill(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     guard rect.width > 0.5, opacity > 0.002 else { return }
@@ -29,56 +44,49 @@ enum Chrome {
   /// its own layer, so content drawn beneath it would sit under the glass.
   @discardableResult
   static func buttonFace(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface,
-                         opacity: Float = 1, layer: RenderLayer = .baseChrome) -> RenderLayer {
+                         glass: GlassSurface, opacity: Float = 1, layer: RenderLayer = .baseChrome) -> RenderLayer {
     switch surface {
     case .web:
       pill(ctx, rect, opacity: opacity, layer: layer)
       return layer
     case .glass:
-      return glassFaces(ctx, [rect], opacity: opacity)
+      return glassFaces(ctx, [rect], surface: glass, onHouse: true, opacity: opacity)
     }
   }
 
-  /// The pill preset's fallback: clear Liquid Glass, as the system draws top-level controls
-  /// (`frost` 0: the page shows through sharp, refracted at the rims).
-  static let glassFrost: Float = 0
-  /// How close two faces of one group must come to flow into each other (the smooth-minimum
-  /// radius). Two shapes join once their gap is under half of this, so the pager's buttons, 3 pt
-  /// apart, lean toward each other without merging at rest.
-  static let glassBlend: Float = 5
-  /// The pill preset's fallback tint: white at 33% strength over the glass's face.
-  static let glassTint = SIMD4<Float>(1, 1, 1, 0.33)
-  /// Two stacked shadows, black at 2%: `0 1px 1px` and `1px 3px 4px` (in points).
-  static let glassShadows = [
-    LiquidFieldShadow(color: SIMD4(0, 0, 0, 0.02), offsetPt: SIMD2(0, 1), blurPt: 1),
-    LiquidFieldShadow(color: SIMD4(0, 0, 0, 0.02), offsetPt: SIMD2(1, 3), blurPt: 4),
-  ]
-  /// Room around a field for its shadows (offset plus three σ) and rim.
-  private static let glassOutset: CGFloat = 12
+  /// The pill preset's built-in values: clear Liquid Glass, as the system draws top-level controls
+  /// (`frost` 0: the page shows through sharp, refracted at the rims), with white at 33% strength
+  /// over its face.
+  nonisolated static let glassFrost: Float = 0
+  nonisolated static let glassTint = SIMD4<Float>(1, 1, 1, 0.33)
 
-  /// The lower of the two glass surfaces (`GlassPreset.house`): holds pills, and opens into a panel
-  /// of rows. It casts no shadow of its own; a floating one draws its own under it.
-  static func glassHouse(_ ctx: RenderContext, _ rect: CGRect, radius: CGFloat = PeriodBarMetrics.trayRadius,
-                         opacity: Float = 1, layer: RenderLayer = .glassChrome) {
-    ctx.addLiquidGlass(rect, radiusPt: Float(radius), material: GlassPreset.house.material, opacity: opacity, layer: layer)
+  /// One rounded rect of glass in `style`, with its shadows at `shadows` strength.
+  static func glass(_ ctx: RenderContext, _ rect: CGRect, radius: CGFloat = PeriodBarMetrics.trayRadius,
+                    style: GlassStyle, opacity: Float = 1, shadows: Float = 1, layer: RenderLayer = .glassChrome) {
+    ctx.addLiquidGlass(rect, radiusPt: Float(radius), material: style.material, shadows: style.fieldShadows(shadows),
+                       opacity: opacity, layer: layer)
   }
 
-  /// Buttons that share one piece of liquid glass (`GlassPreset.pill`): a smooth-minimum field over their capsules,
+  /// Buttons that share one piece of liquid glass: a smooth-minimum field over their capsules,
   /// so neighbours flow together as they near each other. Returns the layer their labels and
-  /// icons go on (glass composites on its own). `onHouse`: they lie on a `glassHouse`, which
-  /// they then refract along with the page.
+  /// icons go on (glass composites on its own). `onHouse`: they lie on another piece of glass,
+  /// which they then refract along with the page.
   @discardableResult
-  static func glassFaces(_ ctx: RenderContext, _ rects: [CGRect], onHouse: Bool = false,
+  static func glassFaces(_ ctx: RenderContext, _ rects: [CGRect], surface: GlassSurface, onHouse: Bool = false,
                          opacity: Float = 1, layer: RenderLayer = .glassChrome) -> RenderLayer {
     let faces = rects.filter { $0.width > 0.5 && $0.height > 0.5 }
     guard let first = faces.first, opacity > 0.002 else { return layer }
+    let style = surface.style, shadows = style.fieldShadows()
     let shapes = faces.map { r in
       (centerPt: SIMD2<Float>(Float(r.midX), Float(r.midY)), halfSizePt: SIMD2<Float>(Float(r.width / 2), Float(r.height / 2)),
        radiusPt: Float(min(r.width, r.height) / 2), angleRad: Float(0))
     }
-    let bounds = faces.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -glassOutset, dy: -glassOutset)
-    ctx.addLiquidField(boundsPt: bounds, shapes: shapes, smoothKPt: glassBlend, shadows: glassShadows,
-                       material: GlassPreset.pill.material, raised: onHouse, opacity: opacity, layer: layer)
+    // Room for each shadow (its offset plus three σ) and the rim.
+    let reach = shadows.map { max(abs($0.offsetPt.x), abs($0.offsetPt.y)) + $0.blurPt * 1.5 }.max() ?? 0
+    let outset = max(12, CGFloat(reach) + 2)
+    let bounds = faces.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -outset, dy: -outset)
+    ctx.addLiquidField(boundsPt: bounds, shapes: shapes, smoothKPt: max(0.01, style.merge), shadows: shadows,
+                       material: style.material, raised: onHouse, opacity: opacity, layer: layer)
     return layer
   }
 

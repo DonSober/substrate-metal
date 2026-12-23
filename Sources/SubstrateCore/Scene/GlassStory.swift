@@ -6,22 +6,6 @@ import ZeroKitCore
 import ZeroKitUIAdapter
 import ZeroKitUI
 
-/// One piece of glass on the Liquid Glass story's stage: a rounded rect of liquid glass in a
-/// preset's material, dragged freely over the backdrop.
-struct GlassElement: Equatable {
-  let id: Int
-  var preset: GlassPreset
-  /// Centre, from the stage's top-left (pt).
-  var center: CGPoint
-  var size: CGSize
-  var radius: CGFloat
-
-  func rect(in stage: CGRect) -> CGRect {
-    CGRect(x: stage.minX + center.x - size.width / 2, y: stage.minY + center.y - size.height / 2,
-           width: size.width, height: size.height)
-  }
-}
-
 /// An OKLCH colour the backdrop controls edit.
 struct LabColor: Equatable {
   var l: Double
@@ -223,13 +207,11 @@ struct MaterialStage {
   @MainActor static let knobs: [String: MaterialKnob] = Dictionary(uniqueKeysWithValues: all.flatMap(\.knobs).map { ($0.id, $0) })
 }
 
-/// The Liquid Glass story: any number of glass elements over an editable backdrop, the material
-/// of each preset tuned by stage in a DialKit panel, Save writing `glass-presets.json`. Glass is
-/// judged by what it does to what's behind it, so the backdrop (colour, gradient, image, text) is
-/// as editable as the glass, and every element can be dragged anywhere over it.
-///
-/// Pills are raised glass: over a house they refract it along with the backdrop. Elements of the
-/// same preset don't refract each other.
+/// The Liquid Glass story: the app's glass controls, working, over an editable backdrop, and the
+/// named presets they're drawn in, tuned in a DialKit panel. Save writes `glass-presets.json`.
+/// Which surface uses which preset is picked in each component's own story. Glass is judged by what
+/// it does to what's behind it, so the backdrop (colour, gradient, image, text) is as editable as
+/// the glass, and Option-drag moves a component anywhere over it.
 @MainActor
 final class GlassStory {
   nonisolated static let sampleCopy = """
@@ -239,12 +221,11 @@ final class GlassStory {
     INV-2041 · Northwind Studio · $12,480.00 · Due Jan 15
     """
 
-  private(set) var elements: [GlassElement] = []
-  private var nextID = 0
-  private(set) var selected: Int?
-  var editing: GlassPreset = .house
+  let items: [GlassCanvasItem]
+  /// The preset the panel edits.
+  var editing = GlassPreset.house.id
   private var backdrop = LabBackdrop()
-  private var openFolders: Set<String> = ["glass", "backdrop", "refraction"]
+  private var openFolders: Set<String> = ["presets", "backdrop", "refraction", "shadows"]
   private var status: String?
 
   /// Opens a file chooser for an image and calls back with its URL (set by the platform layer).
@@ -253,20 +234,30 @@ final class GlassStory {
   var copy: ((String) -> Void)?
   private var pendingImage: URL?
 
-  // Text editing (the backdrop's copy).
-  private(set) var isEditingText = false
+  // Text editing (the backdrop's copy, and a preset's name).
+  private var editsCopy = false
+  private var editsName = false
+  var isEditingText: Bool { editsCopy || editsName }
   private let ui: ZeroKitRenderer
   private lazy var copyField = FieldControl(
     ui: ui, id: "gl.copyText", label: "Backdrop text", placeholder: "Backdrop text",
     text: Control(get: { [unowned self] in backdrop.text.text }, set: { [unowned self] new, _ in backdrop.text.setText(new) }),
-    isFocused: { [unowned self] in isEditingText },
-    focusChanged: { [unowned self] in isEditingText = $0 })
+    isFocused: { [unowned self] in editsCopy },
+    focusChanged: { [unowned self] in editsCopy = $0 })
+  private lazy var nameField = FieldControl(
+    ui: ui, id: "gl.name", label: "Preset name", placeholder: "Preset name",
+    text: Control(get: { [unowned self] in library.preset(editing)?.name ?? "" },
+                  set: { [unowned self] new, _ in library.rename(editing, to: new) }),
+    isFocused: { [unowned self] in editsName },
+    focusChanged: { [unowned self] in editsName = $0 })
 
   // Pointer.
   private var pointer: CGPoint?
   private(set) var hits: [DialHit] = []
   private var panelControls: PanelControls?
-  private var dragging: (index: Int, grab: CGPoint)?
+  private var moving: (item: GlassCanvasItem, grab: CGSize)?
+  /// A press on the canvas, held: its components hear of the drag.
+  private var holdsCanvas = false
   private static let panelID = "gl.panel"
   private var lastStage: CGRect = .zero
   /// The stage's zoom, from the last draw.
@@ -278,26 +269,21 @@ final class GlassStory {
   private let entry: DialEntry
 
   private let settings: StageSettings
+  private let library = GlassPresetLibrary.shared
 
-  init(help: DialHelp, entry: DialEntry, settings: StageSettings, ui: ZeroKitRenderer) {
-    self.ui = ui
+  init(help: DialHelp, entry: DialEntry, settings: StageSettings, env: StoryEnvironment) {
+    ui = env.ui
     self.settings = settings
     self.entry = entry
     self.help = help
-    // Over the copy, so the first thing on the stage is text being bent.
-    add(.house, center: CGPoint(x: 0.30, y: 0.13), size: CGSize(width: 300, height: 140), radius: 28)
-    add(.pill, center: CGPoint(x: 0.66, y: 0.23), size: CGSize(width: 140, height: 44), radius: 22)
-    add(.pill, center: CGPoint(x: 0.80, y: 0.10), size: CGSize(width: 44, height: 44), radius: 22)
-    selected = 0
+    items = GlassCanvasItem.all(env)
   }
 
-  /// `center` as a fraction of the stage, resolved on the first draw.
-  private var unplaced: Set<Int> = []
-
-  private func add(_ preset: GlassPreset, center: CGPoint, size: CGSize, radius: CGFloat) {
-    elements.append(GlassElement(id: nextID, preset: preset, center: center, size: size, radius: radius))
-    unplaced.insert(nextID)
-    nextID += 1
+  /// The preset being edited, or the house once it's gone (deleted, or undone).
+  private var preset: GlassPreset {
+    if let preset = library.preset(editing) { return preset }
+    editing = GlassPreset.house.id
+    return library.preset(editing) ?? .house
   }
 
   // MARK: Layout
@@ -323,19 +309,23 @@ final class GlassStory {
     let stage = stage(in: area)
     lastStage = stage
     self.zoom = zoom
-    for i in elements.indices where unplaced.contains(elements[i].id) {
-      elements[i].center = CGPoint(x: (elements[i].center.x * stage.width).rounded(),
-                                   y: (elements[i].center.y * stage.height).rounded())
-      unplaced.remove(elements[i].id)
-    }
+    items.forEach { $0.place(in: stage) }
     if let url = pendingImage {
       pendingImage = nil
       loadImage(url, device: ctx.atlas.device)
     }
     zoom.draw(ctx, in: stage) {
       drawBackdrop(ctx, stage)
-      settings.draw(ctx) { drawGlass(ctx, stage) }
+      settings.draw(ctx) {
+        ctx.withClip(stage) {
+          let pointer = canvasPoint(self.pointer)
+          for item in items where item.isShown { item.story.draw(in: ctx, stage: item.stage(in: stage), pointer: pointer) }
+        }
+      }
     }
+    let note = "Option-drag to move a component"
+    _ = ctx.drawText(note, xPt: Float((stage.midX - ctx.atlas.measureWidth(text: note, role: .systemMedium, sizePt: 12) / 2).rounded()), yPt: DialStyle.top(centringCapsOn: stage.maxY - 16, size: 12, scale: CGFloat(ctx.scale)),
+                     role: .systemMedium, sizePt: 12, color: DialStyle.textSecondary, layer: .overlay)
     let hovered = pointer.flatMap { p in hits.last(where: { $0.rect.contains(p) })?.id }
     hits = drawPanel(ctx, self.panel(in: area), hovered: hovered)
   }
@@ -390,63 +380,86 @@ final class GlassStory {
     }
   }
 
-  private func drawGlass(_ ctx: RenderContext, _ stage: CGRect) {
-    for (i, element) in elements.enumerated() {
-      let r = element.rect(in: stage)
-      let radius = Float(min(element.radius, min(r.width, r.height) / 2))
-      let shape = (centerPt: SIMD2<Float>(Float(r.midX), Float(r.midY)),
-                   halfSizePt: SIMD2<Float>(Float(r.width / 2), Float(r.height / 2)), radiusPt: radius,
-                   angleRad: Float(0))
-      ctx.addLiquidField(boundsPt: r.insetBy(dx: -14, dy: -14), shapes: [shape], smoothKPt: Chrome.glassBlend,
-                         shadows: Chrome.glassShadows, material: element.preset.material,
-                         raised: element.preset == .pill, clipPt: stage,
-                         layer: .glassChrome)
-      ctx.registerHit(HitRegion(id: "gl.element.\(element.id)", rectPt: r, clipRectPt: stage, zOrder: 5,
-                                role: .button, label: "\(element.preset.label) glass \(i + 1)", isSelected: selected == i))
-      if selected == i {
-        // A quiet ring just outside the selected element, over the glass.
-        // The same size on screen at any zoom.
-        let gap = 4 / CGFloat(ctx.zoom)
-        ctx.addRect(r.insetBy(dx: -gap, dy: -gap), radiusPt: radius + Float(gap), fill: .zero, border: DialStyle.focus,
-                    borderWidthPt: 1 / ctx.zoom, opacity: 0.7, clipPt: stage, layer: .overlay)
-      }
-    }
-  }
-
   private func drawPanel(_ ctx: RenderContext, _ rect: CGRect, hovered: String?) -> [DialHit] {
     DialBuilder.card(ctx, rect)
     let clip = help.content(of: rect)
     var rows: [DialHit] = []
     var drawn: [DialControl] = []
-    var fieldRect: CGRect?
+    let preset = preset
     panelControls!.scroll(ctx, Self.panelID, box: clip) { offset in
       let b = DialBuilder(ctx: ctx, x: rect.minX + DialStyle.insetX, width: rect.width - DialStyle.insetX * 2,
                           top: rect.minY + 4 - offset, clip: clip, hovered: hovered, panel: panelControls!,
                           entry: entry, help: PanelHelp.glass)
       let start = b.y
       ctx.withClip(clip) {
-        b.title("Liquid Glass", note: "\(elements.count) glass")
+        b.title("Liquid Glass", note: "\(library.presets.count) presets")
         b.buttons([(id: "gl.save", label: "Save", style: .primary), (id: "gl.copy", label: "Copy", style: .plain),
                    (id: "gl.reset", label: "Reset", style: .plain)])
         if let status { b.note(status) }
 
-        if b.folder("gl.folder.glass", "Glass", open: openFolders.contains("glass")) {
-          b.buttons([(id: "gl.add.house", label: "Add house", style: .plain),
-                     (id: "gl.add.pill", label: "Add pill", style: .plain),
-                     (id: "gl.remove", label: "Remove", style: .plain)])
-          for (i, e) in elements.enumerated() {
-            b.listRow("gl.select.\(i)", "\(e.preset.label) \(i + 1)",
-                      detail: "\(Int(e.size.width))×\(Int(e.size.height))", selected: selected == i, modified: false)
+        if b.folder("gl.folder.presets", "Presets", open: openFolders.contains("presets")) {
+          for p in library.presets {
+            let uses = GlassSurface.allCases.count { library.presetID(for: $0) == p.id }
+            b.listRow("gl.select.\(p.id)", p.name, detail: "\(uses) \(uses == 1 ? "surface" : "surfaces")",
+                      selected: p.id == preset.id, modified: library.isUnsaved(p.id))
           }
-          if let i = selected, elements.indices.contains(i) {
-            let e = elements[i]
-            b.segmented("gl.preset", "Preset", options: GlassPreset.allCases.map(\.label),
-                        selected: GlassPreset.allCases.firstIndex(of: e.preset) ?? 0)
-            b.slider("gl.width", "Width", value: e.size.width, range: 16...600, step: 1) { "\(Int($0)) pt" }
-            b.slider("gl.height", "Height", value: e.size.height, range: 16...400, step: 1) { "\(Int($0)) pt" }
-            b.slider("gl.radius", "Radius", value: min(e.radius, min(e.size.width, e.size.height) / 2),
-                     range: 0...200, step: 0.5) { String(format: "%.1f pt", $0) }
+          b.buttons([(id: "gl.new", label: "Duplicate", style: .plain),
+                     (id: "gl.delete", label: "Delete", style: preset.isBuiltIn ? .disabled : .plain),
+                     (id: "gl.resetPreset", label: "Revert", style: .plain)])
+          if !preset.isBuiltIn { drawField(nameField, in: b.reserve("gl.name", height: 28), clip: clip, multiline: false) }
+          else { editsName = false }
+        }
+
+        let style = preset.style, m = style.material
+        b.caption("Material")
+        b.slider("gl.frostMacro", "Frost", value: Double(m.frost.x), range: 0...1, step: 0.01) {
+          String(format: "%.2f", $0)
+        }
+        for stage in MaterialStage.all {
+          if b.folder("gl.folder.\(stage.key)", stage.title, open: openFolders.contains(stage.key)) {
+            for knob in stage.knobs {
+              let v = Double(m[keyPath: knob.row][knob.lane])
+              b.slider(knob.id, knob.label, value: v, range: knob.range, step: knob.step) { v in
+                knob.step >= 1 ? "\(Int(v.rounded()))" : knob.step >= 0.1 ? String(format: "%.1f", v)
+                  : knob.step >= 0.01 ? String(format: "%.2f", v) : String(format: "%.3f", v)
+              }
+            }
+            if stage.key == "refraction" {
+              b.segmented("gl.fringes", "Fringes", options: ["Spectrum", "Warm/cool"], selected: m.dispersionStyle.rawValue)
+            }
+            if stage.key == "bevel" {
+              let angle = atan2(Double(m.bevelAxis.x), Double(-m.bevelAxis.y)) * 180 / .pi
+              b.slider("gl.lightAngle", "Light from", value: angle, range: -180...180, step: 1) { "\(Int($0.rounded()))°" }
+            }
           }
+        }
+
+        if b.folder("gl.folder.shadows", "Drop shadows", open: openFolders.contains("shadows")) {
+          for (i, shadow) in style.shadows.enumerated() {
+            b.caption("Shadow \(i + 1)")
+            for knob in ShadowKnob.all {
+              b.slider("gl.shadow.\(i).\(knob.key)", knob.label, value: Double(shadow[keyPath: knob.path]),
+                       range: knob.range, step: knob.step) { String(format: knob.step >= 0.5 ? "%.1f" : "%.3f", $0) }
+            }
+            b.buttons([(id: "gl.removeShadow.\(i)", label: "Remove shadow \(i + 1)", style: .plain)])
+          }
+          if style.shadows.count < GlassStyle.maxShadows {
+            b.buttons([(id: "gl.addShadow", label: "Add shadow", style: .plain)])
+          } else {
+            b.note("Glass casts two shadows at most.")
+          }
+        }
+        if b.folder("gl.folder.merge", "Merging", open: openFolders.contains("merge")) {
+          b.slider("gl.merge", "Merge distance", value: Double(style.merge), range: 0...40, step: 0.5) {
+            String(format: "%.1f pt", $0)
+          }
+        }
+
+        if b.folder("gl.folder.canvas", "Canvas", open: openFolders.contains("canvas")) {
+          for item in items {
+            b.segmented("gl.show.\(item.id)", item.name, options: ["Off", "On"], selected: item.isShown ? 1 : 0)
+          }
+          b.buttons([(id: "gl.arrange", label: "Put back", style: .plain)])
           b.segmented("gl.reduceTransparency", "Reduce transparency", options: ["Off", "On"],
                       selected: settings.reduceTransparency ?? ctx.reduceTransparency ? 1 : 0)
         }
@@ -462,7 +475,7 @@ final class GlassStory {
           b.caption("Text")
           b.segmented("gl.text", "Show", options: ["Off", "On"], selected: bd.showsText ? 1 : 0)
           if bd.showsText {
-            fieldRect = b.reserve("gl.copyText", height: 96)
+            drawField(copyField, in: b.reserve("gl.copyText", height: 96), clip: clip, multiline: true)
             b.slider("gl.textSize", "Size", value: bd.textSize, range: 8...120, step: 1) { "\(Int($0)) pt" }
             b.segmented("gl.weight", nil, options: LabBackdrop.weights.map(\.label), selected: bd.textWeight)
             b.slider("gl.leading", "Line height", value: bd.textLineHeight, range: 0.9...2.5, step: 0.05) {
@@ -484,35 +497,6 @@ final class GlassStory {
           }
         }
 
-        let preset = editing
-        let m = preset.material
-        let modified = GlassPresetLibrary.shared.isModified(preset)
-        b.caption("Material")
-        b.segmented("gl.editing", nil, options: GlassPreset.allCases.map { p in
-          GlassPresetLibrary.shared.isUnsaved(p) ? "\(p.label) •" : p.label
-        }, selected: GlassPreset.allCases.firstIndex(of: preset) ?? 0)
-        b.slider("gl.frostMacro", "Frost", value: Double(m.frost.x), range: 0...1, step: 0.01) {
-          String(format: "%.2f", $0)
-        }
-        if modified { b.buttons([(id: "gl.resetPreset", label: "Reset \(preset.label)", style: .plain)]) }
-        for stage in MaterialStage.all {
-          if b.folder("gl.folder.\(stage.key)", stage.title, open: openFolders.contains(stage.key)) {
-            for knob in stage.knobs {
-              let v = Double(m[keyPath: knob.row][knob.lane])
-              b.slider(knob.id, knob.label, value: v, range: knob.range, step: knob.step) { v in
-                knob.step >= 1 ? "\(Int(v.rounded()))" : knob.step >= 0.1 ? String(format: "%.1f", v)
-                  : knob.step >= 0.01 ? String(format: "%.2f", v) : String(format: "%.3f", v)
-              }
-            }
-            if stage.key == "refraction" {
-              b.segmented("gl.fringes", "Fringes", options: ["Spectrum", "Warm/cool"], selected: m.dispersionStyle.rawValue)
-            }
-            if stage.key == "bevel" {
-              let angle = atan2(Double(m.bevelAxis.x), Double(-m.bevelAxis.y)) * 180 / .pi
-              b.slider("gl.lightAngle", "Light from", value: angle, range: -180...180, step: 1) { "\(Int($0.rounded()))°" }
-            }
-          }
-        }
         b.space(4)
       }
       rows = b.hits
@@ -521,17 +505,20 @@ final class GlassStory {
     }
     help.draw(ctx, panel: rect, controls: drawn, pointer: pointer, pressed: panelControls!.isDragging)
 
-    // The copy's text field, over its reserved row.
-    if let field = fieldRect, field.intersects(clip) {
-      let style = TextEditorStyle {
-        $0.font = .systemRegular
-        $0.fontSizePt = 12
-      }
-      copyField.draw(frame: field, style: style, clip: clip, multiline: true)
-    } else {
-      isEditingText = false
-    }
     return rows
+  }
+
+  /// A text field in the panel. Drawn inside the panel's scroll area, so presses reach it.
+  private func drawField(_ field: FieldControl, in frame: CGRect, clip: CGRect, multiline: Bool) {
+    guard frame.intersects(clip) else {
+      if field === copyField { editsCopy = false } else { editsName = false }
+      return
+    }
+    let style = TextEditorStyle {
+      $0.font = .systemRegular
+      $0.fontSizePt = 12
+    }
+    field.draw(frame: frame, style: style, clip: clip, multiline: multiline)
   }
 
   private func colorSliders(_ b: DialBuilder, _ id: String, _ c: LabColor, label: String) {
@@ -575,28 +562,36 @@ final class GlassStory {
 
   // MARK: Input
 
+  /// A canvas point in the components' own space, if it's on the canvas.
+  private func canvasPoint(_ point: CGPoint?) -> CGPoint? {
+    point.flatMap { lastStage.contains($0) ? zoom?.content($0) ?? $0 : nil }
+  }
+
+  private var shown: [GlassCanvasItem] { items.filter(\.isShown) }
+
   func pointerMoved(to point: CGPoint?) -> Bool {
     let before = pointer
     pointer = point
+    for item in shown { item.story.pointerMoved(to: canvasPoint(point)) }
     return before != point
+  }
+
+  /// Option held: takes hold of the component under the pointer. Returns whether there is one.
+  func beginMove(at point: CGPoint) -> Bool {
+    guard let p = canvasPoint(point), let item = shown.last(where: { $0.bounds(in: lastStage).contains(p) })
+    else { return false }
+    let bounds = item.bounds(in: lastStage)
+    moving = (item, CGSize(width: p.x - bounds.midX, height: p.y - bounds.midY))
+    return true
   }
 
   /// Returns whether the press landed on the story.
   func pointerDown(at point: CGPoint, in area: CGRect) -> Bool {
     pointer = point
-    let stage = stage(in: area)
-    if stage.contains(point) {
-      let screen = point
-      let point = zoom?.content(point) ?? point
-      if let i = elements.indices.reversed().first(where: { elements[$0].rect(in: stage).contains(point) }) {
-        selected = i
-        editing = elements[i].preset
-        let r = elements[i].rect(in: stage)
-        dragging = (i, CGPoint(x: point.x - r.midX, y: point.y - r.midY))
-      } else {
-        selected = nil
-        if zoom?.isZoomed == true { panning = screen }
-      }
+    if let p = canvasPoint(point) {
+      holdsCanvas = true
+      for item in shown { item.story.press(at: p) }
+      if zoom?.isZoomed == true, !shown.contains(where: { $0.bounds(in: lastStage).contains(p) }) { panning = point }
     }
     return area.contains(point)
   }
@@ -608,56 +603,77 @@ final class GlassStory {
       zoom?.pan(dx: from.x - point.x, dy: from.y - point.y)
       return
     }
-    if let (i, grab) = dragging, elements.indices.contains(i) {
+    let p = zoom?.content(point) ?? point
+    if let (item, grab) = moving {
       let s = lastStage
-      let point = zoom?.content(point) ?? point
-      // Whole points at 100%, finer the closer the view.
-      let grid = zoom?.factor.rounded(.down) ?? 1
-      // The centre stays on the stage, so an element can't be lost off its edge.
-      let x = min(max(point.x - grab.x, s.minX), s.maxX) - s.minX
-      let y = min(max(point.y - grab.y, s.minY), s.maxY) - s.minY
-      elements[i].center = CGPoint(x: (x * grid).rounded() / grid, y: (y * grid).rounded() / grid)
-      return
+      // The centre stays on the canvas, so a component can't be lost off its edge.
+      item.center = CGPoint(x: (min(max(p.x - grab.width, s.minX), s.maxX) - s.minX).rounded(),
+                            y: (min(max(p.y - grab.height, s.minY), s.maxY) - s.minY).rounded())
+    } else if holdsCanvas {
+      for item in shown { item.story.dragged(to: p) }
     }
   }
 
   func pointerUp(at point: CGPoint) {
-    dragging = nil
+    if holdsCanvas { for item in shown { item.story.released() } }
+    holdsCanvas = false
+    moving = nil
     panning = nil
+  }
+
+  /// A key for the components. Returns whether one used it.
+  func key(_ event: KeyEvent) -> Bool {
+    // While one is being typed into, the others' shortcuts stay out of it.
+    let listening = ui.activeEditor == nil ? shown : shown.filter { $0.story is SearchFieldStory }
+    return listening.contains { $0.story.key(event) }
+  }
+
+  func advance(dtMs: Double) -> Bool {
+    shown.reduce(false) { $1.story.advance(dtMs: dtMs) || $0 }
+  }
+
+  func tokensChanged() { items.forEach { $0.story.tokensChanged() } }
+  func leave() {
+    endEditingText()
+    items.forEach { $0.story.leave() }
   }
 
   // MARK: Text
 
-  func endEditingText() { isEditingText = false }
+  func endEditingText() {
+    editsCopy = false
+    editsName = false
+  }
 
   // MARK: Controls
 
   /// A slider dragged or typed into.
   func setSlider(_ id: String, to v: Double) {
+    let target = preset.id
+    status = nil
     if let knob = MaterialStage.knobs[id] {
-      GlassPresetLibrary.shared.update(editing) { $0[keyPath: knob.row][knob.lane] = Float(v) }
-      status = nil
+      library.update(target) { $0.material[keyPath: knob.row][knob.lane] = Float(v) }
       return
     }
-    if let i = selected, elements.indices.contains(i) {
-      switch id {
-      case "gl.width": elements[i].size.width = v; return
-      case "gl.height": elements[i].size.height = v; return
-      case "gl.radius": elements[i].radius = v; return
-      default: break
+    if id.hasPrefix("gl.shadow.") {
+      let parts = id.split(separator: ".")
+      guard parts.count == 4, let i = Int(parts[2]), let knob = ShadowKnob.all.first(where: { $0.key == parts[3] })
+      else { return }
+      library.update(target) {
+        guard $0.shadows.indices.contains(i) else { return }
+        $0.shadows[i][keyPath: knob.path] = Float(v)
       }
+      return
     }
     switch id {
-    case "gl.frostMacro":
-      GlassPresetLibrary.shared.update(editing) { $0.setFrost(Float(v)) }
-      status = nil
+    case "gl.merge": library.update(target) { $0.merge = Float(v) }
+    case "gl.frostMacro": library.update(target) { $0.material.setFrost(Float(v)) }
     case "gl.lightAngle":
       let rad = v * .pi / 180
-      GlassPresetLibrary.shared.update(editing) {
-        $0.bevelAxis.x = Float(sin(rad))
-        $0.bevelAxis.y = Float(-cos(rad))
+      library.update(target) {
+        $0.material.bevelAxis.x = Float(sin(rad))
+        $0.material.bevelAxis.y = Float(-cos(rad))
       }
-      status = nil
     case "gl.textSize": backdrop.textSize = v
     case "gl.leading": backdrop.textLineHeight = v
     case "gl.imgScale": backdrop.imageScale = v
@@ -678,14 +694,13 @@ final class GlassStory {
   }
 
   func choose(_ i: Int, of id: String) {
+    if id.hasPrefix("gl.show.") {
+      items.first { "gl.show.\($0.id)" == id }?.isShown = i == 1
+      return
+    }
     switch id {
-    case "gl.preset":
-      guard let s = selected, elements.indices.contains(s) else { return }
-      elements[s].preset = GlassPreset.allCases[i]
-      editing = elements[s].preset
-    case "gl.editing": editing = GlassPreset.allCases[i]
     case "gl.fringes":
-      GlassPresetLibrary.shared.update(editing) { $0.dispersionStyle = GlassMaterial.DispersionStyle(rawValue: i) ?? .spectrum }
+      library.update(preset.id) { $0.material.dispersionStyle = GlassMaterial.DispersionStyle(rawValue: i) ?? .spectrum }
       status = nil
     case "gl.base": backdrop.base = LabBackdrop.Base(rawValue: i) ?? .solid
     case "gl.axis": backdrop.axis = i
@@ -698,56 +713,85 @@ final class GlassStory {
 
   func press(_ id: String) {
     if id.hasPrefix("gl.folder.") {
-      let key = String(id.dropFirst("gl.folder.".count))
-      if openFolders.contains(key) { openFolders.remove(key) } else { openFolders.insert(key) }
+      openFolders.formSymmetricDifference([String(id.dropFirst("gl.folder.".count))])
       return
     }
-    if id.hasPrefix("gl.select."), let i = Int(id.dropFirst("gl.select.".count)), elements.indices.contains(i) {
-      selected = i
-      editing = elements[i].preset
+    if id.hasPrefix("gl.select.") {
+      editsName = false
+      editing = String(id.dropFirst("gl.select.".count))
+      return
+    }
+    if id.hasPrefix("gl.removeShadow."), let i = Int(id.dropFirst("gl.removeShadow.".count)) {
+      library.update(preset.id) { if $0.shadows.indices.contains(i) { $0.shadows.remove(at: i) } }
+      status = nil
       return
     }
     switch id {
-    case "gl.add.house", "gl.add.pill":
-      let preset: GlassPreset = id == "gl.add.house" ? .house : .pill
-      let size = preset == .house ? CGSize(width: 260, height: 120) : CGSize(width: 120, height: 40)
-      let offset = CGFloat(elements.count % 5) * 16
-      elements.append(GlassElement(id: nextID, preset: preset,
-                                   center: CGPoint(x: (lastStage.width / 2 + offset).rounded(),
-                                                   y: (lastStage.height / 2 + offset).rounded()),
-                                   size: size, radius: preset == .house ? 26 : 20))
-      nextID += 1
-      selected = elements.count - 1
-      editing = preset
-    case "gl.remove":
-      guard let i = selected, elements.indices.contains(i) else { return }
-      elements.remove(at: i)
-      selected = elements.isEmpty ? nil : min(i, elements.count - 1)
+    case "gl.addShadow":
+      library.update(preset.id) {
+        if $0.shadows.count < GlassStyle.maxShadows { $0.shadows.append(GlassShadow(y: 8, blur: 24, opacity: 0.12)) }
+      }
+      status = nil
+    case "gl.new":
+      if let new = library.duplicate(preset.id) {
+        editing = new
+        status = "Assign it in a component's Glass folder."
+      }
+    case "gl.delete":
+      editsName = false
+      library.delete(preset.id)
+      editing = GlassPreset.house.id
+      status = nil
+    case "gl.arrange":
+      for item in items {
+        item.center = item.home
+        item.isPlaced = false
+      }
     case "gl.image.choose":
       chooseImage? { [weak self] url in self?.pendingImage = url }
     case "gl.image.clear":
       backdrop.image = nil
       backdrop.imageName = nil
     case "gl.resetPreset":
-      GlassPresetLibrary.shared.reset(editing)
+      library.reset(preset.id)
       status = nil
     case "gl.save":
       do {
-        try GlassPresetLibrary.shared.save()
+        try library.save()
         status = "Saved to glass-presets.json"
       } catch {
         status = "Couldn't save: \(error.localizedDescription)"
       }
     case "gl.copy":
-      if let data = try? GlassPresetLibrary.shared.encoded(), let json = String(data: data, encoding: .utf8) {
+      if let data = try? library.encoded(), let json = String(data: data, encoding: .utf8) {
         copy?(json)
         status = "Copied the presets as JSON."
       }
     case "gl.reset":
-      for preset in GlassPreset.allCases { GlassPresetLibrary.shared.reset(preset) }
+      for preset in GlassPreset.builtIns { library.reset(preset.id) }
       status = nil
     default:
       break
     }
   }
+}
+
+/// One tunable value of a drop shadow.
+struct ShadowKnob {
+  let key: String
+  let label: String
+  let path: WritableKeyPath<GlassShadow, Float>
+  let range: ClosedRange<Double>
+  let step: Double
+  let help: String
+
+  @MainActor static let all: [ShadowKnob] = [
+    ShadowKnob(key: "x", label: "Offset x", path: \.x, range: -24...24, step: 0.5, help: "How far the shadow falls sideways, in points."),
+    ShadowKnob(key: "y", label: "Offset y", path: \.y, range: -24...48, step: 0.5, help: "How far the shadow falls downward, in points."),
+    ShadowKnob(key: "blur", label: "Blur", path: \.blur, range: 0...80, step: 0.5, help: "How soft the shadow is, as CSS states a blur."),
+    ShadowKnob(key: "opacity", label: "Opacity", path: \.opacity, range: 0...0.6, step: 0.005, help: "How dark the shadow is. 0 is none."),
+    ShadowKnob(key: "l", label: "Lightness", path: \.lightness, range: 0...1, step: 0.01, help: "How light the shadow's colour is. 0 is black."),
+    ShadowKnob(key: "c", label: "Chroma", path: \.chroma, range: 0...0.37, step: 0.005, help: "How vivid the shadow's colour is. 0 is grey."),
+    ShadowKnob(key: "h", label: "Hue", path: \.hue, range: 0...360, step: 1, help: "The shadow's hue, in degrees."),
+  ]
 }

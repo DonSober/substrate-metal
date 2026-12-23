@@ -273,13 +273,9 @@ extension Heatmap {
     }
     ctx.withOpacity(Float(hover.tipOpacity)) {
       ctx.withScale(Float(0.97 + 0.03 * raise), pivotPt: CGPoint(x: box.midX, y: box.minY)) {
-        // `0 8px 24px` ink at 12%, clipped to outside the box so the translucent glass doesn't
-        // show its own shadow through it.
-        ctx.addSoftShadow(box, radiusPt: Float(Self.tipRadius), sigmaPt: 12, offsetYPt: 8, color: Theme.ink(0.12),
-                          clipsToShape: true, layer: .cardOverlays)
         // Liquid Glass background, on the glass layer so it refracts the tiles and other chrome
         // beneath it; the text above is on `.overlay`.
-        Chrome.glassHouse(ctx, box, radius: Self.tipRadius)
+        Chrome.glass(ctx, box, radius: Self.tipRadius, style: GlassSurface.heatmapTooltip.style)
         var y = box.minY + pad.height
         text(title, Self.tipTitle, x: box.minX + pad.width, y: y, color: Theme.ink)
         y += Self.tipLine + Self.tipTitleGap

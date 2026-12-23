@@ -36,9 +36,15 @@ def table_check_id():
 
 
 def scenes():
-    """Every glass surface the app draws, at rest and in motion. Points are in page points at the
+    """Every glass surface the app draws, at rest and in motion, and the playground's panels. Points are in page points at the
     reference viewport (1440 × 900)."""
     check = table_check_id()
+
+    def story(name):
+        """The component browser (rail.2) with one story open."""
+        return [{"op": "click", "id": "rail/item:2"}, {"op": "step", "frames": 30},
+                {"op": "click", "id": f"cb.story.{name}/root"}, {"op": "step", "frames": 30}]
+
     return {
         # The page at rest: the period trigger's pill, the pager, the layout indicator (liquid fields).
         "rest": [],
@@ -58,8 +64,11 @@ def scenes():
         "heatmap-tooltip": [{"op": "hover", "x": 600, "y": 262}, {"op": "step", "frames": 60}],
         # The Liquid Glass story (component browser, rail.2): the house and pill presets as liquid
         # fields over a gradient and text. (Until step 5 this was the rail.1 glass lab's mode 1 cards.)
-        "glass-story": [{"op": "click", "id": "rail/item:2"}, {"op": "step", "frames": 30},
-                        {"op": "click", "id": "cb.story.glass/root"}, {"op": "step", "frames": 30}],
+        "glass-story": story("glass"),
+        # The playground's own panels, beside the story each shows.
+        "playground-docrow": story("docRow"),
+        "playground-filtermenu": story("filterMenu"),
+        "playground-motion": story("motion"),
     }
 
 

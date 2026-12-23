@@ -8,17 +8,17 @@ import ZeroKitCore
 struct Tuning: Equatable {
   var tokens: [String: Double]
   var motion: [String: MotionSpec]
-  var glass: [String: GlassMaterial]
+  var glass: GlassPresetLibrary.Snapshot
 
-  init(tokens: [String: Double], motion: [String: MotionSpec], glass: [String: GlassMaterial]) {
+  init(tokens: [String: Double], motion: [String: MotionSpec], glass: GlassPresetLibrary.Snapshot) {
     self.tokens = tokens.filter { Self.tokenFallbacks[$0.key] != $0.value }
     self.motion = motion.filter { Self.motionFallbacks[$0.key] != $0.value }
-    self.glass = glass.filter { GlassPreset(rawValue: $0.key)?.fallback != $0.value }
+    self.glass = glass
   }
 
   static var current: Tuning {
     Tuning(tokens: TokenLibrary.shared.values, motion: MotionLibrary.shared.overrides,
-           glass: GlassPresetLibrary.shared.materials)
+           glass: GlassPresetLibrary.shared.snapshot)
   }
 
   static var saved: Tuning {
@@ -44,7 +44,7 @@ final class TuningHistory {
   struct Place {
     let story: String
     let motion: String
-    let glass: GlassPreset
+    let glass: String
   }
 
   private struct Step {

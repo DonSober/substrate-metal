@@ -21,6 +21,8 @@ public struct TextEditorStyle {
   /// False draws the text alone, over the field `background` drew.
   public var drawsField = true
   public var glass: GlassMaterial?
+  /// The shadows the glass casts.
+  public var glassShadows: [LiquidFieldShadow] = []
   public var focusBorder: (color: SIMD4<Float>, widthPt: Float)?
   /// Room for an icon at its start.
   public var leadingInsetPt: CGFloat = 0
@@ -80,7 +82,7 @@ extension ZeroKitRenderer {
       // Its region has the part's ID, so whichever of the two is on top, the part has it.
       let layout = context.textEditor(
         id: id, rect: frame, state: state, placeholder: look.semantics.placeholder ?? "", role: style.font,
-        fontSizePt: style.fontSizePt, multiline: isMultiline, isFocused: look.isFocused, glass: style.glass,
+        fontSizePt: style.fontSizePt, multiline: isMultiline, isFocused: look.isFocused, glass: style.glass, glassShadows: style.glassShadows,
         drawsField: style.drawsField,
         axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
         trailingInsetPt: trailingInsetPt, leadingInsetPt: style.leadingInsetPt, focusBorderOverride: style.focusBorder,

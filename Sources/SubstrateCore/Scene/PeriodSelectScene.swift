@@ -84,11 +84,11 @@ struct PeriodSelectScene {
     let layer: RenderLayer
     switch appearance.buttons {
     case .glass:
-      Chrome.glassHouse(ctx, shell)
-      layer = Chrome.glassFaces(ctx, [pill(in: shell)], onHouse: true)
+      Chrome.glass(ctx, shell, style: GlassSurface.periodPanel.style)
+      layer = Chrome.glassFaces(ctx, [pill(in: shell)], surface: .periodPill, onHouse: true)
     case .web:
       Chrome.tray(ctx, shell)
-      layer = Chrome.buttonFace(ctx, pill(in: shell), surface: .web)
+      layer = Chrome.buttonFace(ctx, pill(in: shell), surface: .web, glass: .periodPill)
     }
     drawLabel(ctx, motion.selected, in: row(motion.selected, in: shell), layer: layer)
     drawIcon(ctx, in: iconSlot(in: shell), layer: layer)
@@ -99,23 +99,24 @@ struct PeriodSelectScene {
   func drawFloating(in ctx: RenderContext, clip: CGRect) {
     let shell = self.shell
     let open = Float(max(0, min(1, motion.widen)))
-    let radius = Float(min(B.trayRadius, shell.height / 2))
     ctx.withClip(clip) {
-      // `0 8px 24px` ink at 12%, outside the shell only, so the glass doesn't show it through.
-      ctx.addSoftShadow(shell, radiusPt: radius, sigmaPt: 12, offsetYPt: 8, color: Theme.ink(0.12), opacity: open,
-                        clipsToShape: true, layer: .cardOverlays)
+      // A layer above the bar's glass, as menus are: a layer draws its text over all its glass, so
+      // the dates under the list would otherwise show through it.
+      let glass = MenuScene.glass
+      // Opening morphs the closed panel's preset into the open one's, shadows and all.
       switch appearance.buttons {
       case .glass:
-        Chrome.glassHouse(ctx, shell)
+        Chrome.glass(ctx, shell, style: .mix(GlassSurface.periodPanel.style, GlassSurface.periodList.style, open),
+                     layer: glass)
       case .web:
-        Chrome.glassHouse(ctx, shell, opacity: open)
+        Chrome.glass(ctx, shell, style: GlassSurface.periodList.style, opacity: open, layer: glass)
         Chrome.tray(ctx, shell, layer: .overlay)
       }
       ctx.withClip(shell) {
         let pill = pill(in: shell)
         switch appearance.buttons {
         case .glass:
-          Chrome.glassFaces(ctx, [pill], onHouse: true)
+          Chrome.glassFaces(ctx, [pill], surface: .periodPill, onHouse: true, layer: glass)
         case .web:
           Chrome.pill(ctx, pill, layer: .overlay)
         }

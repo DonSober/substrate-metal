@@ -10,6 +10,7 @@ private final class MenuControl {
   let menus: Menus
   private(set) var state: PageState
   private(set) var last: String?
+  var keepsSelection = false
   private(set) lazy var buttons = env.pageControls(story) { [unowned self] id in
     if let action = InputMap.action(forHit: id) { apply(action) }
   }
@@ -24,7 +25,7 @@ private final class MenuControl {
     menus = Menus(docs: env.docs, measurer: env.measurer, appearance: env.appearance)
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
-    menus.controls = MenuControls(ui: env.ui, prefix: "story.\(story).", isModal: false, owner: MenuControls.Owner(
+    menus.controls = MenuControls(ui: env.ui, prefix: "\(env.idPrefix)story.\(story).", isModal: false, owner: MenuControls.Owner(
       state: { [unowned self] in self.state },
       send: { [unowned self] in apply($0) },
       type: { [unowned self] in setQuery($0) },
@@ -39,6 +40,7 @@ private final class MenuControl {
       if case .page(let action) = item.command { apply(action) }
       return
     }
+    if action == .clearSelection, keepsSelection { return }
     // The search field isn't here to focus.
     if action == .focusSearch { return }
     state.apply(action, menuItems: menus.items(state))
@@ -113,6 +115,7 @@ final class FilterMenuStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
+  let glassSurfaces: [GlassSurface] = [.filterTray, .filterButtons, .menuPanel, .menuHighlight]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -172,6 +175,7 @@ final class FilterChipStory: ComponentStory {
   private let control: MenuControl
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.canvas
+  let glassSurfaces: [GlassSurface] = [.filterTray, .filterButtons]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -233,6 +237,7 @@ final class RowMenuStory: ComponentStory {
   private let control: MenuControl
   private var status = Doc.Status.unpaid
   private var row: CGRect = .zero
+  let glassSurfaces: [GlassSurface] = [.menuPanel, .menuHighlight]
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -297,6 +302,13 @@ final class CommandsStory: ComponentStory {
   private var layout: SelectionBarLayout?
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
+  let glassSurfaces: [GlassSurface] = [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight]
+  /// × and Clear selection leave the bar where it is (on the Liquid Glass canvas, which is there
+  /// to look at it).
+  var keepsSelection: Bool {
+    get { control.keepsSelection }
+    set { control.keepsSelection = newValue }
+  }
 
   init(_ env: StoryEnvironment) {
     self.env = env

@@ -34,18 +34,13 @@ struct SelectionBarScene {
     let radius = Float(bar.height / 2)
     switch appearance.buttons {
     case .glass where isOnPalette:
-      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), onHouse: true, opacity: opacity,
-                        layer: MenuScene.glass)
+      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), surface: .selectionButtons,
+                        onHouse: true, opacity: opacity, layer: MenuScene.glass)
     case .web where isOnPalette: break
     case .glass:
-      let shadow = Float(AppTokens.SelectionBar.shadow.value)
-      if shadow > 0 {
-        // The open period select's: outside the bar only, so the glass doesn't show it through.
-        ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 12, offsetYPt: 8, color: Theme.ink(shadow), opacity: opacity,
-                          clipsToShape: true, layer: .cardOverlays)
-      }
-      Chrome.glassHouse(ctx, bar, radius: bar.height / 2, opacity: opacity)
-      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), onHouse: true, opacity: opacity)
+      Chrome.glass(ctx, bar, radius: bar.height / 2, style: GlassSurface.selectionBar.style, opacity: opacity)
+      Chrome.glassFaces(ctx, [layout.actions, layout.agent, layout.clear].map(place), surface: .selectionButtons,
+                        onHouse: true, opacity: opacity)
     case .web:
       ctx.addSoftShadow(bar, radiusPt: radius, sigmaPt: 2, offsetYPt: 3, color: SIMD4(0, 0, 0, 0.04), opacity: opacity,
                         clipsToShape: true, layer: Self.layer)
