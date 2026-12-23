@@ -112,9 +112,21 @@ extension StoryEnvironment {
   /// The page's controls for one story, whose presses go to `press` by `HitID`.
   @MainActor
   func pageControls(_ story: String, press: @escaping (String) -> Void) -> PageControls {
-    let controls = PageControls(ui: ui, prefix: "\(idPrefix)story.\(story).")
+    let controls = PageControls(ui: ui, prefix: "\(idPrefix)story.\(story).", isModal: false)
     controls.activate = press
     return controls
+  }
+}
+
+/// One moment of the run that makes a story play a transition.
+struct DemoStep {
+  /// From the start of the run.
+  let atMs: Double
+  let run: @MainActor () -> Void
+
+  init(_ atMs: Double, _ run: @escaping @MainActor () -> Void) {
+    self.atMs = atMs
+    self.run = run
   }
 }
 
@@ -199,11 +211,14 @@ protocol ComponentStory: AnyObject {
   func advance(dtMs: Double) -> Bool
   /// A token changed: anything resting on the old values moves to the new ones.
   func tokensChanged()
+  /// What to do to it, and when, for it to play one of its `motions`. Motion runs this.
+  func demo(_ transition: String) -> [DemoStep]
   /// Another story was picked.
   func leave()
 }
 
 extension ComponentStory {
+  func demo(_ transition: String) -> [DemoStep] { [] }
   var tokens: [Token] { [] }
   var paints: [Paint] { [] }
   var styles: [TextToken] { [] }

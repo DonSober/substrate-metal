@@ -10,7 +10,7 @@
     "Sources/SubstrateCore/Tokens/**",
     "Sources/SubstrateCore/Glass/**",
     "Sources/SubstrateCore/Canvas/**",
-    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,StageZoom}.swift",
+    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,StageZoom}.swift",
     "tools/check-playground.py",
     "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets}.json"
   ],
@@ -46,8 +46,8 @@
       "summary": "Sizes, colours and text styles are tuned and saved."
     },
     {
-      "name": "Motion tuning",
-      "summary": "Transitions and springs are edited with their curves drawn."
+      "name": "Motion",
+      "summary": "Transitions are tuned while the components that use them play them, with curves and comparisons."
     },
     {
       "name": "Material",

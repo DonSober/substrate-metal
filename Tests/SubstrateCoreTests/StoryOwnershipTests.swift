@@ -35,7 +35,7 @@ final class StoryOwnershipTests: XCTestCase {
       "icons": 0, "statusIcon": 3, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 10, "selectionBar": 13,
       "searchField": 4, "periodSelect": 8, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 7,
       "timelineScrubber": 9, "filterMenu": 14, "filterChip": 10, "rowMenu": 2, "commands": 5, "heatmap": 11,
-      "docTable": 13, "morphingTable": 0,
+      "docTable": 13, "morphingTable": 0, "scrollTable": 0,
     ]
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
     for (id, count) in expected {
@@ -44,6 +44,19 @@ final class StoryOwnershipTests: XCTestCase {
         continue
       }
       XCTAssertEqual(story.tokens.count + story.ownGlass { all[$0] }.count + story.swaps.inks.count, count, id)
+    }
+  }
+
+  /// Motion plays a transition by putting its component through a run; one without would sit still.
+  func testEveryTransitionHasAComponentThatPlaysIt() {
+    let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
+    for preset in AppMotion.all {
+      let players = ComponentBrowser.playerOrder.filter { all[$0]?.motions.contains(preset) == true }
+      XCTAssertFalse(players.isEmpty, "Nothing plays \(preset.name)")
+      for id in players {
+        XCTAssertFalse(all[id]?.demo(preset.name).isEmpty ?? true, "\(id) has no run for \(preset.name)")
+      }
+      XCTAssertNotNil(AppMotion.job(of: preset.name), "\(preset.name) has no job")
     }
   }
 

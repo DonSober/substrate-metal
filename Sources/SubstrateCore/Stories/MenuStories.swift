@@ -61,6 +61,24 @@ private final class MenuControl {
     if (state.menu == menu) != open { apply(.toggleMenu(menu)) }
   }
 
+  /// Opens the menu, and for the pill walks down its rows, or else closes it again.
+  func demo(_ transition: String, _ menu: OpenMenu) -> [DemoStep] {
+    let open = [
+      DemoStep(0) { [unowned self] in setOpen(menu, false) },
+      DemoStep(350) { [unowned self] in setOpen(menu, true) },
+    ]
+    guard transition == AppMotion.menuFollow.name || transition == AppMotion.menuPillFade.name else {
+      return open + [DemoStep(1500) { [unowned self] in setOpen(menu, false) }]
+    }
+    let walk: [DemoStep] = [0, 1, 3, 2].enumerated().map { n, row in
+      DemoStep(900 + Double(n) * 450) { [unowned self] in
+        let items = menus.items(state).filter(\.isEnabled)
+        if !items.isEmpty { apply(.highlightMenuItem(items[row % items.count].id)) }
+      }
+    }
+    return open + walk + [DemoStep(2700) { [unowned self] in apply(.highlightMenuItem(nil)) }]
+  }
+
   private func setQuery(_ text: String) {
     guard text != state.commandQuery.text else { return }
     state.editCommandQuery { $0.setText(text) }
@@ -137,7 +155,11 @@ final class FilterMenuStory: ComponentStory {
   var parts: [String] { ["filterChip"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
-  var motions: [MotionPreset] { menuMotions }
+  /// Not the pill fade: its pill rests on the button's row rather than fading out.
+  var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } }
+  func demo(_ transition: String) -> [DemoStep] {
+    [DemoStep(0) { [unowned self] in set("clear", to: 1) }] + control.demo(transition, .filter)
+  }
   var note: String? {
     let on = control.state.statuses
     guard !on.isEmpty else { return nil }
@@ -209,6 +231,13 @@ final class FilterChipStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.chip] }
   var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade] }
 
+  /// Chips coming and going.
+  func demo(_ transition: String) -> [DemoStep] {
+    [(0.0, 1), (500, 4), (1200, 2), (1900, 3)].map { at, chips in
+      DemoStep(at) { [unowned self] in set("chips", to: Double(chips)) }
+    }
+  }
+
   func set(_ key: String, to value: Double) {
     switch key {
     case "chips":
@@ -271,6 +300,7 @@ final class RowMenuStory: ComponentStory {
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu] }
   var motions: [MotionPreset] { menuMotions }
+  func demo(_ transition: String) -> [DemoStep] { control.demo(transition, menu ?? .row(0, "")) }
   var note: String? { control.last }
 
   func set(_ key: String, to value: Double) {
@@ -349,6 +379,7 @@ final class CommandsStory: ComponentStory {
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
   var motions: [MotionPreset] { menuMotions }
+  func demo(_ transition: String) -> [DemoStep] { control.demo(transition, .commands) }
   var note: String? { control.last }
 
   func set(_ key: String, to value: Double) {

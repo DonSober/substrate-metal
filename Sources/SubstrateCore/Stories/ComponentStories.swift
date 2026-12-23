@@ -129,6 +129,14 @@ final class SelectionBarStory: ComponentStory {
   }
   var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }
   var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade] }
+  /// The fade is what reduced motion plays in place of the springs.
+  private var demoesFade = false
+  func demo(_ transition: String) -> [DemoStep] {
+    demoesFade = transition == AppMotion.selectionFade.name
+    return [(0.0, 1), (400, 0), (1100, 1), (2000, 0), (2700, 1)].map { at, shown in
+      DemoStep(at) { [unowned self] in set("shown", to: Double(shown)) }
+    }
+  }
   var note: String? { shown ? lastPress : "Nothing selected, so the bar is hidden." }
 
   func set(_ key: String, to value: Double) {
@@ -141,7 +149,7 @@ final class SelectionBarStory: ComponentStory {
     default: return
     }
     lastPress = nil
-    motion.update(count: shown ? count : 0, reduceMotion: env.reduceMotion())
+    motion.update(count: shown ? count : 0, reduceMotion: demoesFade || env.reduceMotion())
   }
 
   private lazy var buttons = env.pageControls(info.id) { [unowned self] id in

@@ -466,8 +466,8 @@ final class DialBuilder {
   /// draggable handles on their tangents. `ease` draws any easing; `bezier`, when given, adds
   /// the handles (registered as `"\(id).1"` and `"\(id).2"`).
   func easing(_ id: String, ease: (Double) -> Double, bezier: (Double, Double, Double, Double)?,
-              cornerRadii: SIMD4<Float>? = nil) {
-    let box = CGRect(x: x, y: y, width: width, height: 148)
+              cornerRadii: SIMD4<Float>? = nil, height: CGFloat = 148) {
+    let box = CGRect(x: x, y: y, width: width, height: height)
     explain(id, box)
     // The unit square: x across the middle 80%; y fitted so 0…1 and both handles show, with
     // room for a handle's halo (overshooting curves such as a back ease shrink to fit).
@@ -542,8 +542,8 @@ final class DialBuilder {
 
   /// `.dialkit-spring-viz`: 72 tall, the spring's step response from 0 to 1 with a dashed guide at
   /// the target and a tick every 100 ms along the foot.
-  func spring(_ id: String, samples: [Double], durationMs: Double, cornerRadii: SIMD4<Float>? = nil) {
-    let box = CGRect(x: x, y: y, width: width, height: 72)
+  func spring(_ id: String, samples: [Double], durationMs: Double, cornerRadii: SIMD4<Float>? = nil, height: CGFloat = 72) {
+    let box = CGRect(x: x, y: y, width: width, height: height)
     explain(id, box)
     if isVisible(box) {
       ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip, layer: layer, cornerRadiiPt: cornerRadii)

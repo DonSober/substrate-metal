@@ -10,7 +10,7 @@ import json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 # Each view: what to type in the finder, and the prefix of its panel's row ids.
-VIEWS = {"material": "gl.", "color": "color.", "type": "ty."}
+VIEWS = {"material": "gl.", "color": "color.", "type": "ty.", "motion": "mo."}
 
 root = Path(__file__).resolve().parent.parent
 

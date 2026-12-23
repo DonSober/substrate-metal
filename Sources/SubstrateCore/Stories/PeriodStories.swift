@@ -87,6 +87,27 @@ private final class PeriodControl {
     .choice("unit", "Unit", PeriodKind.allCases.map(\.title), state.period.index, showsLabel: false, help: "The unit picked.")
   }
 
+  private func pick(_ kind: PeriodKind, at ms: Double) -> DemoStep {
+    DemoStep(ms) { [unowned self] in apply(.choosePeriod(kind)) }
+  }
+
+  /// The list opening, the highlight moving down it, a unit picked.
+  func demo(_ transition: String) -> [DemoStep] {
+    let start = [DemoStep(0) { [unowned self] in setOpen(false) }, pick(.week, at: 0)]
+    let open = DemoStep(350) { [unowned self] in setOpen(true) }
+    switch transition {
+    case AppMotion.selectFollow.name, AppMotion.selectInk.name:
+      let walk: [DemoStep] = [PeriodKind.month, .quarter, .year, .week].enumerated().map { n, kind in
+        DemoStep(900 + Double(n) * 450) { [unowned self] in apply(.highlightPeriod(kind)) }
+      }
+      return start + [open] + walk + [DemoStep(2900) { [unowned self] in setOpen(false) }]
+    case AppMotion.reshape.name, AppMotion.barLabels.name, AppMotion.barRange.name:
+      return start + [pick(.year, at: 400), pick(.week, at: 1300), pick(.month, at: 2200)]
+    default:
+      return start + [open, pick(.quarter, at: 1400)]
+    }
+  }
+
   var open: StoryControl {
     .toggle("open", "Open", state.isPeriodMenuOpen, help: "Opens or closes the list, as a press on the trigger does.")
   }
@@ -120,6 +141,7 @@ final class PeriodSelectStory: ComponentStory {
     [AppMotion.selectMorph, AppMotion.selectFollow, AppMotion.selectRowIn, AppMotion.selectInk, AppMotion.selectIcon,
      AppMotion.reshape]
   }
+  func demo(_ transition: String) -> [DemoStep] { control.demo(transition) }
 
   func set(_ key: String, to value: Double) {
     switch key {
@@ -185,6 +207,7 @@ final class PeriodBarStory: ComponentStory {
   }
   var styles: [TextToken] { [AppTokens.Text.bar] }
   var motions: [MotionPreset] { [AppMotion.reshape, AppMotion.barLabels, AppMotion.barRange, AppMotion.selectMorph] }
+  func demo(_ transition: String) -> [DemoStep] { control.demo(transition) }
   var note: String? { pressedNew ? "Pressed New invoice" : nil }
 
   func set(_ key: String, to value: Double) {
@@ -255,6 +278,11 @@ final class LayoutToggleStory: ComponentStory {
     ]
   }
   var motions: [MotionPreset] { [AppMotion.layoutToggle] }
+  func demo(_ transition: String) -> [DemoStep] {
+    [(0.0, 0), (350, 2), (1100, 1), (1850, 0)].map { at, mode in
+      DemoStep(at) { [unowned self] in set("layout", to: Double(mode)) }
+    }
+  }
 
   func set(_ key: String, to value: Double) {
     guard key == "layout", let next = LayoutMode(rawValue: Int(value)), next != mode else { return }

@@ -40,6 +40,7 @@ final class ComponentBrowser {
   let material: MaterialView
   private let color: ColorView
   private let type: TypeView
+  private let motion: MotionView
   /// The panel shows the list of changes in the story's place.
   private var showsChanges = false
   /// What differs from the files, as of `unsavedRevisions`.
@@ -57,7 +58,7 @@ final class ComponentBrowser {
 
   private var openFolders: Set<String> = [
     "cb.folder.content", "cb.folder.glass", "cb.folder.tokens", "cb.folder.parts", "cb.folder.motion",
-    "pg.folder.transition", "pg.folder.playback", "pg.folder.stage",
+    "mo.folder.list",
     "color.folder.colors", "color.folder.inks", "color.folder.ink", "cb.folder.ink",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
     "ty.folder.styles",
@@ -86,10 +87,11 @@ final class ComponentBrowser {
     material = MaterialView(env: env)
     color = ColorView(env: env, table: Self.tablePiece)
     type = TypeView(env: env, table: Self.tablePiece)
+    motion = MotionView(env: env)
     let all: [any ComponentStory] = [
       IconsStory(), StatusIconStory(), PaidRingStory(),
     ] + Self.components.map { $0(env) } + [
-      MotionPlayground(), material, color, type,
+      motion, material, color, type,
     ]
     stories = Dictionary(uniqueKeysWithValues: all.map { ($0.info.id, $0) })
     infos = all.map(\.info).sorted {
@@ -99,8 +101,13 @@ final class ComponentBrowser {
     host.storyNamed = { [unowned self] id in stories[id] }
     host.showStory = { [unowned self] id in show(id) }
     host.showMotion = { [unowned self] name in
-      show(MotionPlayground.listing.id)
-      story.restore(selection: name, host)
+      let from = storyID
+      show(motion.info.id)
+      motion.show(name, from: from, host)
+    }
+    motion.makeStory = { Self.story($0, $1) }
+    motion.players = { [unowned self] name in
+      Self.playerOrder.filter { stories[$0]?.motions.contains { $0.name == name } == true }
     }
     color.makeStory = { Self.story($0, $1) }
     type.makeStory = { Self.story($0, $1) }
@@ -121,12 +128,18 @@ final class ComponentBrowser {
     }
   }
 
+  /// Which component Motion takes for a transition several play: the first here.
+  static let playerOrder = [
+    "periodBar", "layoutToggle", "periodSelect", "filterMenu", "rowMenu", "commands", "filterChip", "tableHeader",
+    "docTable", "sectionHeader", "morphingTable", "selectionBar", "heatmap", "timelineScrubber", "scrollTable",
+  ]
+
   /// The components that need what stories draw with, so a view can make a second copy of one.
   private static let components: [(StoryEnvironment) -> any ComponentStory] = [
     { ClientAvatarStory($0) }, { CheckboxStory($0) }, { DocRowStory($0) }, { SelectionBarStory($0) },
     { SearchFieldStory($0) }, { PeriodSelectStory($0) }, { LayoutToggleStory($0) }, { PeriodBarStory($0) },
     { SectionHeaderStory($0) }, { TableHeaderStory($0) }, { TimelineStory($0) }, { HeatmapStory($0) },
-    { DocTableStory($0) }, { MorphingTableStory($0) }, { FilterMenuStory($0) }, { FilterChipStory($0) },
+    { DocTableStory($0) }, { MorphingTableStory($0) }, { ScrollTableStory($0) }, { FilterMenuStory($0) }, { FilterChipStory($0) },
     { RowMenuStory($0) }, { CommandsStory($0) },
   ]
 

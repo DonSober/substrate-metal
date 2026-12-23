@@ -28,6 +28,9 @@ final class StoryTable {
   let part: DocTableScene.Part
   private(set) var width: CGFloat = 640
   private var stage: CGRect = .zero
+  /// The page's scrolling, for the story that shows it: without it, the table just stops at its ends.
+  private var elastic: ScrollPosition?
+  private var quietMs: Double?
   private var scrollY: CGFloat = 0
   private var pointer: CGPoint?
   /// The rows changed under the pointer: no row shows the hover until it moves.
@@ -63,6 +66,36 @@ final class StoryTable {
   }
 
   var shownCount: Int { shown.count }
+
+  /// The middle of a column's header, counted from the left, and of a row.
+  func headerPoint(_ column: Int) -> CGPoint? {
+    let frame = frame, spots = motion.headerSpots(frame), row = frame.headerRow
+    guard !spots.isEmpty else { return nil }
+    let spot = spots[min(column, spots.count - 1)].spot
+    return CGPoint(x: row.minX + spot.x + spot.width / 2, y: row.minY + DocTableMetrics.headerRowHeight / 2)
+  }
+
+  func rowPoint(_ i: Int) -> CGPoint {
+    let row = frame.row(min(i, max(0, shown.count - 1)))
+    return CGPoint(x: row.midX, y: row.midY)
+  }
+
+  func showMore() { apply(.showMore(Self.slot)) }
+
+  func headerPoint(_ column: DocColumn) -> CGPoint? {
+    motion.headerSpots(frame).firstIndex { $0.column == column }.flatMap { headerPoint($0) }
+  }
+
+  func pressHeader(_ key: SortKey) { apply(.sort(Self.slot, key)) }
+
+  /// Scrolls as the page does from here on: elastic edges, and a spring to either end.
+  func scrollsLikeThePage() { elastic = elastic ?? ScrollPosition() }
+
+  func scroll(toEnd: Bool) { elastic?.scroll(to: toEnd ? Double(maxScroll) : 0, animated: !env.reduceMotion()) }
+
+  /// A trackpad pull of `dy` from where it is, then let go.
+  func pull(_ dy: CGFloat) { elastic?.gesture(Double(dy)) }
+  func letGo() { elastic?.release() }
 
   private var more: DocTableScene.MoreButtons {
     guard isOpen, let size else { return DocTableScene.MoreButtons(less: false, more: false) }
@@ -245,6 +278,12 @@ final class StoryTable {
 
   /// Scrolls the table under its headers, which pin at the stage's top as they do on the page.
   func scroll(by dy: CGFloat) -> Bool {
+    if elastic != nil {
+      elastic!.gesture(Double(dy))
+      // Scrolls come here with no end, so the finger is taken to have lifted after a moment's quiet.
+      quietMs = 0
+      return true
+    }
     let next = min(max(0, scrollY + dy), maxScroll)
     guard next != scrollY else { return false }
     scrollY = next
@@ -264,7 +303,7 @@ final class StoryTable {
       self.stage = stage
       refresh(resized: !first)
     }
-    scrollY = min(scrollY, maxScroll)
+    if elastic == nil { scrollY = min(scrollY, maxScroll) }
     let shown = shown
     guard !isGone, !shown.isEmpty else { return }
     let group = DocGroup(id: .period, title: label.title, subtitle: label.subtitle, range: nil, docs: docs, limit: limit,
@@ -275,8 +314,29 @@ final class StoryTable {
       avatars: env.avatars), frame: frame, clip: stage, part: part, controls: controls)
   }
 
+  private func advanceScroll(dtMs: Double) -> Bool {
+    guard elastic != nil, stage != .zero else { return false }
+    if quietMs != nil {
+      quietMs! += dtMs
+      if quietMs! > 80 {
+        quietMs = nil
+        elastic!.release()
+      }
+    }
+    elastic!.dimension = Double(max(1, stage.height))
+    elastic!.clamp(to: 0...Double(maxScroll))
+    let moving = elastic!.step(dtMs: dtMs)
+    let next = CGFloat(elastic!.presented(scale: Double(env.scale())))
+    if next != scrollY {
+      scrollY = next
+      refreshPointer()
+    }
+    return moving || quietMs != nil
+  }
+
   func advance(dtMs: Double) -> Bool {
-    var moving = motion.advanceFills(dtMs: dtMs)
+    var moving = advanceScroll(dtMs: dtMs)
+    moving = motion.advanceFills(dtMs: dtMs) || moving
     if motion.batch != nil || motion.fold != nil {
       switch motion.advanceBatch(dtMs: dtMs) {
       case .folded:
@@ -387,6 +447,12 @@ final class SectionHeaderStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.section, AppTokens.Text.range] }
   var motions: [MotionPreset] { [AppMotion.letters] }
 
+  func demo(_ transition: String) -> [DemoStep] {
+    [(0.0, 0), (400, 1), (1500, 2), (2600, 0)].map { at, section in
+      DemoStep(at) { [unowned self] in set("section", to: Double(section)) }
+    }
+  }
+
   func set(_ key: String, to value: Double) {
     switch key {
     case "section":
@@ -436,6 +502,31 @@ final class TableHeaderStory: ComponentStory {
   var motions: [MotionPreset] {
     [AppMotion.headerFollow, AppMotion.headerFillIn, AppMotion.headerFillOut, AppMotion.headerFade, AppMotion.sortQuick,
      AppMotion.sortTurn, AppMotion.sortGlyphFade, AppMotion.columnSettleResize]
+  }
+
+  func demo(_ transition: String) -> [DemoStep] {
+    switch transition {
+    case AppMotion.sortQuick.name, AppMotion.sortTurn.name, AppMotion.sortGlyphFade.name:
+      // Amount up, down, then cleared.
+      let presses: [DemoStep] = [400.0, 1300, 2200].map { at in
+        DemoStep(at) { [unowned self] in table.pressHeader(.amount) }
+      }
+      // The pointer stays on the header: the ✕ for the next press only shows there.
+      let hold = DemoStep(200) { [unowned self] in
+        pointerMoved(to: table.headerPoint(.amount))
+      }
+      return [DemoStep(0) { [unowned self] in table.setSort(nil) }, hold] + presses
+        + [DemoStep(3100) { [unowned self] in pointerMoved(to: nil) }]
+    case AppMotion.columnSettleResize.name:
+      return [(0.0, 680), (400, 420), (1500, 680)].map { at, width in
+        DemoStep(at) { [unowned self] in set("width", to: Double(width)) }
+      }
+    default:
+      let visits: [DemoStep] = [(300.0, 0), (800, 1), (1300, 3), (1800, 2)].map { at, column in
+        DemoStep(at) { [unowned self] in pointerMoved(to: table.headerPoint(column)) }
+      }
+      return visits + [DemoStep(2600) { [unowned self] in pointerMoved(to: nil) }]
+    }
   }
 
   func set(_ key: String, to value: Double) {
@@ -498,6 +589,30 @@ final class DocTableStory: ComponentStory {
      AppMotion.rowHoverFade]
   }
 
+  private func step(_ at: Double, _ key: String, _ value: Double) -> DemoStep {
+    DemoStep(at) { [unowned self] in set(key, to: value) }
+  }
+
+  func demo(_ transition: String) -> [DemoStep] {
+    let start = [step(0, "status", 0), step(0, "rows", 6), step(0, "limit", 3), step(0, "width", 640), step(0, "open", 1)]
+    switch transition {
+    case AppMotion.rowBatch.name:
+      let more = DemoStep(400) { [unowned self] in table.showMore() }
+      return start + [more, step(1800, "rows", 3), step(2900, "rows", 6)]
+    case AppMotion.sectionFold.name:
+      return start + [step(400, "open", 0), step(1600, "open", 1)]
+    case AppMotion.columnSettle.name:
+      return start + [step(400, "status", 1), step(1500, "status", 3), step(2600, "status", 0)]
+    case AppMotion.columnSettleResize.name:
+      return start + [step(400, "width", 420), step(1500, "width", 640)]
+    default:
+      let visits: [DemoStep] = [(300.0, 0), (800, 1), (1300, 2), (1800, 0)].map { at, row in
+        DemoStep(at) { [unowned self] in pointerMoved(to: table.rowPoint(row)) }
+      }
+      return start + visits + [DemoStep(2600) { [unowned self] in pointerMoved(to: nil) }]
+    }
+  }
+
   var note: String? {
     if table.docs.isEmpty { return "No invoices with this status." }
     return table.selectedCount > 0 ? "\(table.selectedCount) selected" : nil
@@ -513,6 +628,58 @@ final class DocTableStory: ComponentStory {
     default: return
     }
     table.show(Array(StatusFilter.apply(status, env.docs).prefix(rows)), limit: limit)
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) { table.draw(in: ctx, stage: stage) }
+  func pointerMoved(to point: CGPoint?) { table.pointerMoved(to: point) }
+  func press(at point: CGPoint) { table.press(at: point) }
+  func scroll(by dy: CGFloat) -> Bool { table.scroll(by: dy) }
+  func advance(dtMs: Double) -> Bool { table.advance(dtMs: dtMs) }
+  func tokensChanged() { table.tokensChanged() }
+}
+
+@MainActor
+final class ScrollTableStory: ComponentStory {
+  let info = StoryInfo(id: "scrollTable", name: "Scroll table", tier: .composite,
+                       description: "A long table that scrolls as the page does: its ends stretch and spring back.")
+  private let table: StoryTable
+
+  init(_ env: StoryEnvironment) {
+    table = StoryTable(env, story: "scrollTable", docs: env.docs, label: SectionLabel(title: "Invoices", subtitle: "All of them"))
+    table.scrollsLikeThePage()
+  }
+
+  var controls: [StoryControl] {
+    [
+      .button("top", "To top", help: "Scrolls to the first invoice on the page's spring."),
+      .button("end", "To end", help: "Scrolls to the last one."),
+    ]
+  }
+
+  var parts: [String] { ["docTable"] }
+  var motions: [MotionPreset] { [AppMotion.scrollTo, AppMotion.scrollBounceBack] }
+
+  func set(_ key: String, to value: Double) {
+    switch key {
+    case "top": table.scroll(toEnd: false)
+    case "end": table.scroll(toEnd: true)
+    default: break
+    }
+  }
+
+  func demo(_ transition: String) -> [DemoStep] {
+    if transition == AppMotion.scrollTo.name {
+      return [(0.0, "top"), (400, "end"), (1600, "top")].map { at, key in
+        DemoStep(at) { [unowned self] in set(key, to: 1) }
+      }
+    }
+    // Pulled past the top and let go, twice.
+    var steps = [DemoStep(0) { [unowned self] in set("top", to: 1) }]
+    for at in [500.0, 1700] {
+      for n in 0..<12 { steps.append(DemoStep(at + Double(n) * 16) { [unowned self] in table.pull(-22) }) }
+      steps.append(DemoStep(at + 220) { [unowned self] in table.letGo() })
+    }
+    return steps
   }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) { table.draw(in: ctx, stage: stage) }
@@ -558,6 +725,24 @@ final class MorphingTableStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.number, AppTokens.Text.secondary, AppTokens.Text.inline] }
   var motions: [MotionPreset] {
     [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep, AppMotion.columnSettle, AppMotion.rowBatch]
+  }
+
+  /// The rows taken over by other invoices, or for the batch, rows coming and going.
+  func demo(_ transition: String) -> [DemoStep] {
+    let start = [DemoStep(0) { [unowned self] in
+      set("restore", to: 1)
+      set("count", to: 4)
+    }]
+    if transition == AppMotion.rowBatch.name {
+      let counts: [DemoStep] = [(400.0, 8), (1800, 4)].map { at, count in
+        DemoStep(at) { [unowned self] in set("count", to: Double(count)) }
+      }
+      return start + counts
+    }
+    let shuffles: [DemoStep] = [400.0, 1600, 2800].map { at in
+      DemoStep(at) { [unowned self] in set("shuffle", to: 1) }
+    }
+    return start + shuffles
   }
 
   var note: String? { table.docs.isEmpty ? "No invoices with this status." : nil }

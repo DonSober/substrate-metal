@@ -50,6 +50,16 @@ final class TimelineStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.year] }
   var motions: [MotionPreset] { [AppMotion.brushGrip] }
 
+  /// The brush taken hold of and let go.
+  func demo(_ transition: String) -> [DemoStep] {
+    [400.0, 1600].flatMap { at in
+      [
+        DemoStep(at) { [unowned self] in press(at: CGPoint(x: map.brushRect.midX, y: map.brushRect.midY)) },
+        DemoStep(at + 600) { [unowned self] in released() },
+      ]
+    }
+  }
+
   var note: String? {
     let dates = map.windowDates
     return "\(Format.date(dates.first, .short, days: env.days)) to \(Format.date(dates.last, .short, days: env.days))"
@@ -125,6 +135,17 @@ final class HeatmapStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.mapLabel, AppTokens.Text.tipTitle, AppTokens.Text.tipLabel, AppTokens.Text.tipValue] }
   var motions: [MotionPreset] {
     [AppMotion.tilePop, AppMotion.tileRest, AppMotion.tipIn, AppMotion.tipOut, AppMotion.tipLift, AppMotion.tipGlide]
+  }
+
+  /// The pointer over a few days, then away.
+  func demo(_ transition: String) -> [DemoStep] {
+    let days: [(Double, CGFloat, CGFloat)] = [(300, 0.3, 0.45), (800, 0.34, 0.6), (1300, 0.6, 0.45), (2300, 0.72, 0.3)]
+    let visits: [DemoStep] = days.map { at, x, y in
+      DemoStep(at) { [unowned self] in
+        pointerMoved(to: CGPoint(x: map.body.minX + map.body.width * x, y: map.body.minY + map.body.height * y))
+      }
+    }
+    return visits + [DemoStep(3100) { [unowned self] in pointerMoved(to: nil) }]
   }
 
   func set(_ key: String, to value: Double) {
