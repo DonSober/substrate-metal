@@ -51,6 +51,8 @@ final class StoryHost {
   var clip: CGRect = .zero
   /// Opens a transition by name in the Motion story.
   var showMotion: (String) -> Void = { _ in }
+  /// Opens Material on the piece that draws a piece of glass.
+  var showMaterial: (GlassSurface) -> Void = { _ in }
   /// The story with an id, and going to it.
   var storyNamed: (String) -> (any ComponentStory)? = { _ in nil }
   var showStory: (String) -> Void = { _ in }
@@ -265,6 +267,7 @@ extension ComponentStory {
         b.listRow("cb.glass.\(surface.rawValue).\(preset.id)", preset.name,
                   detail: preset.id == surface.defaultPreset ? "default" : "", selected: preset.id == picked, modified: false)
       }
+      b.listRow("cb.material.\(surface.rawValue)", "Tune in Material", detail: "", selected: false, modified: false)
       b.space(DialStyle.gap)
     }
   }
@@ -279,7 +282,7 @@ extension ComponentStory {
   }
 
   func help(_ id: String, _ host: StoryHost) -> String? {
-    if id.hasPrefix("cb.open.glass.") { return "Which preset this piece of glass is drawn in. Tune presets in the Liquid Glass story." }
+    if id.hasPrefix("cb.open.glass.") { return "Which preset this piece of glass is drawn in. Tune presets in Material." }
     if id.hasPrefix("cb.open.") {
       let name = id.dropFirst("cb.open.".count)
       for case .color(let c) in paints where c.name == name { return c.help }
@@ -287,6 +290,7 @@ extension ComponentStory {
     }
     if id.hasPrefix("cb.part.") { return "Opens its story, where its own values are tuned." }
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
+    if id.hasPrefix("cb.material.") { return "Opens the Material view on this piece of glass, where its preset is tuned." }
     if id.hasPrefix("cb.glass.") { return "Draws it in this preset, here and in the app." }
     if id.hasPrefix("cb.token.") { return allTokens.first { "cb.token.\($0.name)" == id }?.help }
     return controls.first { "cb.\($0.key)" == id }?.help ?? PanelHelp.browser(id)
@@ -330,6 +334,9 @@ extension ComponentStory {
   private func press(row id: String, _ host: StoryHost) {
     if id.hasPrefix("cb.motion.") { return host.showMotion(String(id.dropFirst("cb.motion.".count))) }
     if id.hasPrefix("cb.part.") { return host.showStory(String(id.dropFirst("cb.part.".count))) }
+    if id.hasPrefix("cb.material."), let surface = GlassSurface(rawValue: String(id.dropFirst("cb.material.".count))) {
+      return host.showMaterial(surface)
+    }
     if id.hasPrefix("cb.glass.") {
       let parts = id.dropFirst("cb.glass.".count).split(separator: ".", maxSplits: 1)
       if parts.count == 2, let surface = GlassSurface(rawValue: String(parts[0])) {
@@ -379,7 +386,7 @@ extension ComponentStory {
 
 // MARK: - A story that lays itself out
 
-/// A story that isn't one component on a stage: Motion and Liquid Glass. It draws its own stage and
+/// A story that isn't one component on a stage: Motion and the system views. It draws its own stage and
 /// panel rows and takes input in canvas points.
 @MainActor
 protocol LaidOutStory: ComponentStory {}

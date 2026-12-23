@@ -9,6 +9,8 @@ struct DialControl {
   let id: String
   let rect: CGRect
   let help: String
+  /// The card it's a row of, which its help stands beside.
+  var card: CGRect? = nil
 }
 
 /// A panel's help mode, after DialKit's: while H is held, the control under the pointer explains
@@ -75,21 +77,33 @@ final class DialHelp {
 
   /// Draws the footer, then the help over the panel. Call once its rows are drawn, outside their
   /// clip. `pressed`: something is being dragged, so the control explained stays put.
-  func draw(_ ctx: RenderContext, panel: CGRect, controls: [DialControl], pointer: CGPoint?, pressed: Bool) {
+  /// `outside`: controls beside the panel, which explain themselves without dimming it.
+  func draw(_ ctx: RenderContext, panel: CGRect, controls: [DialControl], outside: [DialControl] = [], pointer: CGPoint?,
+            pressed: Bool) {
     let content = content(of: panel)
     drawFooter(ctx, panel)
     if isHeld, !pressed || shown == nil {
       // Rows are 6 pt apart: reaching 3 pt out leaves no gap to flicker in.
       let hit = pointer.flatMap { p in
-        content.contains(p) ? controls.last { $0.rect.insetBy(dx: -3, dy: -3).contains(p) } : nil
+        content.contains(p) ? controls.last { $0.rect.insetBy(dx: -3, dy: -3).contains(p) }
+          : outside.last { $0.rect.contains(p) }
       }
       hasTarget = hit != nil
       if let hit { shown = hit.id }
     }
     let amount = Float(max(0, min(1, fade.value)))
-    guard amount > 0.002, let control = controls.first(where: { $0.id == shown }) else {
+    guard amount > 0.002, let control = (controls + outside).first(where: { $0.id == shown }) else {
       if !isHeld { shown = nil; hasTarget = false }
       return
+    }
+    if outside.contains(where: { $0.id == control.id }) {
+      // Under a chip, or beside a card's row: over the card, its text would show through.
+      let gap: CGFloat = 6
+      let at = control.card.map { CGRect(x: $0.maxX + 8, y: control.rect.minY - gap, width: 0, height: 0) }
+        ?? CGRect(x: control.rect.minX, y: control.rect.minY, width: 0, height: control.rect.height)
+      let space = CGRect(x: at.minX - DialStyle.insetX, y: at.minY, width: DialStyle.panelWidth,
+                         height: panel.maxY - at.minY)
+      return drawBox(ctx, control.help, by: at, panel: space, opacity: amount, layer: .popover)
     }
     let scale = CGFloat(ctx.scale)
     func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
@@ -117,7 +131,8 @@ final class DialHelp {
     }
   }
 
-  private func drawBox(_ ctx: RenderContext, _ help: String, by control: CGRect, panel: CGRect, opacity: Float) {
+  private func drawBox(_ ctx: RenderContext, _ help: String, by control: CGRect, panel: CGRect, opacity: Float,
+                       layer: RenderLayer = .overlay) {
     let size: CGFloat = 13, lineHeight: CGFloat = 17, padX: CGFloat = 9, padY: CGFloat = 7, gap: CGFloat = 6
     let width = panel.width - DialStyle.insetX * 2
     let lines = Self.wrap(help, width: width - padX * 2) {
@@ -129,14 +144,14 @@ final class DialHelp {
     if y < panel.minY + 4 { y = control.maxY + gap }
     let box = CGRect(x: panel.minX + DialStyle.insetX, y: y, width: width, height: height)
     ctx.addSoftShadow(box, radiusPt: DialStyle.radius, sigmaPt: 7, offsetYPt: 4, color: SIMD4(0, 0, 0, 0.16),
-                      opacity: opacity, layer: .overlay)
+                      opacity: opacity, layer: layer)
     ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.glass, border: DialStyle.border, borderWidthPt: 1,
-                opacity: opacity, layer: .overlay)
+                opacity: opacity, layer: layer)
     for (i, line) in lines.enumerated() {
       let mid = box.minY + padY + lineHeight * (CGFloat(i) + 0.5)
       _ = ctx.drawText(line, xPt: Float(box.minX + padX),
                        yPt: DialStyle.top(centringCapsOn: mid, size: size, scale: CGFloat(ctx.scale)),
-                       role: .systemMedium, sizePt: size, color: DialStyle.textPrimary, opacity: opacity, layer: .overlay)
+                       role: .systemMedium, sizePt: size, color: DialStyle.textPrimary, opacity: opacity, layer: layer)
     }
   }
 

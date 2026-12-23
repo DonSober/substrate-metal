@@ -9,7 +9,9 @@
     "Sources/SubstrateCore/Dial/**",
     "Sources/SubstrateCore/Tokens/**",
     "Sources/SubstrateCore/Glass/**",
-    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,GlassStory,GlassCanvas,StageZoom}.swift",
+    "Sources/SubstrateCore/Canvas/**",
+    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,StageZoom}.swift",
+    "tools/check-playground.py",
     "Sources/SubstrateCore/Resources/{component-tokens,glass-presets}.json"
   ],
   "flow": [
@@ -48,8 +50,8 @@
       "summary": "Transitions and springs are edited with their curves drawn."
     },
     {
-      "name": "Liquid Glass",
-      "summary": "Named glass presets are tuned on the app's own controls over a chosen backdrop."
+      "name": "Material",
+      "summary": "Named glass presets are tuned on the app's own controls, menu and tooltip, over a chosen backdrop."
     },
     {
       "name": "Undo and compare",

@@ -612,7 +612,7 @@ public struct ZeroKitPalette: Sendable {
 // MARK: - Render Layers, Hit Regions, Scroll Zones & Semantic AX
 
 /// Strict painter-order Z-layers. Layers 0..2 render into `sceneTex` before Pass 1 blur;
-/// layers 3..5 render after Pass 1 blur so Liquid Glass refracts everything beneath it.
+/// layers 3 and up render after Pass 1 blur so Liquid Glass refracts everything beneath it.
 public enum RenderLayer: Int, CaseIterable, Sendable {
     case baseChrome = 0
     case cards = 1
@@ -620,6 +620,9 @@ public enum RenderLayer: Int, CaseIterable, Sendable {
     case glassChrome = 3
     case promotedCard = 4
     case overlay = 5
+    /// Above the overlay: a panel that opens over menus and tooltips. Each layer draws its own text
+    /// over its own shapes, so sharing theirs would let their text show through it.
+    case popover = 6
 }
 
 public enum AXRole: String, Codable, Sendable {
@@ -1157,7 +1160,7 @@ public final class RenderContext {
         rawGlassRectsPx.append(SIMD4<Float>(minXPx, 0, maxXPx - minXPx, pocketExtentPt * scale))
     }
     /// Punches an anti-aliased rounded-rect alpha cutout through layers `0..2` so a behind-window
-    /// desktop vibrancy/glass layer shines through while layers `3..5` render borders, rims, and text on top.
+    /// desktop vibrancy/glass layer shines through while layers 3 and up render borders, rims, and text on top.
     public func addBehindWindowCutout(_ rectPt: CGRect, radiusPt: Float, opacity: Float = 1.0) {
         guard rectPt.width > 1, rectPt.height > 1, opacity > 0.002 else { return }
         cutouts.append(BehindWindowCutout(

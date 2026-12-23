@@ -167,6 +167,11 @@ final class PageController: ZeroKitPageController {
     if page.isPlaygroundActive {
       // Option takes hold of a component to move it, before its own parts hear of the press.
       if modifiers.contains(.option), page.playgroundBeginMove(at: pointPt) { return true }
+      // ⌘ picks a piece on a view's canvas, instead of using it.
+      if modifiers.contains(.command), page.playgroundSelect(at: pointPt) {
+        requestRender()
+        return true
+      }
       // A story's parts first: its menus take their own presses.
       if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) { return true }
       if page.playgroundPointerDown(at: pointPt) {
@@ -261,7 +266,8 @@ final class PageController: ZeroKitPageController {
   }
 
   func handleKeyUp(_ event: KeyEvent) {
-    if page.helpKey(event, down: false) || page.compareKey(event, down: false) { requestRender() }
+    if page.helpKey(event, down: false) || page.compareKey(event, down: false)
+      || page.toggleKeyUp(event) { requestRender() }
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {

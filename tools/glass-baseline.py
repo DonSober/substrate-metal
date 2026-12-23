@@ -62,9 +62,9 @@ def scenes():
         "selection-bar": [{"op": "click", "id": check}, {"op": "step", "frames": 60}],
         # The heat map's tooltip (a house) over the tiles.
         "heatmap-tooltip": [{"op": "hover", "x": 600, "y": 262}, {"op": "step", "frames": 60}],
-        # The Liquid Glass story (component browser, rail.2): the house and pill presets as liquid
-        # fields over a gradient and text. (Until step 5 this was the rail.1 glass lab's mode 1 cards.)
-        "glass-story": story("glass"),
+        # The Material view (component browser, rail.2): the app's glass controls, an open menu and
+        # the tooltip over a gradient and text, the menu given time to open.
+        "material": story("material") + [{"op": "step", "frames": 240}],
         # The playground's own panels, beside the story each shows.
         "playground-docrow": story("docRow"),
         "playground-filtermenu": story("filterMenu"),

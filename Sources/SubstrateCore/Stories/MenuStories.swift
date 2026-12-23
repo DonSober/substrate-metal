@@ -19,12 +19,14 @@ private final class MenuControl {
     didSet { menus.place(places) }
   }
 
-  init(_ env: StoryEnvironment, story: String) {
+  /// `isLive`: off, the menu is only drawn, taking neither presses nor focus.
+  init(_ env: StoryEnvironment, story: String, isLive: Bool = true) {
     self.env = env
     self.story = story
     menus = Menus(docs: env.docs, measurer: env.measurer, appearance: env.appearance)
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
+    guard isLive else { return }
     menus.controls = MenuControls(ui: env.ui, prefix: "\(env.idPrefix)story.\(story).", isModal: false, owner: MenuControls.Owner(
       state: { [unowned self] in self.state },
       send: { [unowned self] in apply($0) },
@@ -310,7 +312,7 @@ final class CommandsStory: ComponentStory {
   private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
   let swaps = Swaps(glass: [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight])
-  /// × and Clear selection leave the bar where it is (on the Liquid Glass canvas, which is there
+  /// × and Clear selection leave the bar where it is (on a view's canvas, which is there
   /// to look at it).
   var keepsSelection: Bool {
     get { control.keepsSelection }
@@ -397,6 +399,61 @@ final class CommandsStory: ComponentStory {
     moving = bar.advance(dtMs: dtMs) || moving
     return control.menus.advance(dtMs: dtMs) || moving
   }
+  func tokensChanged() { control.menus.relayout() }
+  func leave() { control.apply(.closeMenu) }
+}
+
+/// A row's menu on its own, held open: the canvas's look at a menu panel and its highlight.
+@MainActor
+final class MenuPiece: ComponentStory {
+  let info = StoryInfo(id: "menuPiece", name: "Menu", tier: .component, description: "A row's menu, held open.")
+  let swaps = Swaps(glass: [.menuPanel, .menuHighlight])
+  private let env: StoryEnvironment
+  private let control: MenuControl
+  /// Held open; off, something else opens and closes it.
+  var staysOpen = true
+
+  init(_ env: StoryEnvironment) {
+    self.env = env
+    // Only drawn: a live menu takes the focus, which closes a toggle's settings.
+    control = MenuControl(env, story: "menuPiece", isLive: false)
+  }
+
+  private var doc: Doc? { env.docs.first { $0.status == .unpaid } }
+
+  var controls: [StoryControl] { [] }
+
+  var isOpen: Bool { control.state.menu != nil }
+  func setOpen(_ open: Bool) {
+    guard let doc else { return }
+    control.setOpen(.row(0, doc.id), open)
+    // One row lit, so the highlight's glass is there to judge.
+    if open, let first = control.menus.items(control.state).first(where: \.isEnabled) {
+      control.apply(.highlightMenuItem(first.id))
+    }
+  }
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    guard let doc else { return nil }
+    let layout = MenuLayout(MenuItems.row(doc, works: DocAction.built), header: .none, trigger: nil,
+                            maxHeight: .infinity, measurer: env.measurer)
+    return CGRect(x: (stage.midX - layout.width / 2).rounded(), y: (stage.midY - layout.height / 2).rounded(),
+                  width: layout.width, height: layout.height)
+  }
+
+  func set(_ key: String, to value: Double) {}
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    guard let doc, let bounds = contentBounds(in: stage) else { return }
+    // Where a row's “…” would be for the menu to hang here.
+    let button = CGRect(x: bounds.maxX - 24, y: bounds.minY - AppTokens.Menu.offset.cg - 24, width: 24, height: 24)
+    control.places = Menus.Places(area: stage.insetBy(dx: -stage.width, dy: -stage.height), rowButton: button)
+    if staysOpen, !isOpen { setOpen(true) }
+    control.menus.controls?.rowTrigger(0, doc.id, frame: button, label: "More actions for \(doc.name)")
+    control.menus.draw(in: ctx, control.state, clip: stage)
+  }
+
+  func advance(dtMs: Double) -> Bool { control.menus.advance(dtMs: dtMs) }
   func tokensChanged() { control.menus.relayout() }
   func leave() { control.apply(.closeMenu) }
 }
