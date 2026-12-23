@@ -133,7 +133,7 @@ final class MotionBuildingBlocksTests: XCTestCase {
       repeatDelayMs: o["repeatDelay"] as? Double ?? 0
     )
     let duration = o["duration"] as? Double ?? 300
-    let ease = (o["ease"] as? String).map { ease(named: $0).function } ?? MotionEasings.easeInOut
+    let easing = (o["ease"] as? String).map { ease(named: $0).function } ?? MotionEasings.easeInOut
     return MotionTrack(playback: playback, first: values[0], last: values[values.count - 1]) { mirrored in
       let k = mirrored ? Array(values.reversed()) : values
       if o["type"] as? String == "spring" {
@@ -143,7 +143,7 @@ final class MotionBuildingBlocksTests: XCTestCase {
         )
         return MotionSpring(p.springOptions(from: k[0], to: k[1], velocity: 0))
       }
-      return MotionKeyframes(k, times: o["times"] as? [Double], ease: ease, durationMs: duration)
+      return MotionKeyframes(k, times: o["times"] as? [Double], ease: easing, durationMs: duration)
     }
   }
 
