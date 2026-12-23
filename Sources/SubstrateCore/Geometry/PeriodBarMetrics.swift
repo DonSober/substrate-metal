@@ -21,12 +21,16 @@ public func snapX(_ x: CGFloat) -> CGFloat { x.rounded() }
 
 /// The period bar's fixed metrics, from the deployed page's `styles.css`.
 public enum PeriodBarMetrics {
-  public static let height: CGFloat = 32
+  public static var height: CGFloat { AppTokens.Page.controlHeight.cg }
   /// Every tray holds its pills 3 pt inside its edge.
   public static let inset: CGFloat = 3
-  public static let pillHeight: CGFloat = 26
+  public static var pillHeight: CGFloat { AppTokens.Page.pillHeight.cg }
+  /// How far down its tray a pill sits, so it's centred at any height.
+  public static var pillTop: CGFloat { (height - pillHeight) / 2 }
+  /// How far that is past the inset every open list keeps: nothing at the built-in heights.
+  static var pillLead: CGFloat { pillTop - inset }
   public static var groupGap: CGFloat { AppTokens.PeriodBar.groupGap.cg }
-  public static let trayRadius: CGFloat = 16
+  public static var trayRadius: CGFloat { AppTokens.Page.controlRadius.cg }
   /// `.sort-trigger`, `.period-dates`: `500 13px`, `letter-spacing: 0.12px`, tabular figures.
   public static var text: TextStyle { AppTokens.Text.bar.value }
 
@@ -43,15 +47,15 @@ public enum PeriodBarMetrics {
   /// `.pager`: two 36 pt buttons, 3 pt apart, 3 pt inside the tray.
   public static var pagerButtonWidth: CGFloat { AppTokens.PeriodBar.pagerButton.cg }
   public static var pagerGap: CGFloat { AppTokens.PeriodBar.pagerGap.cg }
-  /// `.new-invoice`: 40 × 30.
-  public static var newInvoice: CGSize { CGSize(width: AppTokens.PeriodBar.newInvoiceWidth.cg, height: 30) }
+  /// `.new-invoice`: 40 × 30, 2 pt shorter than the bar.
+  public static var newInvoice: CGSize { CGSize(width: AppTokens.PeriodBar.newInvoiceWidth.cg, height: height - 2) }
   public static var pagerWidth: CGFloat { inset + pagerButtonWidth + pagerGap + pagerButtonWidth + inset }
 }
 
 /// The period select's metrics (`playground/glass-select.tsx`). Closed it is the bar's trigger
 /// group; open, the same shell grows around the selected row to hold every unit.
 public enum PeriodSelectMetrics {
-  public static let rowHeight: CGFloat = 26
+  public static var rowHeight: CGFloat { PeriodBarMetrics.pillHeight }
   public static var rowGap: CGFloat { AppTokens.PeriodSelect.rowGap.cg }
   /// One row and the gap after it.
   public static var rowStep: CGFloat { rowHeight + rowGap }

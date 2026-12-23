@@ -25,7 +25,8 @@ struct FilterBarScene {
 
   /// The house the menu grows out of: the whole button, or the bar's end with +.
   static func menuOrigin(_ bar: CGRect, filtering: Bool) -> CGRect {
-    filtering ? CGRect(x: bar.maxX - bar.height, y: bar.minY, width: bar.height, height: bar.height) : bar
+    let width = FilterBarMotion.addWidth + 2 * M.inset
+    return filtering ? CGRect(x: bar.maxX - width, y: bar.minY, width: width, height: bar.height) : bar
   }
 
   /// The hit id of the bar's button at `point`, for the stories (the page reads its hit regions).
@@ -56,7 +57,7 @@ struct FilterBarScene {
   }
 
   private func drawButton(_ ctx: RenderContext, opacity: Float) {
-    let face = CGRect(x: bar.minX + M.inset, y: bar.minY + M.inset, width: PageLayout.filterButtonWidth - 2 * M.inset, height: M.pillHeight)
+    let face = CGRect(x: bar.minX + M.inset, y: bar.minY + M.pillTop, width: PageLayout.filterButtonWidth - 2 * M.inset, height: M.pillHeight)
     let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, glass: .filterButtons,
                                      opacity: opacity, layer: layer)
     ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink,
@@ -75,12 +76,12 @@ struct FilterBarScene {
     // blend's result over the canvas, as a plain wash.
     let wash = Float(T.wash.value)
     if wash > 0 {
-      ctx.addRect(CGRect(x: bar.minX, y: bar.minY, width: bar.width / 2, height: bar.height), radiusPt: Float(bar.height / 2),
+      ctx.addRect(CGRect(x: bar.minX, y: bar.minY, width: bar.width / 2, height: bar.height), radiusPt: Float(min(M.trayRadius, bar.height / 2)),
                   fill: SIMD4(red.x, red.y, red.z, wash), fillBottom: SIMD4(red.x, red.y, red.z, 0), gradientAxis: 1,
                   opacity: shown, layer: layer)
     }
     func face(_ chip: FilterBarMotion.Chip) -> CGRect {
-      CGRect(x: bar.minX + chip.offsetX, y: bar.minY + M.inset, width: chip.width, height: M.pillHeight)
+      CGRect(x: bar.minX + chip.offsetX, y: bar.minY + M.pillTop, width: chip.width, height: M.pillHeight)
     }
     var content = layer
     switch appearance.buttons {
@@ -95,7 +96,7 @@ struct FilterBarScene {
     }
 
     let midY = bar.midY
-    let clear = CGRect(x: bar.minX + M.inset, y: bar.minY + M.inset, width: T.clear.cg, height: M.pillHeight)
+    let clear = CGRect(x: bar.minX + M.inset, y: bar.minY + M.pillTop, width: T.clear.cg, height: M.pillHeight)
     ctx.draw(.clearFilters, center: CGPoint(x: clear.midX, y: midY),
              color: Theme.mix(AppTokens.Inks.chipClear.color, red, hover.progress(HitID.filterClear)), opacity: shown, layer: content)
 
@@ -115,7 +116,7 @@ struct FilterBarScene {
 
     guard !motion.statuses.isEmpty else { return }
     Chrome.button(ctx, controls, id: HitID.filterClear, rect: clear, label: "Clear all filters")
-    let add = CGRect(x: bar.maxX - M.inset - FilterBarMotion.addWidth, y: bar.minY + M.inset, width: FilterBarMotion.addWidth, height: M.pillHeight)
+    let add = CGRect(x: bar.maxX - M.inset - FilterBarMotion.addWidth, y: bar.minY + M.pillTop, width: FilterBarMotion.addWidth, height: M.pillHeight)
     ctx.draw(.plus, center: CGPoint(x: add.midX, y: midY), color: Theme.ink,
              opacity: motion.addShown * shown * (1 - covered) * AppTokens.Inks.chipAdd.alpha(hover: lit(HitID.filter), by: T.addHoverInk), layer: content)
     if motion.statuses.count < Doc.Status.filterable.count {

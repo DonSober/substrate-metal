@@ -16,6 +16,8 @@ struct MenuScene {
   let topLeft: CGPoint
   /// The pill's width while it's still the button's face.
   var closedPill: CGFloat = 0
+  /// Its corners there, if it's less than fully round.
+  var closedRadius: CGFloat = .infinity
   /// How dark the shadow is before it opens.
   var closedSurface: GlassSurface?
   /// The house is on the page already (the selection bar's), so it doesn't fade in.
@@ -51,7 +53,7 @@ struct MenuScene {
 
   private var opacity: Float { isHouseShown ? 1 : panel.opacity }
   private var radius: CGFloat {
-    let shell = shell, closed = origin.height / 2
+    let shell = shell, closed = min(closedRadius, origin.height / 2)
     return min(closed + (T.radius.cg - closed) * max(0, min(1, panel.grow)), shell.height / 2)
   }
 
@@ -99,7 +101,7 @@ struct MenuScene {
         if let field, let rect = fieldRect(shell) {
           let shown = max(0, open * 2 - 1)
           field(rect, shown)
-          ctx.addRect(CGRect(x: shell.minX, y: rect.maxY + 1, width: shell.width, height: 0.5), fill: Theme.hairline,
+          ctx.addRect(CGRect(x: shell.minX, y: rect.maxY + 1, width: shell.width, height: Theme.hairlineLength), fill: Theme.hairline,
                       opacity: shown, layer: Self.content)
         }
         ctx.withClip(list(in: shell)) { drawRows(ctx, shell, opacity: opacity) }
@@ -120,7 +122,9 @@ struct MenuScene {
     let width = trigger == nil ? full : min(full, closedPill + (target.width - 2 * MenuLayout.inset - closedPill) * CGFloat(open))
     let height = trigger == nil ? T.rowHeight.cg
       : PeriodBarMetrics.pillHeight + (panel.highlighted == nil ? 0 : T.rowHeight.cg - PeriodBarMetrics.pillHeight)
-    let rect = CGRect(x: shell.minX + MenuLayout.inset, y: shell.minY + panel.pillOffsetY, width: width, height: height)
+    // Closed it's centred down its button, and the open panel starts that much lower.
+    let lead = trigger == nil ? 0 : PeriodBarMetrics.pillLead * (1 - panel.grow)
+    let rect = CGRect(x: shell.minX + MenuLayout.inset, y: shell.minY + panel.pillOffsetY + lead, width: width, height: height)
     // The palette's pill scrolls with its list, and goes out of sight with it.
     ctx.withClip(layout.header != nil && trigger == nil ? list(in: shell) : shell) {
       switch appearance.buttons {

@@ -25,6 +25,7 @@ final class SearchControl {
       $0.fontSizePt = AppTokens.SearchField.textSize.cg // `.search-field-input`: 400 12px
       $0.glass = glass.material
       $0.glassShadows = glass.fieldShadows()
+      $0.radiusPt = Float(PeriodBarMetrics.trayRadius)
       $0.leadingInsetPt = textStart - 12
       $0.colors = Theme.fieldColors(ctx)
       // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.

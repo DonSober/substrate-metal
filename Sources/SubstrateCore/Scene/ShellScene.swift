@@ -32,7 +32,7 @@ struct ShellScene {
   /// `.rail-item`: transparent and ink at 50%; hovered or current (`lit`), `--wash` and full ink.
   static func item(_ ctx: RenderContext, _ item: NavItem, in rect: CGRect, lit: Float) {
     if lit > 0.002 {
-      ctx.addRect(rect, radiusPt: 10, fill: Theme.wash, opacity: lit)
+      ctx.addRect(rect, radiusPt: Float(AppTokens.Page.railRadius.value), fill: Theme.wash, opacity: lit)
     }
     ctx.draw(.nav(item), center: CGPoint(x: rect.midX, y: rect.midY), color: Theme.ink,
              opacity: AppTokens.Inks.railIcon.alpha(hover: lit, by: AppTokens.Palette.railIconHover))

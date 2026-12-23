@@ -2,6 +2,26 @@
 /// falls back to the value the web reference uses (`styles.css`); `component-tokens.json`
 /// (written by the component browser's Save) overrides it.
 public enum AppTokens {
+  /// The sizes several components share, or that belong to none, which Shape and space tunes.
+  public enum Page {
+    public static let controlHeight = Token("page.controlHeight", "Control height", 32, 24...48,
+                                    help: "The height of the period bar's and the toolbar's controls. New invoice is 2 pt shorter.")
+    public static let pillHeight = Token("page.pillHeight", "Pill height", 26, 16...42,
+                                    help: "The height of the buttons inside those controls, and of the period list's rows.")
+    /// Half a control's height is as round as one gets, so the range stops there.
+    public static let controlRadius = Token("page.controlRadius", "Control radius", 16, 0...16, step: 0.5,
+                                    help: "The corner radius of the controls round their buttons, up to a full round end.")
+    public static let panelRadius = Token("page.panelRadius", "Panel radius", 19, 0...48, step: 0.5,
+                                    help: "The corner radius of the panel the page is in.")
+    public static let hairline = Token("page.hairlineWidth", "Hairline width", 0.5, 0.1...2, step: 0.1,
+                                    help: "How thick the thin lines round things are.")
+    /// The rail is no story of its own.
+    public static let railRadius = Token("page.railRadius", "Rail item radius", 10, 0...18, step: 0.5,
+                                    help: "The corner radius behind the rail's current section, and one under the pointer.")
+
+    public static let all: [Token] = [controlHeight, pillHeight, controlRadius, panelRadius, hairline, railRadius]
+  }
+
   /// `DocRow` (`.doc-row`, `.doc-cell-*`).
   public enum DocRow {
     public static let height = Token("docRow.height", "Height", 52, 32...96,
@@ -37,15 +57,18 @@ public enum AppTokens {
     public static let letterSpread = Token("docRow.letterSpread", "Letter spread", 0.25, 0...1, step: 0.05, unit: "",
                                     help: "The longest a text's letters can take to all start, as a share of the Letters transition. Long texts stagger less to fit it.")
 
+    /// Half the button's 26 pt is as round as it gets.
+    public static let menuRadius = Token("docRow.menuRadius", "Menu button radius", 8, 0...13, step: 0.5,
+                                    help: "The corner radius of the row's menu button under the pointer.")
     public static let moreHoverInk = hoverInk("docRow.moreHoverInk", "Menu hover ink", 0.25, max: 0.5, "the “…”")
 
     public static let all: [Token] = [
       height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusIcon, statusGap,
-      checkbox, checkboxRadius, moreInset, moreHoverInk, statusScale, letterStagger, letterSpread,
+      checkbox, checkboxRadius, moreInset, menuRadius, moreHoverInk, statusScale, letterStagger, letterSpread,
     ]
     /// The row's own. The rest are its parts', each tuned in that part's story.
     static let own: [Token] = [
-      height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset, moreHoverInk, letterStagger, letterSpread,
+      height, radius, primaryCentre, secondaryCentre, avatarGap, ringGap, moreInset, menuRadius, moreHoverInk, letterStagger, letterSpread,
     ]
   }
 
@@ -221,6 +244,9 @@ public enum AppTokens {
                               help: "The column header's height.")
     public static let glyph = Token("tableHeader.glyph", "Sort glyph", 15, 10...24,
                               help: "The size of the box with the sort arrow.")
+    /// Half the glyph's box is as round as it gets.
+    public static let glyphRadius = Token("tableHeader.glyphRadius", "Glyph radius", 4, 0...7.5, step: 0.5,
+                              help: "The corner radius of the box with the sort arrow.")
     public static let glyphGap = Token("tableHeader.glyphGap", "Glyph gap", 8, 0...20,
                               help: "The space between a column's name and its sort arrow.")
     public static let divider = Token("tableHeader.divider", "Divider", 15, 0...30,
@@ -232,7 +258,7 @@ public enum AppTokens {
     public static let dust = Token("tableHeader.dust", "Dust time", 1000, 100...3000, step: 50, unit: "ms",
                               help: "How long the line takes to blow away once a press clears the sort.")
 
-    public static let all: [Token] = [height, glyph, glyphGap, divider, tabRadius, tabEdgeRadius, dust]
+    public static let all: [Token] = [height, glyph, glyphRadius, glyphGap, divider, tabRadius, tabEdgeRadius, dust]
   }
 
   /// A table around its rows (`.doc-table`, `.doc-more-bar`).
@@ -509,7 +535,7 @@ public enum AppTokens {
     }
   }
 
-  static let sizes: [Token] = DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
+  static let sizes: [Token] = Page.all + DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
     + Menu.all + FilterMenu.all + Commands.all + FilterChip.all
     + PeriodBar.all + LayoutToggle.all + SectionHeader.all + TableHeader.all + DocTable.all + Heatmap.all + Timeline.all
   private static let colors: [Token] = (Palette.colors + HeatPalette.colors).flatMap(\.parts)

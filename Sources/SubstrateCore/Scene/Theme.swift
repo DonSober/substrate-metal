@@ -33,7 +33,7 @@ public enum Theme {
   public static var groupFill: SIMD4<Float> { ink(AppTokens.Palette.group) }
   /// `--hairline`: ink at 12%.
   public static var hairline: SIMD4<Float> { ink(AppTokens.Palette.hairline) }
-  public static let hairlineWidth: Float = 0.5
+  public static var hairlineWidth: Float { Float(AppTokens.Page.hairline.value) }
   /// `--wash`: ink at 4%, the rail's hover and current-page fill.
   public static var wash: SIMD4<Float> { ink(AppTokens.Palette.railHover) }
   /// `.avatar`: `linear-gradient(45deg, …)` from `oklch(63.41% 0.2016 281.22)` at the bottom-left
@@ -43,7 +43,7 @@ public enum Theme {
   /// `.avatar` edge: ink at 20%.
   public static var avatarEdge: SIMD4<Float> { ink(AppTokens.Palette.avatarEdge) }
   /// `.panel` corner radius.
-  public static let panelRadius: Float = 19
+  public static var panelRadius: Float { Float(AppTokens.Page.panelRadius.value) }
   /// `--pill-bg`: white at 40%.
   public static let pillFill = SIMD4<Float>(1, 1, 1, 0.4)
   /// `--pill-shadow`'s two outer shadows (0 1px 1px and 1px 3px 4px), each ink at 2%.

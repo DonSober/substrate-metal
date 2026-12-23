@@ -23,12 +23,12 @@ struct PeriodBarScene {
   static func pager(in bar: CGRect, widths: PeriodBarWidths) -> (tray: CGRect, previous: CGRect, next: CGRect) {
     let x = bar.minX + widths.trigger + M.groupGap + widths.tray + M.groupGap
     let tray = CGRect(x: x, y: bar.minY, width: M.pagerWidth, height: M.height)
-    let previous = CGRect(x: tray.minX + M.inset, y: bar.minY + M.inset, width: M.pagerButtonWidth, height: M.pillHeight)
+    let previous = CGRect(x: tray.minX + M.inset, y: bar.minY + M.pillTop, width: M.pagerButtonWidth, height: M.pillHeight)
     return (tray, previous, previous.offsetBy(dx: M.pagerButtonWidth + M.pagerGap, dy: 0))
   }
 
   func draw(in ctx: RenderContext) {
-    let pillY = bar.minY + M.inset
+    let pillY = bar.minY + M.pillTop
 
     // The trigger group is the period select (`PeriodSelectScene`); the bar leaves its room.
     let group = CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: M.height)
@@ -73,10 +73,10 @@ struct PeriodBarScene {
     Chrome.button(ctx, controls, id: HitID.periodNext, rect: next, label: "Next \(unit)")
 
     // New invoice: a dark tray, shaded toward its foot, holding a faintly lit pill with a white plus.
-    ctx.addRect(newInvoice, radiusPt: Float(newInvoice.height / 2), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot,
+    ctx.addRect(newInvoice, radiusPt: Float(min(M.trayRadius, newInvoice.height / 2)), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot,
                 gradientAxis: 0)
     let face = newInvoice.insetBy(dx: 2, dy: 2) // `.new-invoice` padding 2 px; `.new-invoice-face` 36 × 26
-    ctx.addRect(face, radiusPt: Float(face.height / 2), fill: Theme.newInvoiceFace)
+    ctx.addRect(face, radiusPt: Float(max(0, min(M.trayRadius - 2, face.height / 2))), fill: Theme.newInvoiceFace)
     ctx.draw(.newInvoice, center: CGPoint(x: face.midX, y: face.midY), color: Theme.white)
     Chrome.button(ctx, controls, id: HitID.newInvoice, rect: newInvoice, label: "New invoice")
   }

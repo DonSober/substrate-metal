@@ -155,7 +155,7 @@ final class PageControls {
         let props = Toolbar.ItemProps(Semantics { $0.label = item.label; $0.isSelected = item == active }) {
           [weak self] _ in self?.activate(HitID.nav(item))
         }
-        ui.part(rail.part(\.item, "\(item.rawValue)", props), frame: frame) { [self] in ring(ctx, $0, radius: 10) }
+        ui.part(rail.part(\.item, "\(item.rawValue)", props), frame: frame) { [self] in ring(ctx, $0, radius: AppTokens.Page.railRadius.cg) }
       }
     }
   }

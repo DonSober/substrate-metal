@@ -241,7 +241,7 @@ struct DocTableScene {
   private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, clearInk: Float, box: CGRect) {
     let shown = Float(g.shown.value)
     guard shown > 0 else { return }
-    ctx.addRect(box, radiusPt: 4, fill: Theme.ink(0.05), border: Theme.ink(0.05), borderWidthPt: Theme.hairlineWidth,
+    ctx.addRect(box, radiusPt: Float(AppTokens.TableHeader.glyphRadius.value), fill: Theme.ink(0.05), border: Theme.ink(0.05), borderWidthPt: Theme.hairlineWidth,
                 opacity: shown, clipPt: clip)
     let center = CGPoint(x: box.midX, y: box.midY)
     let fade = Float(g.clearFade.value), scale = Float(g.clearScale.value)
@@ -335,7 +335,7 @@ struct DocTableScene {
     let menu = Self.menuButton(in: row)
     let menuID = HitID.rowMenu(group.slot, doc.id)
     let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
-    if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: Theme.rowButton, opacity: face, clipPt: clip) }
+    if face > 0 { ctx.addRect(menu, radiusPt: Float(AppTokens.DocRow.menuRadius.value), fill: Theme.rowButton, opacity: face, clipPt: clip) }
     ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink,
              opacity: AppTokens.Inks.rowMore.alpha(hover: lit, by: AppTokens.DocRow.moreHoverInk), clip: clip)
     controls?.rowMenu(ctx, slot: group.slot, doc: doc.id, frame: menu, label: "More actions for \(doc.name)", clip: clip)

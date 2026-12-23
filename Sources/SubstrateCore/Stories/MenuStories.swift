@@ -270,7 +270,7 @@ final class FilterChipStory: ComponentStory {
     backdrop.draw(ctx, stage, env)
     let width = control.menus.filterBar.width
     let held = forceHover ? [HitID.filter] + control.state.statuses.map(HitID.filterRemove) : []
-    drawFilterBar(ctx, control, hover: hover, held: Set(held), at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - 16).rounded()), stage: stage)
+    drawFilterBar(ctx, control, hover: hover, held: Set(held), at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - PageLayout.controlHeight / 2).rounded()), stage: stage)
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 

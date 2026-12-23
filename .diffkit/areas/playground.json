@@ -59,7 +59,7 @@
     },
     {
       "name": "Shape and space",
-      "summary": "Radii, heights and gaps are tuned on two tables and the app's controls, with spacing guides to drag and nested corners to check."
+      "summary": "Radii, heights, gaps and the hairline are tuned on two tables and the app's controls, with spacing guides to drag and nested corners to check."
     },
     {
       "name": "Type",
