@@ -1,0 +1,65 @@
+{
+  "name": "Page and layout",
+  "icon": "computer",
+  "tagline": "Builds each frame from state and motion",
+  "summary": "The page owns the model, motion and drawing: it applies actions, advances animation each frame and builds the scene the Metal renderer draws.",
+  "paths": [
+    "Sources/SubstrateCore/Page.swift",
+    "Sources/SubstrateCore/Geometry/PageLayout.swift",
+    "Sources/SubstrateCore/Motion/PageMotion.swift",
+    "Sources/SubstrateCore/Motion/Dust.swift",
+    "Sources/SubstrateCore/Motion/Fades.swift",
+    "Sources/SubstrateCore/Motion/HoverFades.swift",
+    "Sources/SubstrateCore/Scene/ShellScene.swift"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Apply action",
+      "note": "An action updates the state and starts the motion it implies."
+    },
+    {
+      "kind": "client",
+      "label": "Advance",
+      "note": "Motion values step once per frame on the display's clock."
+    },
+    {
+      "kind": "client",
+      "label": "Build scene",
+      "note": "The page lays out and registers hit regions for every control."
+    },
+    {
+      "kind": "client",
+      "label": "Draw",
+      "note": "Scenes draw into the render context the host hands over."
+    }
+  ],
+  "features": [
+    {
+      "name": "Page layout",
+      "summary": "Reference 1440 by 900 layout for the rail, panel, hero, toolbar and tables."
+    },
+    {
+      "name": "Frame stepping",
+      "summary": "Motion advances from one display frame's time to the next."
+    },
+    {
+      "name": "Hit regions",
+      "summary": "Every control registers a hit region with a role and label."
+    },
+    {
+      "name": "Reduce motion",
+      "summary": "The system's reduce-motion setting is respected."
+    },
+    {
+      "name": "Navigation rail",
+      "summary": "A rail of sections with an account avatar and panel frame."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "theme-assets"
+  ],
+  "outside": []
+}

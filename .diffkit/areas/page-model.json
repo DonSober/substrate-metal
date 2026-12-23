@@ -1,0 +1,63 @@
+{
+  "name": "Invoice data and page state",
+  "icon": "package",
+  "tagline": "The invoices, periods and state behind every screen",
+  "summary": "Builds the invoice data, groups it around the chosen period, filters it by search, and holds the page state that actions change.",
+  "paths": [
+    "Sources/SubstrateCore/Model/PageState.swift",
+    "Sources/SubstrateCore/Model/Action.swift",
+    "Sources/SubstrateCore/Model/Doc.swift",
+    "Sources/SubstrateCore/Model/DocGroups.swift",
+    "Sources/SubstrateCore/Model/Days.swift",
+    "Sources/SubstrateCore/Model/Period.swift",
+    "Sources/SubstrateCore/Model/HeatDays.swift",
+    "Sources/SubstrateCore/Input/InputMap.swift",
+    "Sources/SubstrateCore/Resources/seed.json"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Seed data",
+      "note": "Invoices are built once from the bundled seed on the reference clock."
+    },
+    {
+      "kind": "client",
+      "label": "Grouping",
+      "note": "Invoices are split into overdue, period and upcoming groups."
+    },
+    {
+      "kind": "client",
+      "label": "Actions",
+      "note": "Input is translated into actions and applied to the page state."
+    },
+    {
+      "kind": "storage",
+      "label": "Page state",
+      "note": "Period, layout, search, sorts and selection are held as one value."
+    }
+  ],
+  "features": [
+    {
+      "name": "Invoice model",
+      "summary": "Invoices carry clients, amounts, dates, statuses, payments and events."
+    },
+    {
+      "name": "Period grouping",
+      "summary": "Invoices split into overdue, in-period and upcoming groups around the anchor date."
+    },
+    {
+      "name": "Search filtering",
+      "summary": "A search flattens the groups into one list of matching invoices."
+    },
+    {
+      "name": "Action model",
+      "summary": "Every pointer, key and VoiceOver action becomes one of a closed set of actions."
+    },
+    {
+      "name": "Heat day tallies",
+      "summary": "Payments, open balances and drafts are tallied per day for the heat map."
+    }
+  ],
+  "dependsOn": [],
+  "outside": []
+}

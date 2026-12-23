@@ -1,0 +1,67 @@
+{
+  "name": "Agent inspection and tooling",
+  "icon": "code",
+  "tagline": "Headless inspection, captures and reference tools",
+  "summary": "The scripts and commands that check the app without a window: headless inspection for agents, web reference captures, icon export, motion sample recording and pixel comparison helpers.",
+  "paths": [
+    "Sources/Substrate/App/AgentInspect.swift",
+    "tools/**",
+    "reference/**",
+    "docs/**",
+    ".mcp.json",
+    ".claude/**"
+  ],
+  "flow": [
+    {
+      "kind": "tool",
+      "label": "Agent inspect",
+      "note": "The app renders headless and prints hit regions, accessibility and invariants."
+    },
+    {
+      "kind": "tool",
+      "label": "MCP server",
+      "note": "A stdio server wraps agent inspect for the zerokit tools."
+    },
+    {
+      "kind": "tool",
+      "label": "Reference capture",
+      "note": "Playwright captures the web reference at the same clock and size."
+    },
+    {
+      "kind": "tool",
+      "label": "Compare images",
+      "note": "Scripts diff, crop and stack screenshots to find visual differences."
+    }
+  ],
+  "features": [
+    {
+      "name": "Agent inspection",
+      "summary": "A JSON action script runs against a headless page and reports what changed."
+    },
+    {
+      "name": "MCP server",
+      "summary": "An MCP stdio server exposes inspection and click diagnosis."
+    },
+    {
+      "name": "Web reference capture",
+      "summary": "Captures the web app at the reference viewport, clock and interactions."
+    },
+    {
+      "name": "Icon export",
+      "summary": "Exports the web app's SVG icons into the app bundle."
+    },
+    {
+      "name": "Motion samples",
+      "summary": "Records samples from Motion for the Swift port's tests."
+    },
+    {
+      "name": "Pixel comparison helpers",
+      "summary": "Scripts that diff, crop, stack and measure screenshots."
+    }
+  ],
+  "dependsOn": [
+    "app-host",
+    "page-model"
+  ],
+  "outside": []
+}

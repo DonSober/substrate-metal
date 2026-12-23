@@ -91,3 +91,12 @@ For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, us
 
 Shapes, text, glass, shaders, motion and scrolling: the `zerokit` skill in `.claude/skills/zerokit`.
 `docs/PLAN.md` is an old plan. Where it and the code differ, the code is right.
+
+## Product map
+
+`.diffkit/` describes this product as areas: `map.json` is the overview and
+each file in `areas/` covers one area and lists the folders that belong to it.
+When a change adds, moves, renames or removes a feature, screen, module or
+folder, update the matching area file in the same pull request. The
+`product-map` skill has the steps, the format and a checker
+(`npx skills add stylessh/diffkit --skill product-map`).

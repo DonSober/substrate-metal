@@ -1,0 +1,51 @@
+{
+  "name": "Period bar",
+  "icon": "refresh",
+  "tagline": "Choose the week or month on view",
+  "summary": "Lets people move between weeks and months, see the dates in the period, and start a new invoice.",
+  "paths": [
+    "Sources/SubstrateCore/Scene/PeriodBarScene.swift",
+    "Sources/SubstrateCore/Geometry/PeriodBarMetrics.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Period trigger",
+      "note": "Shows the period's name and toggles between week and month."
+    },
+    {
+      "kind": "client",
+      "label": "Date pills",
+      "note": "Pills resize on a spring to show the period's dates."
+    },
+    {
+      "kind": "component",
+      "label": "Pager",
+      "note": "Buttons step to the previous or next period."
+    }
+  ],
+  "features": [
+    {
+      "name": "Week and month periods",
+      "summary": "The bar switches between a week and a calendar month."
+    },
+    {
+      "name": "Date pills",
+      "summary": "The dates the period covers appear in pills that resize on a spring."
+    },
+    {
+      "name": "Period paging",
+      "summary": "Arrow buttons step to the previous or next period."
+    },
+    {
+      "name": "New invoice",
+      "summary": "A dark button starts a new invoice."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "theme-assets"
+  ],
+  "outside": []
+}
