@@ -12,7 +12,7 @@
     "Sources/SubstrateCore/Canvas/**",
     "Sources/SubstrateCore/Scene/{ComponentBrowserScene,StageZoom}.swift",
     "tools/check-playground.py",
-    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets}.json"
+    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets,playground-setups}.json"
   ],
   "flow": [
     {
@@ -64,6 +64,10 @@
     {
       "name": "Type",
       "summary": "Text styles are tuned on a specimen, table rows and a menu, one at a time or all that match."
+    },
+    {
+      "name": "Setups",
+      "summary": "Each view has named arrangements of its canvas to switch between, and you can keep your own."
     },
     {
       "name": "One Save",

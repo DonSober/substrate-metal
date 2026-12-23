@@ -21,9 +21,13 @@ final class ToggleStrip {
       value: Control(get: { [unowned self] in toggles.map(\.id).filter(state.isOn) },
                      set: { [unowned self] on, _ in state.set(Set(on)) }),
       allowsMultiple: true))
+  /// The view's setups; its id is this strip's prefix.
+  private(set) lazy var setups = SetupMenu(strip: self, view: prefix)
   private var popovers: [String: Popover] = [:]
   /// Each chip as last drawn, for Option-click.
   private var chips: [String: CGRect] = [:]
+  /// Where the chips end, from the last draw.
+  private(set) var end: CGFloat = 0
   /// Where the open card is, if one is.
   private var card: CGRect?
   /// The chips and the open card's rows, for the panel's help mode.
@@ -51,11 +55,12 @@ final class ToggleStrip {
   static func helpID(_ toggle: String) -> String { "cv.toggle.\(toggle)" }
 
   /// Whether an open card is over `point`, so the canvas under it doesn't hear of it.
-  func covers(_ point: CGPoint) -> Bool { card?.contains(point) ?? false }
+  func covers(_ point: CGPoint) -> Bool { (card?.contains(point) ?? false) || setups.covers(point) }
 
   func toggle(at point: CGPoint) -> String? { chips.first { $0.value.contains(point) }?.key }
 
   func closeSettings() {
+    setups.close()
     for popover in popovers.values where popover.api.popup.isOpen { popover.api.popup.close() }
   }
 
@@ -78,6 +83,7 @@ final class ToggleStrip {
       chips[toggle.id] = chip
       frames.append((toggle, chip, settings))
     }
+    end = x
     chipControls = frames.map { DialControl(id: Self.helpID($0.0.id), rect: $0.chip, help: $0.0.help) }
     let row = CGRect(x: origin.x, y: origin.y, width: x - origin.x, height: Self.height)
     ui.part(group.part(\.root), frame: row) { _ in

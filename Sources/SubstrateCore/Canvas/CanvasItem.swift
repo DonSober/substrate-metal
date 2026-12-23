@@ -45,6 +45,13 @@ final class CanvasItem {
     center = CGPoint(x: (home.x * canvas.width).rounded(), y: (home.y * canvas.height).rounded())
   }
 
+  /// Puts it at `fraction` of the canvas as of the next draw, or back where it starts.
+  func move(to fraction: CGPoint?) {
+    center = fraction ?? home
+    isPlaced = false
+    isMoved = fraction != nil
+  }
+
   /// Where the story draws on a stage the size of the canvas.
   private func content(in canvas: CGRect) -> CGRect {
     story.contentBounds(in: canvas) ?? canvas

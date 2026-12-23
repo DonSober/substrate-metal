@@ -93,6 +93,7 @@ extension SystemView {
     canvas.draw(ctx, in: stage, zoom: frame.zoom, showsBackdrop: showsBackdrop,
                 outlined: outlined.filter { item in canvas.live().contains { $0 === item } })
     strip.draw(ctx, at: top.origin)
+    strip.setups.draw(ctx, in: top, canvas: canvas)
     var hits: [DialHit] = []
     if canvas.hasMoved {
       let box = CGRect(x: stage.maxX - 92, y: stage.minY + 8, width: 84, height: 32)

@@ -5,7 +5,7 @@ import MetalKit
 import ZeroKitCore
 
 /// An OKLCH colour the backdrop controls edit.
-struct LabColor: Equatable {
+struct LabColor: Equatable, Codable {
   var l: Double
   var c: Double
   var h: Double
