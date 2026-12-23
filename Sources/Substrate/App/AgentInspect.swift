@@ -20,8 +20,10 @@ import ZeroKitMac
 //   {"op":"drag","fromX":…,"fromY":…,"toX":…,"toY":…,"frames":30,"dir":"optional/frames"}
 //   {"op":"scroll","dy":300}                         a trackpad scroll, then its release
 //   {"op":"swipe","zone":"…","dx":-200}               a sideways swipe over a zone (heat map)
+//   {"op":"pinch","delta":1.0}                       a trackpad pinch at the pointer (1.0 doubles)
 //   {"op":"type","text":"inv"}                       into the focused text field
-//   {"op":"key","key":"escape","cmd":false,"shift":false,"option":false}
+//   {"op":"key","key":"escape","cmd":false,"shift":false,"option":false}   press and release;
+//                                                    "hold":true leaves it down until {"op":"keyup","key":"h"}
 //   {"op":"change","to":"month"}                     any --change value
 //   {"op":"resize","width":1000,"height":700}
 //   {"op":"record","dir":"out/frames","frames":60,"dt":0.0333,"fromX":…,"fromY":…,"toX":…,"toY":…}
@@ -58,9 +60,18 @@ struct AgentInspectOptions {
 func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) throws {
   let (canvas, controller) = try makeCanvas(today: options.today, viewport: options.viewport,
                                             appearance: options.appearance)
-  canvas.followSystemAppearance = false
-  canvas.isLightMode = true
   options.configure(controller.page)
+  // What the page hands over is reported, not put on the user's clipboard or in a save panel.
+  var copied: [String] = []
+  var savedFiles: [[String: Any]] = []
+  controller.page.copyToClipboard = { copied.append($0) }
+  controller.page.saveFiles = { files in
+    for file in files {
+      let url = FileManager.default.temporaryDirectory.appendingPathComponent("substrate-inspect-\(file.name)")
+      try? file.data.write(to: url)
+      savedFiles.append(["name": file.name, "path": url.path, "bytes": file.data.count])
+    }
+  }
   controller.page.scroll(by: options.scrollY)
   var snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
   for point in options.pointer {
@@ -221,6 +232,11 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
                                           isMomentum: false, cancelled: false, viewportPt: viewport())
         log.append(["op": op, "zone": zone, "dx": Double(dx), "ok": true])
 
+      case "pinch":
+        let delta = Float(number("delta") ?? 0)
+        controller.handlePinch(magnificationDelta: delta, phase: .changed, timestamp: 0)
+        log.append(["op": op, "delta": Double(delta), "ok": true])
+
       case "type":
         guard let text = act["text"] as? String, !text.isEmpty else {
           fail(["op": op, "ok": false, "reason": "missingText"])
@@ -233,7 +249,7 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
         controller.mutateActiveTextEditor { $0.insertText(text) }
         log.append(["op": op, "text": text, "ok": true])
 
-      case "key":
+      case "key", "keyup":
         let name = (act["key"] as? String ?? "").lowercased()
         var modifiers: KeyModifiers = []
         if (act["cmd"] as? Bool) == true { modifiers.insert(.command) }
@@ -243,8 +259,9 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           fail(["op": op, "key": name, "ok": false, "reason": "unsupportedKey"])
           continue
         }
-        let handled = controller.handleKeyDown(KeyEvent(keyCode: code, characters: chars,
-                                                        charactersIgnoringModifiers: chars, modifiers: modifiers))
+        let event = KeyEvent(keyCode: code, characters: chars, charactersIgnoringModifiers: chars, modifiers: modifiers)
+        let handled = op == "keyup" || controller.handleKeyDown(event)
+        if handled, op == "keyup" || (act["hold"] as? Bool) != true { controller.handleKeyUp(event) }
         let record: [String: Any] = ["op": op, "key": name, "ok": handled, "handled": handled]
         if handled { log.append(record) } else { fail(record.merging(["reason": "keyNotHandled"]) { $1 }) }
 
@@ -314,7 +331,7 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
   let regions: [[String: Any]] = snap.scene.hitRegions.map { r in
     [
       "id": r.id, "role": r.role.rawValue, "axRole": ZeroKitAXElement.exportedRoleName(for: r.role),
-      "label": r.label, "value": r.value ?? "",
+      "label": r.label, "value": r.value ?? "", "help": r.help ?? "",
       "rect": ["x": round1(r.rectPt.minX), "y": round1(r.rectPt.minY), "w": round1(r.rectPt.width), "h": round1(r.rectPt.height)],
       "zOrder": r.zOrder, "isSelected": r.isSelected, "isEnabled": r.isEnabled, "isInteractive": r.isInteractive,
     ]
@@ -338,7 +355,9 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
     "page": [
       "period": "\(page.state.period)", "layout": "\(page.state.layout)",
       "searchFocused": page.state.isSearchFocused, "search": page.state.search.text,
+      "selected": page.state.selected, "invoices": page.docs.count,
     ],
+    "copied": copied, "savedFiles": savedFiles,
     "metrics": [
       "cpuEncodeMs": snap.metrics.cpuEncodeMs, "gpuExecMs": snap.metrics.gpuExecMs,
       "drawCalls": snap.metrics.drawCalls, "uiInstances": snap.metrics.uiInstances,
@@ -367,14 +386,14 @@ private func keyCode(for name: String) -> (UInt16, String)? {
   let named: [String: (UInt16, String)] = [
     "return": (36, "\r"), "enter": (36, "\r"), "escape": (53, "\u{1B}"), "esc": (53, "\u{1B}"),
     "tab": (48, "\t"), "backspace": (51, "\u{7F}"), "delete": (51, "\u{7F}"), "space": (49, " "),
-    "up": (126, ""), "down": (125, ""), "left": (123, ""), "right": (124, ""),
+    "up": (126, ""), "down": (125, ""), "left": (123, ""), "right": (124, ""), "home": (115, ""), "end": (119, ""),
   ]
   if let key = named[name] { return key }
   let ansi: [Character: UInt16] = [
     "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
     "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23,
     "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40,
-    "n": 45, "m": 46,
+    "n": 45, "m": 46, "=": 24, "-": 27,
   ]
   if name.count == 1, let c = name.first, let code = ansi[c] { return (code, name) }
   return nil

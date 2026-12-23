@@ -13,6 +13,8 @@ struct TableRowStates {
   var isSelecting: Bool
   /// The selection fills' tops (from the first row) and heights.
   var fills: [(y: CGFloat, height: CGFloat)]
+  /// The invoice whose "…" menu is open.
+  var menuOpen: String?
 }
 
 /// One group of the list layout (`doc-table.tsx` `DocTable`): its section header, the tray with
@@ -32,6 +34,18 @@ struct DocTableScene {
   struct MoreButtons {
     var less: Bool
     var more: Bool
+
+    /// Each button's place in `bar`.
+    func boxes(in bar: CGRect, slot: TableSlot) -> [(label: String, id: String, up: Bool, box: CGRect)] {
+      let buttons = [less ? (label: "Show less", id: HitID.less(slot), up: true) : nil,
+                     more ? (label: "Show more", id: HitID.more(slot), up: false) : nil].compactMap { $0 }
+      guard !buttons.isEmpty else { return [] }
+      let width = (bar.width - M.moreButtonGap * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
+      return buttons.enumerated().map { i, button in
+        (button.label, button.id, button.up,
+         CGRect(x: bar.minX + CGFloat(i) * (width + M.moreButtonGap), y: bar.minY, width: width, height: bar.height))
+      }
+    }
   }
   let more: MoreButtons
   /// A batch of rows coming or going.
@@ -49,6 +63,20 @@ struct DocTableScene {
   let labelMorph: LabelMorph?
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
+
+  /// What to draw: the whole table, or one of its headers on its own (in the component browser).
+  enum Part { case table, sectionHeader, columnHeader }
+
+  func draw(in ctx: RenderContext, _ part: Part) {
+    switch part {
+    case .table: draw(in: ctx)
+    case .sectionHeader: drawLabel(ctx)
+    case .columnHeader:
+      ctx.addRect(frame.headerRow.insetBy(dx: -M.trayInset, dy: -M.trayInset), radiusPt: Float(M.trayRadius), fill: Theme.tray,
+                  border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, clipPt: clip)
+      drawHeader(ctx, layout.tracks(from: frame.tracksX))
+    }
+  }
 
   func draw(in ctx: RenderContext) {
     guard frame.tray.maxY > clip.minY, frame.top < clip.maxY else { return }
@@ -91,8 +119,8 @@ struct DocTableScene {
 
   private func drawLabel(_ ctx: RenderContext) {
     let label = labelMorph?.label ?? SectionLabel(group, days: days)
-    // 11 pt line boxes, 4 pt down the 19 pt header.
-    let boxTop = frame.label.minY + 4
+    // 11 pt line boxes, centred in the header (4 pt down its 19).
+    let boxTop = frame.label.minY + (M.labelHeight - 11) / 2
     let capsY = boxTop + 5.5
     func show(_ part: SectionLabel.Part, at x: CGFloat, end: CGFloat, color: SIMD4<Float>) {
       if let m = labelMorph?.parts[part] {
@@ -109,11 +137,11 @@ struct DocTableScene {
     // Laid out for the new texts from the first frame, as the row cells are.
     var x = frame.label.minX + M.labelInset
     let titleWidth = width(label.title, M.sectionTitle)
-    show(.title, at: x, end: x + titleWidth, color: Theme.ink(0.8))
+    show(.title, at: x, end: x + titleWidth, color: Theme.labelInk)
     x += titleWidth + M.titleGap
     text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.ink(0.2))
     x += width("|", M.sectionTitle) + M.titleGap
-    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: Theme.ink(0.4))
+    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: Theme.faintInk)
     // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped. Dates on their
     // way out keep the old layout.
     let rangeParts: [SectionLabel.Part] = [.start, .to, .end]
@@ -123,7 +151,7 @@ struct DocTableScene {
     let widths = texts.map { width($0, M.dateRange) }
     var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(rangeParts.count - 1)
     for (part, w) in zip(rangeParts, widths) {
-      show(part, at: rx, end: rx + w, color: Theme.ink(part == .to ? 0.4 : 0.6))
+      show(part, at: rx, end: rx + w, color: part == .to ? Theme.faintInk : Theme.secondaryInk)
       rx += w + M.titleGap
     }
   }
@@ -160,12 +188,12 @@ struct DocTableScene {
       labelX = minX + pad.start
       glyphX = minX + width - pad.end - M.sortGlyph
     }
-    // A 12 pt line box centred in the 30 pt cell.
+    // A 12 pt line box centred in the cell.
     let style = M.header
-    ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + 9, lineHeight: 12, scale: CGFloat(ctx.scale))),
+    ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + (M.headerRowHeight - 12) / 2, lineHeight: 12, scale: CGFloat(ctx.scale))),
                  role: style.role, sizePt: style.size, color: ink, clipPt: clip, features: style.features)
     if column != .client {
-      ctx.addRect(CGRect(x: minX, y: top + M.sortGlyphTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
+      ctx.addRect(CGRect(x: minX, y: top + M.dividerTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
                   opacity: header.dividerOpacity(column), clipPt: clip)
     }
     if let key = column.sortKey {
@@ -196,8 +224,6 @@ struct DocTableScene {
                 cornerRadiiPt: SIMD4(start, end, end, start))
   }
 
-  /// A sortable header's glyph box (`.doc-sort-glyph`): the arrow, which turns up for an ascending
-  /// sort, and the line that clears it, swapping by shrinking and fading into each other.
   /// The clearing line's dust, following the glyph's box, over everything and outside every clip
   /// (the web draws it on a fixed canvas over the page). Specks are the ink the line was.
   private func drawDust(_ ctx: RenderContext, _ dust: Dust, center: CGPoint) {
@@ -208,6 +234,8 @@ struct DocTableScene {
     }
   }
 
+  /// A sortable header's glyph box (`.doc-sort-glyph`): the arrow, which turns up for an ascending
+  /// sort, and the line that clears it, swapping by shrinking and fading into each other.
   private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, clearInk: Float, box: CGRect) {
     let shown = Float(g.shown.value)
     guard shown > 0 else { return }
@@ -218,14 +246,16 @@ struct DocTableScene {
     // Each blurs 2 pt as it goes (on the fade's curve); `scale` applies after `filter`, so the
     // blur shrinks with the glyph.
     let blur = Float(HeaderMotion.glyphBlur)
+    // The glyphs are drawn for a 15 pt box.
+    let size = Float(box.width / 15)
     let arrowScale = 1 - 0.5 * scale, clearScale = 0.5 + 0.5 * scale
     ctx.withRigidBody(offsetPt: .zero, pivotPt: center, angleRad: Float(g.turn.value) * .pi) {
       ctx.drawSymbol(Icon.sortArrow.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                     pointSize: Icon.sortArrow.size, drawScale: arrowScale, color: Theme.ink(Float(g.arrowInk.value)),
+                     pointSize: Icon.sortArrow.size, drawScale: arrowScale * size, color: Theme.ink(Float(g.arrowInk.value)),
                      opacity: shown * (1 - fade), clipPt: clip, blurPt: blur * fade * arrowScale)
     }
     ctx.drawSymbol(Icon.sortClear.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                   pointSize: Icon.sortClear.size, drawScale: clearScale, color: Theme.ink, opacity: shown * fade * clearInk,
+                   pointSize: Icon.sortClear.size, drawScale: clearScale * size, color: Theme.ink, opacity: shown * fade * clearInk,
                    clipPt: clip, blurPt: blur * (1 - fade) * clearScale)
   }
 
@@ -268,24 +298,25 @@ struct DocTableScene {
         switch column {
         case .client:
           let avatar = CGRect(x: x, y: row.minY + (row.height - M.avatar) / 2, width: M.avatar, height: M.avatar)
-          drawAvatar(ctx, doc.clientId, in: avatar)
+          RowParts.avatar(ctx, avatars, doc.clientId, in: avatar, clip: clip)
           let textX = avatar.maxX + M.avatarGap
           let room = minX + width - pad - textX
           cell(.name, x: textX, capsOn: primaryY, color: Theme.ink, maxWidth: room)
-          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.ink(0.6))
+          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: Theme.secondaryInk)
         case .amount:
           cell(.amount, x: x, capsOn: primaryY, color: Theme.ink)
-          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.ink(0.6))
+          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.secondaryInk)
         case .paid:
-          drawRing(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction)
-          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.ink(0.6))
+          RowParts.ring(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction,
+                        clip: clip)
+          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.secondaryInk)
         case .status:
           // The label takes the new tone's colour at once; the icon swaps on its own.
-          let (color, opacity) = Self.statusInk(doc.tone)
+          let (color, opacity) = RowParts.statusInk(doc.tone)
           let iconTone = morph?.tone ?? doc.tone
-          let (iconColor, iconOpacity) = Self.statusInk(iconTone)
+          let (iconColor, iconOpacity) = RowParts.statusInk(iconTone)
           let icon = Icon.status(iconTone)
-          _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: icon.size,
+          _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: M.statusIcon,
                          drawScale: Float(morph?.statusScale.value ?? 1), color: iconColor,
                          opacity: iconOpacity * Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
           cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: color * SIMD4(1, 1, 1, opacity))
@@ -293,18 +324,24 @@ struct DocTableScene {
           let right = minX + width - pad
           let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
           cell(.issued, x: right, capsOn: primaryY, color: Theme.ink)
-          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.ink(0.6))
+          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: Theme.secondaryInk)
         }
       }
     }
-    // The actions track: the "more" button, 14 pt from the row's end.
-    let moreCentre = CGPoint(x: row.maxX - M.moreIconRight - M.moreButton / 2, y: midY)
-    ctx.draw(.more, center: moreCentre, color: Theme.ink, opacity: 0.5, clip: clip)
-    // Its menu lands with the palettes; until then it only keeps a press from toggling the row.
-    let menu = CGRect(x: moreCentre.x - M.moreButton / 2, y: moreCentre.y - M.moreButton / 2,
-                      width: M.moreButton, height: M.moreButton)
-    ctx.registerHit(HitRegion(id: HitID.rowMenu(group.slot, doc.id), rectPt: menu, clipRectPt: clip, role: .button,
+    // The actions track: the "more" button (`.row-more`), 14 pt from the row's end. Its menu open
+    // keeps the pressed look.
+    let menu = Self.menuButton(in: row)
+    let menuID = HitID.rowMenu(group.slot, doc.id)
+    let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
+    if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: SIMD4(1, 1, 1, 0.251), opacity: face, clipPt: clip) }
+    ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink, opacity: 0.5 + 0.25 * lit, clip: clip)
+    ctx.registerHit(HitRegion(id: menuID, rectPt: menu, clipRectPt: clip, role: .button,
                               label: "More actions for \(doc.name)"))
+  }
+
+  /// A row's "more" button.
+  static func menuButton(in row: CGRect) -> CGRect {
+    CGRect(x: row.maxX - M.moreIconRight - M.moreButton, y: row.midY - M.moreButton / 2, width: M.moreButton, height: M.moreButton)
   }
 
   /// `.doc-row-hover`: one fill per table, behind the rows, gliding to the hovered row.
@@ -336,54 +373,7 @@ struct DocTableScene {
     let isChecked = rowStates.selected.contains(doc.id)
     ctx.registerHit(HitRegion(id: HitID.check(group.slot, doc.id), rectPt: box, clipRectPt: clip, role: .toggle,
                               label: "Select \(doc.name), \(doc.number)", isSelected: isChecked))
-    guard opacity > 0 else { return }
-    // The fill fades to the checked colour (`background-color 120ms`); the border and the tick
-    // change at once.
-    let fill = Theme.mix(Theme.unchecked, Theme.checked, rowStates.checked(doc.id))
-    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: fill,
-                border: isChecked ? Theme.checkedBorder : Theme.checkBorder, borderWidthPt: 1, opacity: opacity,
-                clipPt: clip)
-    // The inset hairline sits inside the border.
-    ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.hairline,
-                borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)
-    if isChecked {
-      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: SIMD4(1, 1, 1, 1), opacity: opacity, clip: clip)
-    }
-  }
-
-  private func drawAvatar(_ ctx: RenderContext, _ clientId: String, in rect: CGRect) {
-    let radius = Float(rect.width / 2)
-    if let texture = avatars.texture(clientId, size: rect.width, scale: CGFloat(ctx.scale), device: ctx.atlas.device) {
-      ctx.addIconSprite(rect, texture: texture, clipPt: clip, layer: .baseChrome)
-    } else {
-      ctx.addRect(rect, radiusPt: radius, fill: Theme.avatarFill, clipPt: clip)
-    }
-    // An outer stroke, outside the box.
-    let edge = Theme.hairlineWidth
-    ctx.addRect(rect.insetBy(dx: CGFloat(-edge), dy: CGFloat(-edge)), radiusPt: radius + edge, fill: .zero,
-                border: Theme.avatarRing, borderWidthPt: edge, clipPt: clip)
-  }
-
-  /// `PaidRing`: a 2 pt track at r = 6, filled clockwise from 12 o'clock by the share paid.
-  /// `.paid-ring`: a 2 pt track on a 6 pt radius, and the paid share over it from the top,
-  /// clockwise, round-capped. Under half a percent the fill isn't drawn (a round cap would leave
-  /// a dot); a sweep's overshoot below zero draws nothing either.
-  private func drawRing(_ ctx: RenderContext, center: CGPoint, fraction: Double) {
-    ctx.addArc(center: center, radiusPt: 6, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.ink(0.1),
-               clipPt: clip)
-    let share = Float(min(1, fraction))
-    guard share * 100 >= 0.5 else { return }
-    ctx.addArc(center: center, radiusPt: 6, startRad: -.pi / 2, sweepRad: 2 * .pi * share, lineWidthPt: 2,
-               color: Theme.overdue, clipPt: clip)
-  }
-
-  /// A status's icon and label ink: overdue and paid in their colours, the rest at 60% ink.
-  static func statusInk(_ tone: Doc.Tone) -> (SIMD4<Float>, Float) {
-    switch tone {
-    case .due: (Theme.overdue, 1)
-    case .paid: (Theme.paid, 1)
-    default: (Theme.ink, 0.6)
-    }
+    RowParts.checkbox(ctx, box, isChecked: isChecked, fill: rowStates.checked(doc.id), opacity: opacity, clip: clip)
   }
 
   /// A morphing cell (`letter-morph.ts`): the still start, the old rest leaving upward, the new
@@ -433,12 +423,8 @@ struct DocTableScene {
   /// `.doc-more-bar`: "Show less" and "Show more" sharing the row, 3 pt apart, each centred in
   /// its half; one alone takes the whole row.
   private func drawMore(_ ctx: RenderContext, _ bar: CGRect) {
-    let buttons = [more.less ? (label: "Show less", id: HitID.less(group.slot), up: true) : nil,
-                   more.more ? (label: "Show more", id: HitID.more(group.slot), up: false) : nil].compactMap { $0 }
-    guard !buttons.isEmpty else { return }
-    let width = (bar.width - M.moreButtonGap * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
-    for (i, button) in buttons.enumerated() {
-      let box = CGRect(x: bar.minX + CGFloat(i) * (width + M.moreButtonGap), y: bar.minY, width: width, height: bar.height)
+    for button in more.boxes(in: bar, slot: group.slot) {
+      let box = button.box
       // `.doc-more:hover`: a 20% white wash inside a hairline, over 120 ms.
       let lit = buttonHover(button.id)
       if lit > 0 {
@@ -448,7 +434,7 @@ struct DocTableScene {
       let textWidth = M.more.width(button.label, ctx.atlas)
       let labelBox = textWidth + 2 * M.moreLabelPadding
       let start = box.midX - (labelBox + M.moreChevron) / 2
-      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.ink(0.6))
+      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.secondaryInk)
       // "Show less" points up (`scaleY(-1)`).
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),

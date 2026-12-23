@@ -49,21 +49,63 @@ public struct Doc: Equatable, Identifiable, Sendable {
   public let clientId: String
   public let name: String
   public let number: String
-  public let status: Status
+  public internal(set) var status: Status
   /// Cents.
   public let amount: Int
   public let items: Int
   public let dueAt: String
-  public let issuedAt: String?
-  public let sentAt: String?
+  public internal(set) var issuedAt: String?
+  public internal(set) var sentAt: String?
   public let viewedAt: String?
-  public let payments: [Payment]
-  public let lastReminderAt: String?
-  /// Events with no field of their own (edits, voids).
-  public let events: [DocEvent]
-  public let tone: Tone
+  public internal(set) var payments: [Payment]
+  public internal(set) var lastReminderAt: String?
+  /// Events with no field of their own (edits, voids), and the moment of each thing done here.
+  public internal(set) var events: [DocEvent]
+  /// Worked out from the rest, as `cells` is.
+  public private(set) var tone: Tone
   /// What the table's cells say, worked out once.
-  public let cells: Cells
+  public private(set) var cells: Cells
+
+  init(id: String, clientId: String, name: String, number: String, status: Status, amount: Int, items: Int, dueAt: String,
+       issuedAt: String? = nil, viewedAt: String? = nil, payments: [Payment] = [], lastReminderAt: String? = nil,
+       events: [DocEvent], days: Days) {
+    self.id = id
+    self.clientId = clientId
+    self.name = name
+    self.number = number
+    self.status = status
+    self.amount = amount
+    self.items = items
+    self.dueAt = dueAt
+    self.issuedAt = issuedAt
+    sentAt = issuedAt
+    self.viewedAt = viewedAt
+    self.payments = payments
+    self.lastReminderAt = lastReminderAt
+    self.events = events
+    tone = .draft
+    cells = Cells(amount: "", items: "", paid: "", status: "", issued: "", note: "")
+    derive(days)
+  }
+
+  /// Works out the tone and the cells. Call after changing anything else.
+  mutating func derive(_ days: Days) {
+    tone = switch status {
+    case .unpaid: dueAt <= days.todayISO ? .due : .sent
+    case .draft: .draft
+    case .paid: .paid
+    case .partial: .partial
+    case .void: .void
+    }
+    cells = Cells(
+      amount: Format.money(cents: amount),
+      items: Format.plural(items, "Item"),
+      paid: "\(Int(jsRound(paidFraction * 100)))%",
+      status: Doc.statusLabels[tone] ?? "",
+      issued: issuedAt.map { Format.date($0, .ordinal, days: days) } ?? "Pending",
+      note: Activity.note(status: status, tone: tone, dueAt: dueAt, sentAt: sentAt, viewedAt: viewedAt, payments: payments,
+                          lastReminderAt: lastReminderAt, events: events, days: days))
+  }
 
   public struct Cells: Equatable, Sendable {
     public let amount: String
@@ -140,31 +182,12 @@ enum DocSeed {
     }
     let dueAt = days.iso(offset: row.due)
     let payments = (row.paid ?? []).map { Payment(at: days.iso(offset: $0.day), amount: $0.amount * 100) }
-    let tone: Doc.Tone = switch status {
-    case .unpaid: dueAt <= days.todayISO ? .due : .sent
-    case .draft: .draft
-    case .paid: .paid
-    case .partial: .partial
-    case .void: .void
-    }
     let amount = row.amount * 100
-    let items = row.items ?? items(row)
-    let viewedAt = draft || row.unviewed == true ? nil : days.iso(offset: min(0, 1 - row.issued))
-    let lastReminderAt = row.reminded.map { days.iso(offset: $0) }
-    let paidFraction = amount > 0 ? Double(payments.reduce(0) { $0 + $1.amount }) / Double(amount) : 0
-    let note = Activity.note(status: status, tone: tone, dueAt: dueAt, sentAt: issuedAt, viewedAt: viewedAt,
-                             payments: payments, lastReminderAt: lastReminderAt, events: events, days: days)
     return Doc(
       id: row.id, clientId: clientId(row.name), name: row.name, number: row.number, status: status,
-      amount: amount, items: items, dueAt: dueAt, issuedAt: issuedAt, sentAt: issuedAt, viewedAt: viewedAt,
-      payments: payments, lastReminderAt: lastReminderAt, events: events, tone: tone,
-      cells: Doc.Cells(
-        amount: Format.money(cents: amount),
-        items: Format.plural(items, "Item"),
-        paid: "\(Int(jsRound(paidFraction * 100)))%",
-        status: Doc.statusLabels[tone] ?? "",
-        issued: issuedAt.map { Format.date($0, .ordinal, days: days) } ?? "Pending",
-        note: note))
+      amount: amount, items: row.items ?? items(row), dueAt: dueAt, issuedAt: issuedAt,
+      viewedAt: draft || row.unviewed == true ? nil : days.iso(offset: min(0, 1 - row.issued)), payments: payments,
+      lastReminderAt: row.reminded.map { days.iso(offset: $0) }, events: events, days: days)
   }
 
   /// Every invoice in the seed, in its order.

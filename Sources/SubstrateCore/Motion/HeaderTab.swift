@@ -10,17 +10,17 @@ import SubstrateMotion
 /// All of it is Motion's `animate`, which moves on the first frame (`holdsFirstFrame: false`).
 struct HeaderTab {
   /// Fast and without overshoot: it follows the pointer from column to column.
-  static let follow = MotionTransition.springDuration(visual: 0.2, bounce: 0)
+  static var follow: MotionTransition { AppMotion.headerFollow.transition }
   /// The fill rises quickly under the pointer and settles more slowly once it's gone (`easeOut`).
-  static let fillIn = MotionTransition.tween(durationMs: 120, ease: easeOut)
-  static let fillOut = MotionTransition.tween(durationMs: 300, ease: easeOut)
+  static var fillIn: MotionTransition { AppMotion.headerFillIn.transition }
+  static var fillOut: MotionTransition { AppMotion.headerFillOut.transition }
   /// Opacity runs as a WAAPI animation, whose default ease Motion sets to `easeOut`.
-  static let fade = MotionTransition.tween(durationMs: 150, ease: easeOut)
+  static var fade: MotionTransition { AppMotion.headerFade.transition }
   static let easeOut = motionCubicBezier(0, 0, 0.58, 1)
   /// The tab's corners, and its outer ones at either end of the row: the tray's 15 pt corners
   /// less its 3 pt inset, so the two curves run side by side.
-  static let radius: CGFloat = 8
-  static let edgeRadius: CGFloat = 12
+  static var radius: CGFloat { AppTokens.TableHeader.tabRadius.cg }
+  static var edgeRadius: CGFloat { AppTokens.TableHeader.tabEdgeRadius.cg }
   /// Within this of the row's edge, a header reaches it.
   static let edge: CGFloat = 0.5
 

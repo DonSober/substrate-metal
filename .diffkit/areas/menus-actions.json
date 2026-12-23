@@ -1,0 +1,55 @@
+{
+  "name": "Menus and invoice actions",
+  "icon": "actions",
+  "tagline": "Filter, act on a row, run a command",
+  "summary": "The status filter menu and its chips, the menu on each invoice row and the Command-K list, with the actions they run.",
+  "paths": [
+    "Sources/SubstrateCore/Menus.swift",
+    "Sources/SubstrateCore/Geometry/MenuLayout.swift",
+    "Sources/SubstrateCore/Model/{MenuItems,Invoices,InvoicePDF}.swift",
+    "Sources/SubstrateCore/Motion/{MenuPanel,FilterBarMotion}.swift",
+    "Sources/SubstrateCore/Scene/{MenuScene,FilterBarScene}.swift"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Trigger",
+      "note": "The filter button, a row's more button or Command-K opens a menu."
+    },
+    {
+      "kind": "component",
+      "label": "Menu panel",
+      "note": "A glass panel grows out of the trigger with one highlight."
+    },
+    {
+      "kind": "client",
+      "label": "Invoice actions",
+      "note": "The chosen action changes the invoices in memory and can be undone."
+    }
+  ],
+  "features": [
+    {
+      "name": "Status filter",
+      "summary": "Picked statuses filter the list and show as chips."
+    },
+    {
+      "name": "Row menu",
+      "summary": "Record payment, remind, copy, download, duplicate or void one invoice."
+    },
+    {
+      "name": "Command list",
+      "summary": "Command-K runs actions on the selection or the page."
+    },
+    {
+      "name": "Invoice PDF",
+      "summary": "Download makes a PDF of an invoice."
+    }
+  ],
+  "dependsOn": [
+    "page-model",
+    "motion-engine",
+    "selection",
+    "toolbar-search"
+  ],
+  "outside": []
+}

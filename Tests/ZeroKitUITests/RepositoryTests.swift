@@ -53,11 +53,10 @@ final class RepositoryTests: XCTestCase {
     }
   }
 
-  /// The one-call controls in ZeroKitCore came before ZeroKitUI. The glass lab's sliders are the last use.
+  /// The one-call controls in ZeroKitCore came before ZeroKitUI.
   func testNewUIStartsFromZeroKitUI() throws {
     let call = "\\b(?:ctx|context)\\.(button|mac[A-Z]\\w*)\\("
     for file in try sources("Sources") where !file.path.hasPrefix("Sources/ZeroKitCore/") {
-      guard file.path != "Sources/SubstrateCore/Scene/GlassLabScene.swift" else { continue }
       XCTAssertEqual(try found(call, in: file.text), [], "\(file.path): use the primitive that AGENTS.md lists for the job")
     }
   }

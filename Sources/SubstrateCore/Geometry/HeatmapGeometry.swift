@@ -6,14 +6,14 @@ import Foundation
 /// row's gap between them, and what's left of the width is shared out between the column gaps.
 public struct HeatmapGeometry: Equatable, Sendable {
   /// `TILE`: the tile, the row gap (the least column gap) and the corner radius, before snapping.
-  static let tileSize: CGFloat = 18
-  static let tileGap: CGFloat = 4.17
-  static let tileRadius: CGFloat = 4.17
+  static var tileSize: CGFloat { AppTokens.Heatmap.tile.cg }
+  static var tileGap: CGFloat { AppTokens.Heatmap.gap.cg }
+  static var tileRadius: CGFloat { AppTokens.Heatmap.radius.cg }
   /// `LABEL_W`: the day-label column. `--months-h`: the month row over the tiles.
   public static let labelWidth: CGFloat = 21
   public static let monthsHeight: CGFloat = 20
   /// `FUTURE_WEEKS`: weeks still to come at the map's right end.
-  static let futureWeeks = 4
+  static var futureWeeks: Int { Int(AppTokens.Heatmap.futureWeeks.value) }
   /// The browser lays out in 1/64 px.
   static let layoutUnit: CGFloat = 64
 
@@ -39,6 +39,19 @@ public struct HeatmapGeometry: Equatable, Sendable {
     colGap = max(0, (spread * Self.layoutUnit).rounded(.down) / Self.layoutUnit)
     future = min(Self.futureWeeks, cols - 1)
     radius = min(Self.tileRadius, cell / 2)
+  }
+
+  /// A map's width with room for exactly `weeks` columns.
+  static func width(weeks: Int, scale: CGFloat) -> CGFloat {
+    let toPx = { (v: CGFloat) in (v * scale).rounded() / scale }
+    let cell = toPx(tileSize), gap = toPx(tileGap)
+    return (labelWidth + CGFloat(weeks) * (cell + gap) - gap + 1).rounded(.up)
+  }
+
+  /// The map's height at 2x, for laying out the page around it.
+  static var restingHeight: CGFloat {
+    let snap = { (v: CGFloat) in (v * 2).rounded() / 2 }
+    return monthsHeight + 7 * snap(tileSize) + 6 * snap(tileGap)
   }
 
   /// One week across: a tile and a column gap.
@@ -150,19 +163,21 @@ public struct HeatStrip: Sendable {
 /// quarter ticks with the brush, and a row of years below it.
 public struct TimelineGeometry: Equatable, Sendable {
   /// 3 + the 32 pt track + 3 + the 20 pt years row + 3.
-  public static let height: CGFloat = 61
+  public static var height: CGFloat { 3 * inset + trackHeight + yearsHeight }
   /// Ticks fall on quarters, the first and last at the track's ends.
   public static let quarters = 18
   static let inset: CGFloat = 3
-  static let radius: CGFloat = 11
-  static let trackHeight: CGFloat = 32
-  static let trackRadius: CGFloat = 8
+  static var radius: CGFloat { AppTokens.Timeline.radius.cg }
+  static var trackHeight: CGFloat { AppTokens.Timeline.trackHeight.cg }
+  static var trackRadius: CGFloat { AppTokens.Timeline.trackRadius.cg }
   /// `.hm-timeline-track` padding: 8 / 10.
   static let trackPadding = CGSize(width: 10, height: 8)
-  static let yearsHeight: CGFloat = 20
+  static var yearsHeight: CGFloat { AppTokens.Timeline.yearsHeight.cg }
   /// The brush's frame sits this far outside the weeks it marks (`.hm-brush` padding and inset).
-  static let brushOutset = CGSize(width: 7, height: 5)
-  static let brushRadius: CGFloat = 6
+  static var brushOutset: CGSize {
+    CGSize(width: AppTokens.Timeline.brushOutsetX.cg, height: AppTokens.Timeline.brushOutsetY.cg)
+  }
+  static var brushRadius: CGFloat { AppTokens.Timeline.brushRadius.cg }
 
   /// `.hm-timeline`.
   public let box: CGRect
@@ -197,7 +212,7 @@ public struct TimelineGeometry: Equatable, Sendable {
     let x = ticks.minX + toPx(CGFloat(i) / CGFloat(Self.quarters) * max(0, ticks.width - 1))
     return i % 2 == 1
       ? CGRect(x: x, y: ticks.minY, width: 1, height: ticks.height)
-      : CGRect(x: x, y: ticks.minY + 4, width: 1, height: 8)
+      : CGRect(x: x, y: ticks.midY - 4, width: 1, height: 8)
   }
 
   /// The years row's column `i` of `quarters / 2`: each spans two quarters, between tall ticks.

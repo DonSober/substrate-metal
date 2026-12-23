@@ -1,0 +1,198 @@
+import CoreGraphics
+import Foundation
+import SubstrateMotion
+import os
+import simd
+
+/// A named design value a component reads (a size, a gap, a radius), with the constant it falls
+/// back to and the range the component browser offers. Reading `value` goes through
+/// `TokenLibrary.shared`, so a value tuned in the browser (or saved to `component-tokens.json`)
+/// is what the next frame draws.
+public struct Token: Hashable, Sendable {
+  /// Stable key in `component-tokens.json`: "docRow.height".
+  public let name: String
+  /// Its label in the browser's panel: "Height".
+  public let label: String
+  public let fallback: Double
+  public let range: ClosedRange<Double>
+  public let step: Double
+  /// Shown after the value: "pt".
+  public let unit: String
+  /// The only values it can take, shown side by side instead of as a slider. Empty: any in `range`.
+  public let choices: [Double]
+  /// What it changes, for the panel's help mode and VoiceOver.
+  public let help: String
+
+  public init(_ name: String, _ label: String, _ fallback: Double, _ range: ClosedRange<Double>, step: Double = 1,
+              unit: String = "pt", choices: [Double] = [], help: String) {
+    self.name = name
+    self.label = label
+    self.fallback = fallback
+    self.range = range
+    self.step = step
+    self.unit = unit
+    self.choices = choices
+    self.help = help
+  }
+
+  public var value: Double { TokenLibrary.shared.value(self) }
+  public var cg: CGFloat { CGFloat(value) }
+
+  /// A typed value as it can be used: in range, and whole for a count of things.
+  public func usable(_ v: Double) -> Double {
+    let v = min(range.upperBound, max(range.lowerBound, v))
+    return unit == "rows" || unit == "weeks" ? v.rounded() : v
+  }
+
+  /// A value as the panel shows it, to the step's own precision: "52 pt", "0.12", "240°".
+  public func formatted(_ v: Double) -> String {
+    let digits = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3
+    return String(format: "%.\(digits)f", v) + (unit.isEmpty ? "" : unit == "°" ? unit : " \(unit)")
+  }
+}
+
+/// The app's tuned design values: overrides of each token's fallback, loaded from
+/// `component-tokens.json` and changed live by the component browser. Read from layout and
+/// drawing many times a frame, so a read is an unfair lock and a dictionary lookup, and nothing
+/// when no token is overridden.
+public final class TokenLibrary: Sendable {
+  public static let shared = TokenLibrary()
+
+  private struct State {
+    var values: [String: Double] = [:] {
+      didSet {
+        revision += 1
+        colors = [:]
+        styles = [:]
+      }
+    }
+    /// The overrides as last loaded or saved.
+    var saved: [String: Double] = [:]
+    var revision = 0
+    /// Colours and text styles made from `values`, kept until it changes.
+    var colors: [String: SIMD4<Float>] = [:]
+    var styles: [String: TextStyle] = [:]
+
+    func value(_ token: Token) -> Double { values[token.name] ?? token.fallback }
+  }
+
+  private let state = OSAllocatedUnfairLock(initialState: State())
+
+  public init() {}
+
+  /// Bumped on every change, so layout cached from the old values can be rebuilt.
+  public var revision: Int { state.withLock { $0.revision } }
+
+  public func value(_ token: Token) -> Double {
+    state.withLock { $0.values.isEmpty ? nil : $0.values[token.name] } ?? token.fallback
+  }
+
+  /// The saved or tuned value, if any (nil: the fallback).
+  public func override(_ token: Token) -> Double? {
+    state.withLock { $0.values[token.name] }
+  }
+
+  public func set(_ value: Double, for token: Token) {
+    state.withLock {
+      $0.values[token.name] = value
+    }
+  }
+
+  public func reset(_ token: Token) {
+    state.withLock {
+      $0.values[token.name] = nil
+    }
+  }
+
+  func color(_ token: ColorToken) -> SIMD4<Float> {
+    state.withLock { s in
+      if s.values.isEmpty { return token.fallback }
+      if let made = s.colors[token.name] { return made }
+      let made = token.parts.allSatisfy { s.value($0) == $0.fallback }
+        ? token.fallback
+        : DisplayColor.oklch(s.value(token.l), s.value(token.c), s.value(token.h),
+                             alpha: Float(token.alpha.map(s.value) ?? 1))
+      s.colors[token.name] = made
+      return made
+    }
+  }
+
+  func style(_ token: TextToken) -> TextStyle {
+    state.withLock { s in
+      if s.values.isEmpty { return token.fallback }
+      if let made = s.styles[token.name] { return made }
+      let made = token.parts.allSatisfy { s.value($0) == $0.fallback }
+        ? token.fallback
+        : TextStyle(TextToken.role(weight: s.value(token.weight)), CGFloat(s.value(token.size)),
+                    tracking: CGFloat(s.value(token.tracking)), tabular: token.fallback.features.tabularFigures)
+      s.styles[token.name] = made
+      return made
+    }
+  }
+
+  // MARK: Saved values
+
+  /// Every override now, and as last loaded or saved.
+  var values: [String: Double] { state.withLock { $0.values } }
+  var saved: [String: Double] { state.withLock { $0.saved } }
+
+  /// Replaces every override at once (undo, and the browser's look at the saved values).
+  func restore(_ values: [String: Double]) {
+    state.withLock { if $0.values != values { $0.values = values } }
+  }
+
+  /// Whether a token isn't what the file holds.
+  public func isUnsaved(_ token: Token) -> Bool {
+    state.withLock { $0.value(token) != $0.saved[token.name] ?? token.fallback }
+  }
+
+  // MARK: The tokens file
+
+  /// `{"tokens": {"docRow.height": 52, …}}`
+  private struct File: Codable {
+    var tokens: [String: Double]
+  }
+
+  /// The checked-in file, when running from the source tree; Save writes here.
+  public static let sourceURL: URL = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Resources/component-tokens.json"))
+
+  /// The copy bundled with the build, for runs away from the source tree.
+  public static var bundledURL: URL? { Bundle.module.url(forResource: "component-tokens", withExtension: "json") }
+
+  /// Loads the source tree's file if it's there, else the bundled one. Replaces every override.
+  public func loadDefaultFile() {
+    let url = FileManager.default.fileExists(atPath: Self.sourceURL.path) ? Self.sourceURL : Self.bundledURL
+    guard let url, let data = try? Data(contentsOf: url) else { return }
+    try? load(data)
+  }
+
+  public func load(_ data: Data) throws {
+    let file = try JSONDecoder().decode(File.self, from: data)
+    state.withLock {
+      $0.values = file.tokens
+      $0.saved = file.tokens
+    }
+  }
+
+  /// Every token's current value, as the file stores them (sorted, readable). Overrides of names
+  /// no token declares are kept.
+  public func encoded(_ tokens: [Token]) throws -> Data {
+    var current = state.withLock { $0.values }
+    for token in tokens where current[token.name] == nil { current[token.name] = token.fallback }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    return try encoder.encode(File(tokens: current))
+  }
+
+  public func save(_ tokens: [Token], to url: URL = TokenLibrary.sourceURL) throws {
+    var data = try encoded(tokens)
+    data.append(0x0A)
+    try data.write(to: url, options: .atomic)
+    state.withLock {
+      $0.saved = $0.values
+      $0.revision += 1
+    }
+  }
+}

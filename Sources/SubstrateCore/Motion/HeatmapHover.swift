@@ -5,20 +5,18 @@ import SubstrateMotion
 /// curve and eases back when the pointer leaves, and a tooltip opens under it, gliding from tile
 /// to tile while it stays open.
 struct HeatmapHover {
-  /// `--hm-ease-out`.
-  static let easeOut = motionCubicBezier(0.23, 1, 0.32, 1)
-  /// The tooltip closing: ease-in, gathering speed as it leaves.
-  static let easeIn = motionCubicBezier(0.55, 0, 1, 0.45)
-  /// Apple's spring (response in seconds, bounce) as CSS's `linear()` samples it.
-  static func sampled(_ response: Double, bounce: Double) -> SampledSpring {
-    SampledSpring(stiffness: pow(2 * .pi / response, 2), damping: 4 * .pi * (1 - bounce) / response, mass: 1)
-  }
+  /// A preset's spring as CSS's `linear()` samples it.
+  private static func sampled(_ preset: MotionPreset) -> SpecCache<SampledSpring> { SpecCache(preset) { SampledSpring($0) } }
+  private static let pops = sampled(AppMotion.tilePop), lifts = sampled(AppMotion.tipLift), grips = sampled(AppMotion.brushGrip)
+  private static func transition(_ s: SampledSpring) -> MotionTransition { .tween(durationMs: s.durationMs, ease: { s.ease($0) }) }
   /// `--hm-spring-pop`: 216 ms, bounce 0.3 (351 ms to rest).
-  static let pop = sampled(0.216, bounce: 0.3)
+  static var pop: MotionTransition { transition(pops.value) }
   /// `--hm-spring-lift`: 204 ms, bounce 0.2 (276 ms to rest).
-  static let lift = sampled(0.204, bounce: 0.2)
+  static var lift: MotionTransition { transition(lifts.value) }
+  /// The timeline's brush as it's held, on the same spring.
+  static var grip: MotionTransition { transition(grips.value) }
 
-  static let hoverScale = 1.5
+  static var hoverScale: Double { AppTokens.Heatmap.hoverScale.value }
 
   /// The hovered strip index.
   private(set) var index: Int?
@@ -51,41 +49,40 @@ struct HeatmapHover {
   mutating func hover(_ index: Int?, reduceMotion: Bool) {
     guard index != self.index else { return }
     if let old = self.index {
-      animate(&scales[old, default: MotionValue(Self.hoverScale)], to: 1, ms: 160, ease: Self.easeOut, reduceMotion)
+      animate(&scales[old, default: MotionValue(Self.hoverScale)], to: 1, AppMotion.tileRest.transition, reduceMotion)
     }
     if let index {
-      animate(&scales[index, default: MotionValue(1)], to: Self.hoverScale, ms: Self.pop.durationMs,
-              ease: Self.pop.ease, reduceMotion)
+      animate(&scales[index, default: MotionValue(1)], to: Self.hoverScale, Self.pop, reduceMotion)
     }
     let wasOpen = isOpen
     self.index = index
     isOpen = index != nil
     guard let index else {
-      animate(&opacity, to: 0, ms: 110, ease: Self.easeIn, reduceMotion)
-      animate(&raise, to: 0, ms: 110, ease: Self.easeIn, reduceMotion)
+      animate(&opacity, to: 0, AppMotion.tipOut.transition, reduceMotion)
+      animate(&raise, to: 0, AppMotion.tipOut.transition, reduceMotion)
       return
     }
     let col = Double(index / 7), day = Double(index % 7)
     tipIndex = index
     if wasOpen && !reduceMotion {
       // Straight from one tile to the next: it slides there.
-      column.animate(to: col, with: .tween(durationMs: 180, ease: Self.easeOut))
-      row.animate(to: day, with: .tween(durationMs: 180, ease: Self.easeOut))
+      column.animate(to: col, with: AppMotion.tipGlide.transition)
+      row.animate(to: day, with: AppMotion.tipGlide.transition)
     } else {
       // Opening: it appears in place.
       column.snap(to: col)
       row.snap(to: day)
     }
-    animate(&opacity, to: 1, ms: 140, ease: Self.easeOut, reduceMotion)
-    animate(&raise, to: 1, ms: Self.lift.durationMs, ease: Self.lift.ease, reduceMotion)
+    animate(&opacity, to: 1, AppMotion.tipIn.transition, reduceMotion)
+    animate(&raise, to: 1, Self.lift, reduceMotion)
   }
 
-  private func animate(_ value: inout MotionValue, to target: Double, ms: Double,
-                       ease: @escaping @Sendable (Double) -> Double, _ reduceMotion: Bool) {
+  private func animate(_ value: inout MotionValue, to target: Double, _ transition: MotionTransition,
+                       _ reduceMotion: Bool) {
     if reduceMotion {
       value.snap(to: target)
     } else {
-      value.animate(to: target, with: .tween(durationMs: ms, ease: ease))
+      value.animate(to: target, with: transition)
     }
   }
 

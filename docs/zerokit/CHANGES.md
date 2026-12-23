@@ -145,7 +145,110 @@ blur on small groups.
     keeps the field's own grounded shadow, unchanged. `tint:` (straight-alpha RGBA, in the
     instance's otherwise unused `fillColor`) is laid over the glass's face beneath the rim light. Substrate's glass buttons use clear fields
     (`frost` 0) with `0 1px 1px` and `1px 3px 4px` black at 2% and a 33% white tint, through `Chrome.glassFaces`; the pager's two buttons share one field.
-33. **Structured components.** `ZeroKitUI` (behaviors and primitives ported from UI SDK, Apache 2.0) and
+33. **System-face font roles.** `FontRole.systemRegular`, `.systemMedium` and `.systemSemibold` draw in
+    SF Pro even when Geist is loaded (`isSystemFace` skips the Geist lookup), for tools that follow
+    the platform's type, such as the motion playground's DialKit panel (`system-ui` on the web).
+34. **Polylines and dots** (`RenderContext+Lines.swift`). `addPolyline(_:widthPt:color:)` strokes
+    an open path as round-capped capsules turned onto each segment with `withRigidBody`, so joins are
+    round; `addDot` is a filled circle. No shader change. The playground draws easing and spring
+    curves with them. A turned rect drops its clip rect (it is in screen space), so the
+    polyline clips as geometry instead: each segment is cut (Liang–Barsky) to `clipPt` or the
+    `withClip` scope, inset by half the width so the round cap stays inside.
+35. **Perceptual glass tint.** Every glass path (modes 1, 4, 7, 8, 9 and 10) tints through
+    `appleApplyGlassTint` instead of `mix(colour, tint.rgb, tint.a)`. The tint's RGB is a stain
+    colour and its alpha the strength: the face's luminance picks between a dark tone (the tint
+    × 0.32) and a light tone (the tint mixed 58% toward white), and 28–55% of the backdrop's own
+    chroma is kept (more for lighter tints), so it reads as stained glass over moving content.
+    Over dark content a white tint now darkens rather than lightens the face; this is the intended
+    model everywhere (`docs/zerokit/glass-material.md`). `addCrystalSphere3D` gains `tint:`.
+36. **Frost is its own input.** `addLiquidGlass(frost:)` (default 1, the shape's own preset) and
+    `addLiquidMetaball(frost:)` (default 0.10) carry it in `fillColorBottom.x`; 0 is clear, 1
+    regular frosted glass. It scales mode 1's inner and outer blur radii and its blur-fill radius
+    (1.5 to 8 pt). The metaball used to read frost from its tint's alpha, so tint and frost were
+    one value; they're independent now. Liquid fields already had `frost:` (`meta.z`).
+37. **Glass baseline** (`tools/glass-baseline.py`, `tools/pixdiff.mjs`): the `--agent-inspect`
+    render set the glass material migration is diffed against, with each render's median
+    `gpuExecMs`, and an exact pixel comparison that a zero-diff step can gate on. No change to
+    ZeroKit itself (`PerfMetrics.gpuExecMs` already measured the frame).
+38. **`GlassMaterial`** (`Compositor/GlassMaterial.swift`, and a struct of the same name in the
+    MSL): every tunable value of the Liquid Glass material, 19 float4 rows, one per stage
+    (refraction, frost, face matrix, edge bleed, ring shadow, tint, rim, bevel, Reduce
+    Transparency). `RenderContext.internGlassMaterial` keeps a per-frame table of distinct
+    materials (`RenderScene.glassMaterials`, at most `maxGlassMaterials`, 12), passed inline at
+    fragment buffer 1. `addLiquidField(material:)` interns its material, by default
+    `GlassMaterial.liquidField(frost:tint:)` (mode 10's literals, resolved by frost), and carries
+    the index in `params2.y`. Nothing in the shader reads it yet (step 1 of
+    `docs/zerokit/glass-material.md`); every baseline render is pixel-identical.
+    `ShaderTests.testGlassMaterialLayoutMatchesShader` checks the Swift and MSL fields match in name
+    and order.
+39. **Liquid fields read their `GlassMaterial`.** Mode 10's look values come from the material
+    table instead of shader literals, through stage functions shared for the coming rect path
+    (`glassRefract`, `glassFrostFace`, `glassOuterRefract`, `glassFaceMatrix`, `glassEdgeBleed`,
+    `glassRingShadow`, `glassTint`, `glassRim`, `glassBevelWeight`, `glassBevelColor`). The tint
+    model takes its four values (`glassTintModel`); `appleApplyGlassTint` keeps the defaults for
+    every other mode. Specular and diffuse spreads are cosines. Pixel-identical to step 1 on every
+    baseline render.
+40. **Glass data in a ring buffer.** Liquid fields and glass materials no longer go inline with
+    `setFragmentBytes` (4 KB): `Compositor` writes them into one buffer per ring slot, fields first
+    and materials from the next 256-byte boundary, bound at fragment slots 0 and 1. The buffer
+    starts at 8 KB and doubles to fit. `RenderContext.maxLiquidFields` and `maxGlassMaterials` are
+    removed, along with the silent drop of a field past the eighth (#32) and the material table's
+    reuse of its last entry (#38).
+41. **Glass has its own pipelines.** UI modes 1 (glass rect) and 10 (liquid field) moved out of
+    `uiSurfaceFragment` into `glassSurfaceFragment`, specialized by the function constant
+    `GLASS_SHAPE` into `glassRectPipeline` and `glassFieldPipeline` (`lazyPipeline` takes
+    `constants:`). `encodeLayer` issues one instanced draw per run of instances sharing a pipeline,
+    keeping the layer's order. Pixel-identical; about 20% less GPU time a frame on every baseline
+    scene, including ones without that glass, because the UI fragment is smaller.
+42. **`GlassMaterial` is `Codable` and has `setFrost(_:)`**, which re-resolves every frost-driven
+    value (blur radii, blur-fill mix, the face matrices' max-luma and black points, the light fill,
+    edge-bleed opacity) and leaves the rest as tuned; `liquidField(frost:)` ends with it, so app
+    renders are unchanged. Used by Substrate's glass presets (`glass-presets.json`) and the Liquid
+    Glass story's Frost control. Also `DialBuilder.reserve(height:)` (app side): a panel row for a
+    control the panel doesn't draw, the story's text field.
+43. **Canvas zoom: `RenderContext.withZoom(_:offsetPt:)`** draws its body at a larger scale rather
+    than stretching it, mapping clips, hit regions and scroll zones out. Glyphs are rasterized at the
+    next power of two and drawn down, so a pinch doesn't fill the atlas. Liquid fields scale their
+    blur by mip level (`params3.y`), and the glass pyramid has 9 levels instead of 6 in a zoomed
+    frame. `addLiquidGlass` draws under a zoom, but its blur doesn't grow. `--agent-inspect` has a
+    `pinch` op.
+44. **Chromatic dispersion** in `GlassMaterial.innerRefraction.w`: `glassRefract` samples red, green
+    and blue at their own displacements. 0 (the default) skips the extra samples and is
+    pixel-identical. `addLiquidField`'s comment used to claim dispersion mode 10 didn't have.
+45. **Raised glass: `addLiquidField(raised:)`** samples the page with the glass layer's other glass
+    drawn in, so glass can lie on glass. A second scene texture and pyramid, allocated on the first
+    frame that needs them, are updated only around raised glass (copy, draw the glass beneath,
+    re-blur those texels at each level). UI surface encoding moved into `encodeUISurfaces`, whose
+    runs also split on raised.
+46. **`GlassMaterial.lens`**: magnification about the glass's centre (`liquidFieldLensCentre`) and the
+    dispersion style, `spectrum` or `warmCool` (`glassWarmCool`). Pixel-identical at the defaults.
+    Decoding a material now keeps the default for any row the file lacks, so a new row doesn't make
+    saved presets unreadable.
+47. **Glass blur turns off at 0.** The blur pyramid starts at a quarter of the page's resolution, so a
+    radius of 0 still read a blurred copy. The blur fill did so always and lightened 90% of the face
+    toward it, which greyed out dark text under clear glass. Both blurs now fade in over their first
+    point (`glassBlurAmount`), and a blur fill of 0 skips the stage. Unchanged at 1 pt and above.
+48. **Frost 0 is completely clear.** `GlassMaterial.setFrost(0)` now gives no blur fill and neutral face
+    matrices (it kept a 1.5 pt blur fill, lifted blacks, a 6% white fill and raised saturation), and
+    the outer refraction reads the sharp page when the inner blur is 0. Frost 1 is unchanged; values
+    between move with it. Saved materials keep their own rows until Frost is moved.
+49. **`handleKeyUp`** on the page controller: one release for every press `handleKeyDown` took outside
+    ⌘ shortcuts, sent early if the window loses focus or ⌘ goes down (AppKit then sends no key-up).
+    `--agent-inspect` presses and releases a key unless `"hold": true`, which `{"op":"keyup"}` ends.
+50. **`HitRegion.help`**, exported as the element's accessibility help.
+51. **`addLiquidGlass(_:radiusPt:material:)`**: a rounded rect of glass in a `GlassMaterial`, drawn as a
+    liquid field with one shape. `textEditor(glass:)` takes a material in place of `useGlass` and draws
+    its focus border (the old glass ignored any under 1.75 pt). `withScale` scales liquid fields. Under
+    Reduce Transparency every field's shapes get an outline.
+52. **Floating glass on `.promotedCard`.** Raised glass now also samples glass on that layer, so a panel with
+    raised pills can sit there, above the text and icons of `.glassChrome`. `textEditor(drawsField: false)`
+    draws only the text, for a field on a surface of the caller's. `--agent-inspect` can press Home and End.
+53. **One glass shader.** Modes 1 (`addLiquidGlass(tint:)`) and 4 (`addLiquidMetaball`) are deleted; every Liquid
+    Glass surface is a liquid field in a `GlassMaterial`. `glassRectPipeline`, `GLASS_SHAPE` and
+    `lazyPipeline(constants:)` went with them. `button(style: .glass)` takes `glass:` and draws its focus ring
+    as a border; `isNestedGlass` is now real raised glass. Lost: mode 1's fallback over a transparent part of
+    the window. Mode 10 is pixel-identical.
+54. **Structured components.** `ZeroKitUI` (behaviors and primitives ported from UI SDK, Apache 2.0) and
     `ZeroKitUIAdapter` are new targets; see `UI.md`. In `ZeroKitMac`, `ZeroKitPageController.componentRuntime`
     (nil by default, and then nothing changes) lets the canvas project a component tree to
     `NSAccessibility` (`ZeroKitComponentAccessibility.swift`), agree with it on focus and Tab, wake for

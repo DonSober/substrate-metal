@@ -5,24 +5,31 @@ import ZeroKitCore
 enum TimelineColors {
   /// `.hm-brush`: `oklch(97.69% 0.0153 222.68)` with a 1 px `oklch(73.689% 0.15821 235.851)` edge
   /// and a hatch of the edge colour at 12%, the whole of it blended `multiply` over the track.
-  static let brushFill = DisplayColor.oklch(0.9769, 0.0153, 222.68)
-  static let brushEdge = DisplayColor.oklch(0.73689, 0.15821, 235.851)
-  static let brushHatch = DisplayColor.oklch(0.73689, 0.15821, 235.851, alpha: 0.12)
+  static var brushFill: SIMD4<Float> { AppTokens.HeatPalette.brush.value }
+  static var brushEdge: SIMD4<Float> { AppTokens.HeatPalette.brushEdge.value }
+  static var brushHatch: SIMD4<Float> {
+    var c = brushEdge
+    c.w = Float(AppTokens.HeatPalette.brushHatch.value)
+    return c
+  }
   /// `.hm-tick`: ink at 12%.
-  static let tick = Theme.ink(0.12)
+  static var tick: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.tick.value)) }
   /// `.hm-year`: ink at 50%, 75% for the years the map shows.
-  static let year = Theme.ink(0.5)
-  static let currentYear = Theme.ink(0.75)
+  static var year: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.year.value)) }
+  static var currentYear: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.currentYear.value)) }
 }
 
 extension Heatmap {
   /// `.hm-year`: 500 11px, 0.24px tracking.
-  static let yearStyle = TextStyle(.medium, 11, tracking: 0.24)
+  static var yearStyle: TextStyle { AppTokens.Text.year.value }
 
   /// The timeline: its tray, the track with quarter ticks, the brush over the weeks on show, and
   /// the years.
   func drawTimeline(_ ctx: RenderContext) {
     guard timeline.box.intersects(panel) else { return }
+    if let zone = timelineSwipeZone {
+      ctx.registerScrollZone(id: Self.timelineZoneID, rectPt: zone, isHorizontal: true)
+    }
     typealias G = TimelineGeometry
     // `.hm-timeline`: the group tray.
     ctx.addRect(timeline.box, radiusPt: Float(G.radius), fill: Theme.groupFill, border: Theme.hairline,
@@ -46,7 +53,7 @@ extension Heatmap {
     let brush = base.insetBy(dx: 0, dy: -base.height * (brushScaleY - 1) / 2)
     if let texture = hatch.texture(size: base.size, radius: G.brushRadius, color: TimelineColors.brushHatch,
                                    fill: TimelineColors.brushFill,
-                                   edge: .init(color: TimelineColors.brushEdge, width: 1), scale: scale,
+                                   edge: .init(color: TimelineColors.brushEdge, width: 1), scale: paintScale(ctx),
                                    device: ctx.atlas.device) {
       ctx.addIconSprite(brush, texture: texture, blend: .multiply, layer: .baseChrome)
     }

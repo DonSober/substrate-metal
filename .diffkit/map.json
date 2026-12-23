@@ -14,7 +14,8 @@
             "invoice-tables",
             "selection",
             "period-bar",
-            "toolbar-search"
+            "toolbar-search",
+            "menus-actions"
           ]
         },
         {
@@ -26,9 +27,9 @@
         },
         {
           "id": "lab",
-          "name": "Glass lab",
+          "name": "Playground",
           "areas": [
-            "glass-lab"
+            "playground"
           ]
         }
       ]

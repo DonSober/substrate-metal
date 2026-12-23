@@ -18,9 +18,6 @@ struct PageMotion {
   /// The labels fading out while `labelProgress` < 1.
   private(set) var previousLabels: PeriodLabels
 
-  static let labelMixMs = 250.0
-  static let rangeFadeMs = 150.0
-
   init(labels: PeriodLabels, widths resting: PeriodBarWidths, layout: LayoutMode) {
     previousLabels = labels
     widths = Dictionary(uniqueKeysWithValues: PeriodBarWidths.Part.allCases.map { ($0, MotionValue(Double(resting[$0]))) })
@@ -46,11 +43,11 @@ struct PageMotion {
   mutating func reshape(from old: PeriodLabels, to new: PeriodLabels, resting: PeriodBarWidths) {
     previousLabels = old
     labelMix.snap(to: 0)
-    labelMix.animate(to: 1, with: .tween(durationMs: Self.labelMixMs, ease: { $0 }))
-    rangeOpacity.animate(to: new.first == nil ? 0 : 1, with: .tween(durationMs: Self.rangeFadeMs, ease: { $0 }))
+    labelMix.animate(to: 1, with: AppMotion.barLabels.transition)
+    rangeOpacity.animate(to: new.first == nil ? 0 : 1, with: AppMotion.barRange.transition)
     for part in PeriodBarWidths.Part.allCases {
       // Motion's `animate` (`spring-width.ts`): anchored at the change, so no held first frame.
-      widths[part]?.animate(to: Double(resting[part]), with: MotionPresets.reshape, holdsFirstFrame: false)
+      widths[part]?.animate(to: Double(resting[part]), with: AppMotion.reshape.transition, holdsFirstFrame: false)
     }
   }
 
@@ -60,7 +57,7 @@ struct PageMotion {
   }
 
   mutating func moveLayoutIndicator(to layout: LayoutMode) {
-    layoutIndicator.animate(to: Double(layout.rawValue), with: MotionPresets.layoutToggle)
+    layoutIndicator.animate(to: Double(layout.rawValue), with: AppMotion.layoutToggle.transition)
   }
 
   // MARK: Stepping

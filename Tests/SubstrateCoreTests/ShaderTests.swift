@@ -23,6 +23,21 @@ final class ShaderTests: XCTestCase {
   /// `LiquidFieldUniformsGPU` mirrors the shader's `LiquidFieldUniforms` field for field: 29 float4s.
   func testLiquidFieldLayoutMatchesShader() {
     XCTAssertEqual(MemoryLayout<LiquidFieldUniformsGPU>.stride, 29 * 16)
-    XCTAssertLessThanOrEqual(RenderContext.maxLiquidFields * MemoryLayout<LiquidFieldUniformsGPU>.stride, 4096)
+  }
+
+  /// `GlassMaterial` mirrors the shader's struct of the same name: the same float4 fields in the
+  /// same order. A field added on one side only would shift every value after it without an error.
+  func testGlassMaterialLayoutMatchesShader() throws {
+    let swiftFields = Mirror(reflecting: GlassMaterial.liquidField(frost: 0)).children.compactMap(\.label)
+    XCTAssertEqual(MemoryLayout<GlassMaterial>.stride, swiftFields.count * 16)
+    let source = ZeroKitShaderSource.source
+    let start = try XCTUnwrap(source.range(of: "struct GlassMaterial {"))
+    let end = try XCTUnwrap(source.range(of: "};", range: start.upperBound..<source.endIndex))
+    let mslFields = source[start.upperBound..<end.lowerBound].split(separator: "\n").compactMap { line -> String? in
+      let words = line.split(separator: "/", maxSplits: 1).first?.split(whereSeparator: \.isWhitespace) ?? []
+      guard words.count == 2, words[0] == "float4" else { return nil }
+      return String(words[1].dropLast()) // "name;"
+    }
+    XCTAssertEqual(mslFields, swiftFields)
   }
 }

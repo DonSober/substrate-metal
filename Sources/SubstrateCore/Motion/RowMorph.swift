@@ -43,13 +43,14 @@ enum MorphCell: CaseIterable {
 struct RowMorph {
   /// The status icon's swap: out 0.1 s `cubic-bezier(0.4, 0, 1, 1)` to half size, then in on a
   /// 0.25 s spring with 0.2 bounce.
-  static let statusOut = MotionTransition.tween(durationMs: 100, ease: motionCubicBezier(0.4, 0, 1, 1))
-  static let statusIn = MotionTransition.springDuration(visual: 0.25, bounce: 0.2)
+  static var statusOut: MotionTransition { AppMotion.statusOut.transition }
+  static var statusIn: MotionTransition { AppMotion.statusIn.transition }
   static let statusScale = 0.5
   /// The ring sweeps over 0.6 s on a curve that overshoots both ways.
-  static let ringSweep = MotionTransition.tween(durationMs: 600, ease: motionCubicBezier(0.41, -0.5, 0.61, 1.46))
+  static var ringSweep: MotionTransition { AppMotion.ringSweep.transition }
 
-  private(set) var docID: String
+  /// The invoice it shows, or is morphing to.
+  private(set) var doc: Doc
   private(set) var cells: [MorphCell: LetterMorph] = [:]
   /// The share of the amount paid the ring shows, 0 … 1.
   private(set) var ring: MotionValue
@@ -63,17 +64,19 @@ struct RowMorph {
   private var growsIn = false
 
   init(_ doc: Doc) {
-    docID = doc.id
+    self.doc = doc
     ring = MotionValue(doc.paidFraction)
     ringTarget = doc.paidFraction
     tone = doc.tone
     toneTarget = doc.tone
   }
 
-  /// The row now shows `doc`, coming from `old`: morphing when `animate`, at once otherwise.
-  mutating func show(_ doc: Doc, from old: Doc, animate: Bool, measurer: TextMeasuring) {
-    guard doc.id != docID else { return }
-    docID = doc.id
+  /// The row now shows `doc`, another invoice or this one changed: morphing when `animate`, at once
+  /// otherwise.
+  mutating func show(_ doc: Doc, animate: Bool, measurer: TextMeasuring) {
+    guard doc != self.doc else { return }
+    let old = self.doc
+    self.doc = doc
     for cell in MorphCell.allCases {
       let to = cell.text(doc)
       // A cell mid-morph starts again from the text it was going to.

@@ -13,6 +13,61 @@ final class PageController: ZeroKitPageController {
 
   init(page: Page) {
     self.page = page
+    page.copyToClipboard = { text in
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(text, forType: .string)
+    }
+    page.saveFiles = { Self.save($0) }
+    page.chooseImage = { [weak self] done in
+      let panel = NSOpenPanel()
+      panel.allowedContentTypes = [.image]
+      panel.allowsMultipleSelection = false
+      panel.message = "Choose an image for the glass backdrop"
+      panel.begin { response in
+        guard response == .OK, let url = panel.url else { return }
+        done(url)
+        self?.requestRender()
+      }
+    }
+  }
+
+  /// Asks where to save one file, or a folder for several, and writes them there. Nothing is written
+  /// over in a folder: a name already taken gets a number.
+  private static func save(_ files: [InvoicePDF.File]) {
+    func write(_ file: InvoicePDF.File, to url: URL) throws { try file.data.write(to: url, options: .atomic) }
+    if files.count == 1, let file = files.first {
+      let panel = NSSavePanel()
+      panel.nameFieldStringValue = file.name
+      panel.allowedContentTypes = [.pdf]
+      panel.begin { response in
+        guard response == .OK, let url = panel.url else { return }
+        do { try write(file, to: url) } catch { NSAlert(error: error).runModal() }
+      }
+    } else if !files.isEmpty {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false
+      panel.canChooseDirectories = true
+      panel.canCreateDirectories = true
+      panel.prompt = "Save"
+      panel.message = "Choose a folder for \(files.count) PDFs"
+      panel.begin { response in
+        guard response == .OK, let folder = panel.url else { return }
+        do {
+          for file in files { try write(file, to: freeURL(for: file.name, in: folder)) }
+        } catch { NSAlert(error: error).runModal() }
+      }
+    }
+  }
+
+  private static func freeURL(for name: String, in folder: URL) -> URL {
+    let whole = folder.appendingPathComponent(name)
+    let base = whole.deletingPathExtension().lastPathComponent, ext = whole.pathExtension
+    var url = whole, n = 2
+    while FileManager.default.fileExists(atPath: url.path) {
+      url = folder.appendingPathComponent("\(base) \(n).\(ext)")
+      n += 1
+    }
+    return url
   }
 
   private func perform(_ action: Action) {
@@ -33,6 +88,13 @@ final class PageController: ZeroKitPageController {
   // MARK: Input
 
   func handleAction(id: String, pointPt: CGPoint, modifiers: KeyModifiers, clickCount: Int) {
+    // The component browser handles its own presses (VoiceOver's and the keyboard's come here), so
+    // a component shown there never acts on the page behind it.
+    if page.isPlaygroundActive, page.playgroundPointerDown(at: pointPt) {
+      page.playgroundPointerUp(at: pointPt)
+      requestRender()
+      return
+    }
     if let action = InputMap.action(forHit: id) { perform(action) }
   }
 
@@ -45,6 +107,11 @@ final class PageController: ZeroKitPageController {
   /// elastic only with `page.bounces` (the web sets `overscroll-behavior: none`).
   func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
                             viewportPt: CGSize) {
+    // ⌘-scroll zooms the component browser's stage; its momentum is dropped.
+    if page.isPlaygroundActive, NSEvent.modifierFlags.contains(.command) {
+      if !isMomentum, page.zoomStage(by: exp(CGFloat(-deltaY) * 0.01)) { requestRender() }
+      return
+    }
     var needsFrame = false
     if deltaY != 0 || !isPrecise {
       needsFrame = page.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
@@ -65,6 +132,10 @@ final class PageController: ZeroKitPageController {
   /// by itself.
   func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
                               isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
+    if zoneID == Page.stageZoomZoneID {
+      if page.panStage(dx: CGFloat(deltaX)) { requestRender() }
+      return
+    }
     let onTimeline = zoneID == Page.heatmapTimelineZoneID
     guard zoneID == Page.heatmapZoneID || onTimeline, !isMomentum else { return }
     if page.swipeHeatmap(by: CGFloat(deltaX), onTimeline: onTimeline, began: began, ended: ended,
@@ -81,13 +152,26 @@ final class PageController: ZeroKitPageController {
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
-    if page.isGlassLabActive {
-      if page.glassLabPointerDown(at: pointPt) {
+    if page.isPlaygroundActive {
+      if page.playgroundPointerDown(at: pointPt) {
         perform(.blurSearch)
+        if page.heatmapCursor(at: pointPt) == .grabbing { NSCursor.closedHand.set() }
         requestRender()
         return true
       }
       return false
+    }
+    // The open period select takes presses on itself; one anywhere else closes it and does
+    // nothing more, as a press outside a pop-up menu.
+    if page.state.isPeriodMenuOpen, !page.periodSelectContains(pointPt) {
+      perform(.closePeriodMenu)
+      return true
+    }
+    // An open menu does the same; the palette's field keeps the text caret.
+    if page.state.menu != nil {
+      if page.menuContains(pointPt) { return false }
+      perform(.closeMenu)
+      return true
     }
     if page.layout.search.contains(pointPt) {
       perform(.focusSearch)
@@ -105,8 +189,8 @@ final class PageController: ZeroKitPageController {
   }
 
   func handlePointerDrag(pointPt: CGPoint) {
-    if page.isGlassLabActive {
-      page.glassLabPointerDragged(to: pointPt)
+    if page.isPlaygroundActive {
+      page.playgroundPointerDragged(to: pointPt)
       requestRender()
     } else if page.dragHeatmap(to: pointPt) {
       requestRender()
@@ -114,8 +198,10 @@ final class PageController: ZeroKitPageController {
   }
 
   func handlePointerUp(pointPt: CGPoint) {
-    if page.isGlassLabActive {
-      page.glassLabPointerUp()
+    if page.isPlaygroundActive {
+      let wasGrabbing = page.heatmapCursor(at: pointPt) == .grabbing
+      page.playgroundPointerUp(at: pointPt)
+      if wasGrabbing { (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set() }
       requestRender()
     } else if page.releaseHeatmap() {
       // The canvas only updates the pointer on moves.
@@ -133,10 +219,33 @@ final class PageController: ZeroKitPageController {
     }
   }
 
+  /// A pinch zooms the component browser's stage about the pointer.
+  func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {
+    if page.zoomStage(by: 1 + CGFloat(magnificationDelta)) { requestRender() }
+  }
+
   func handleKeyDown(_ event: KeyEvent) -> Bool {
+    if page.stageZoomKey(event) {
+      requestRender()
+      return true
+    }
+    // The component browser's story first; anything else typed in its text field goes to the text system.
+    if page.playgroundKey(event) {
+      requestRender()
+      return true
+    }
+    if page.playgroundTextInput != nil { return false }
+    if page.helpKey(event, down: true) || page.compareKey(event, down: true) {
+      requestRender()
+      return true
+    }
     guard let action = InputMap.action(forKey: event, in: page.state) else { return false }
     perform(action)
     return true
+  }
+
+  func handleKeyUp(_ event: KeyEvent) {
+    if page.helpKey(event, down: false) || page.compareKey(event, down: false) { requestRender() }
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {
@@ -148,16 +257,30 @@ final class PageController: ZeroKitPageController {
   // MARK: Text input
 
   var activeTextInputContext: ActiveTextInputContext? {
+    if let input = page.playgroundTextInput {
+      return ActiveTextInputContext(id: input.id, rectPt: input.rect, layout: input.layout, multiline: input.multiline)
+    }
+    if let input = page.commandTextInput {
+      return ActiveTextInputContext(id: HitID.commandField, rectPt: input.rect, layout: input.layout, multiline: false)
+    }
     guard page.state.isSearchFocused, let layout = page.searchTextLayout else { return nil }
     return ActiveTextInputContext(id: HitID.search, rectPt: page.layout.search, layout: layout, multiline: false)
   }
 
   func readActiveTextEditor() -> TextEditorState? {
-    page.state.isSearchFocused ? page.state.search : nil
+    if let input = page.playgroundTextInput { return input.state }
+    if page.commandTextInput != nil { return page.state.commandQuery }
+    return page.state.isSearchFocused ? page.state.search : nil
   }
 
   func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) {
-    page.editSearch(mutate)
+    if page.playgroundTextInput != nil {
+      page.editPlaygroundText(mutate)
+    } else if page.commandTextInput != nil {
+      page.editCommandQuery(mutate)
+    } else {
+      page.editSearch(mutate)
+    }
     requestRender()
   }
 }

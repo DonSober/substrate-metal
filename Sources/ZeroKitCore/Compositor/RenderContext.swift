@@ -96,6 +96,19 @@ public struct LiquidFieldUniformsGPU: Sendable {
         style: .zero,
         shadowGeom0: .zero, shadowGeom1: .zero, shadowColor0: .zero, shadowColor1: .zero
     )
+
+    /// Scales every shape, its place and its shadows about `pivot` (`withScale`).
+    mutating func scaleShapes(by factor: Float, about pivot: SIMD2<Float>) {
+        func shape(_ s: SIMD4<Float>) -> SIMD4<Float> {
+            SIMD4(pivot.x + (s.x - pivot.x) * factor, pivot.y + (s.y - pivot.y) * factor, s.z * factor, s.w * factor)
+        }
+        for row in [\Self.shapes0, \.shapes1, \.shapes2, \.shapes3, \.shapes4, \.shapes5, \.shapes6, \.shapes7,
+                    \.shapes8, \.shapes9] { self[keyPath: row] = shape(self[keyPath: row]) }
+        for row in [\Self.radii0, \.radii1, \.radii2, \.radii3, \.radii4, \.radii5, \.radii6, \.radii7,
+                    \.radii8, \.radii9] { self[keyPath: row].x *= factor }
+        shadowGeom0 *= factor
+        shadowGeom1 *= factor
+    }
 }
 
 /// One shadow of a liquid field, as CSS `box-shadow` describes it (in points): it follows the
@@ -648,6 +661,8 @@ public struct HitRegion: Sendable {
     public let isInteractive: Bool
     public let bodyPivotPt: CGPoint
     public let bodyAngleRad: Float
+    /// What it does, read out by VoiceOver after its label.
+    public let help: String?
 
     public init(
         id: String,
@@ -662,7 +677,8 @@ public struct HitRegion: Sendable {
         isEnabled: Bool = true,
         isInteractive: Bool = true,
         bodyPivotPt: CGPoint = .zero,
-        bodyAngleRad: Float = 0
+        bodyAngleRad: Float = 0,
+        help: String? = nil
     ) {
         self.id = id
         self.rectPt = rectPt
@@ -677,6 +693,7 @@ public struct HitRegion: Sendable {
         self.isInteractive = isInteractive
         self.bodyPivotPt = bodyPivotPt
         self.bodyAngleRad = bodyAngleRad
+        self.help = help
     }
 
     /// Exact point hit-test accounting for optional 2D rigid-body rotation (`bodyAngleRad` around `bodyPivotPt`).
@@ -824,6 +841,13 @@ public struct RenderScene {
     public let stage3D: StagePerspective3D
     /// The frame's liquid fields; a mode-10 instance names its own in `params3.x`.
     public let liquidFields: [LiquidFieldUniformsGPU]
+    /// The frame's distinct glass materials; a glass instance names its own in `params2.y`.
+    public let glassMaterials: [GlassMaterial]
+    /// Where glass lying on other glass samples (px), or nil if the frame has none: the region the
+    /// compositor captures again with the glass beneath drawn in.
+    public let raisedGlassPx: SIMD4<Float>?
+    /// The largest `withZoom` factor any glass was drawn under.
+    public let glassZoom: Float
     public let hitRegions: [HitRegion]
     public let scrollZones: [ScrollZone]
     public let scrollbars: [String: ScrollbarGeometry]
@@ -1050,11 +1074,26 @@ public final class RenderContext {
     public var backdrop = BackdropUniformsGPU()
     public var clearColor = SIMD4<Float>(0.048, 0.052, 0.064, 1.0)
     public var stage3D: StagePerspective3D = .flat
-    /// The liquid fields added this frame, each drawn and blended on its own.
+    /// The liquid fields added this frame, each drawn and blended on its own. No cap: the
+    /// compositor stages them in a ring buffer that grows to fit.
     public private(set) var liquidFields: [LiquidFieldUniformsGPU] = []
-    /// At most this many fields a frame: the compositor passes them inline (`setFragmentBytes`,
-    /// 4 KB at most), 464 bytes each.
-    public static let maxLiquidFields = 8
+    /// The distinct glass materials added this frame (`internGlassMaterial`), staged with the fields.
+    public private(set) var glassMaterials: [GlassMaterial] = []
+    private var raisedGlassPx: SIMD4<Float>?
+    private var glassZoom: Float = 1
+
+    /// The zoom in force (`withZoom`): 1 outside one. `scale` already includes it.
+    public private(set) var zoom: Float = 1
+    /// Where the zoomed content's origin sits on the canvas (px).
+    private var zoomOriginPx = SIMD2<Float>(0, 0)
+
+    /// The index of `material` in this frame's table, adding it if it's new. Frames hold a handful
+    /// (one per preset in use), so a linear search is the cheap way.
+    public func internGlassMaterial(_ material: GlassMaterial) -> Int {
+        if let index = glassMaterials.firstIndex(of: material) { return index }
+        glassMaterials.append(material)
+        return glassMaterials.count - 1
+    }
     public var isAnimating: Bool = false
 
     private var layerUI: [[UIInstanceGPU]] = Array(repeating: [], count: RenderLayer.allCases.count)
@@ -1168,7 +1207,12 @@ public final class RenderContext {
         cutouts.removeAll(keepingCapacity: true)
         scrollEdgePocket = nil
         stage3D = .flat
+        raisedGlassPx = nil
+        glassZoom = 1
+        zoom = 1
+        zoomOriginPx = .zero
         liquidFields.removeAll(keepingCapacity: true)
+        glassMaterials.removeAll(keepingCapacity: true)
         hitRegions.removeAll(keepingCapacity: true)
         scrollZones.removeAll(keepingCapacity: true)
         scrollbars.removeAll(keepingCapacity: true)
@@ -1218,6 +1262,9 @@ public final class RenderContext {
             scrollEdgePocket: scrollEdgePocket,
             stage3D: stage3D,
             liquidFields: liquidFields,
+            glassMaterials: glassMaterials,
+            raisedGlassPx: raisedGlassPx,
+            glassZoom: glassZoom,
             hitRegions: hitRegions,
             scrollZones: scrollZones,
             scrollbars: scrollbars,
@@ -1229,22 +1276,25 @@ public final class RenderContext {
     // MARK: - Registration Helpers
 
     public func recordNamedRect(_ name: String, rectPt: CGRect) {
-        namedRectsPt[name] = rectPt
+        namedRectsPt[name] = zoomed(rectPt)
     }
 
     public var currentHitRegions: [HitRegion] { hitRegions }
 
     public func registerHit(_ region: HitRegion) {
-        guard let scoped = scopedClipPt else {
+        guard scopedClipPt != nil || zoom != 1 else {
             hitRegions.append(region)
             return
         }
-        let clip = region.clipRectPt.map { $0.intersection(scoped) } ?? scoped
+        let clip: CGRect? = switch (region.clipRectPt, scopedClipPt) {
+        case (let own?, let scoped?): own.intersection(scoped)
+        case (let own, let scoped): own ?? scoped
+        }
         hitRegions.append(HitRegion(
-            id: region.id, rectPt: region.rectPt, clipRectPt: clip, zOrder: region.zOrder, role: region.role,
+            id: region.id, rectPt: zoomed(region.rectPt), clipRectPt: clip.map(zoomed), zOrder: region.zOrder, role: region.role,
             label: region.label, value: region.value, groupID: region.groupID, isSelected: region.isSelected,
             isEnabled: region.isEnabled, isInteractive: region.isInteractive, bodyPivotPt: region.bodyPivotPt,
-            bodyAngleRad: region.bodyAngleRad))
+            bodyAngleRad: region.bodyAngleRad, help: region.help))
     }
 
     /// The clip every draw and hit region inside `withClip` is held to (Substrate addition).
@@ -1259,19 +1309,61 @@ public final class RenderContext {
         return try body()
     }
 
+    /// Draws `body` scaled by `factor`, content point `p` landing on canvas point
+    /// `p * factor + offsetPt`. Unlike `withScale` it isn't a stretch: everything is drawn at the
+    /// larger scale, so edges, glyphs and glass gain detail, and glass keeps its optics (refraction,
+    /// blur and rim are in content points). Clips and hit regions made inside are in content points
+    /// and are mapped out; a clip already in force keeps holding. For liquid fields and plain UI:
+    /// `addLiquidGlass` draws, but its frost blur doesn't grow with the zoom.
+    public func withZoom(_ factor: Float, offsetPt: CGPoint, _ body: () -> Void) {
+        let outer = (scale: scale, zoom: zoom, origin: zoomOriginPx, clip: scopedClipPt)
+        defer {
+            scale = outer.scale
+            zoom = outer.zoom
+            zoomOriginPx = outer.origin
+            scopedClipPt = outer.clip
+        }
+        zoomOriginPx = outer.origin + SIMD2(Float(offsetPt.x), Float(offsetPt.y)) * outer.scale
+        scale = outer.scale * factor
+        zoom = outer.zoom * factor
+        let f = CGFloat(factor)
+        scopedClipPt = outer.clip.map {
+            CGRect(x: ($0.minX - offsetPt.x) / f, y: ($0.minY - offsetPt.y) / f, width: $0.width / f, height: $0.height / f)
+        }
+        body()
+    }
+
+    /// A content rect on the canvas (pt): itself outside `withZoom`.
+    private func zoomed(_ r: CGRect) -> CGRect {
+        guard zoom != 1, !r.isNull else { return r }
+        let z = CGFloat(zoom), base = CGFloat(scale / zoom)
+        return CGRect(x: r.minX * z + CGFloat(zoomOriginPx.x) / base, y: r.minY * z + CGFloat(zoomOriginPx.y) / base,
+                      width: r.width * z, height: r.height * z)
+    }
+
+    /// The scale glyphs of `sizePt` are rasterized at. Under a zoom, the next power of two (capped
+    /// so a glyph stays well inside an atlas page), so a pinch doesn't fill the atlas with a bitmap
+    /// per step; the quads are drawn down to size.
+    private func glyphRasterScale(sizePt: CGFloat) -> Float {
+        guard zoom != 1 else { return scale }
+        let base = scale / zoom
+        let wanted = base * exp2(ceilf(log2f(max(1, zoom)) - 1e-4))
+        return max(base, min(wanted, 480 / Float(max(1, sizePt))))
+    }
+
     public func registerScrollbar(_ geom: ScrollbarGeometry) {
         scrollbars[geom.id] = geom
     }
 
     public func registerScrollZone(id: String, rectPt: CGRect, isHorizontal: Bool = false) {
-        scrollZones.append(ScrollZone(id: id, rectPt: rectPt, isHorizontal: isHorizontal))
+        scrollZones.append(ScrollZone(id: id, rectPt: zoomed(rectPt), isHorizontal: isHorizontal))
     }
 
     @inline(__always)
     public func toPx(_ r: CGRect) -> SIMD4<Float> {
         SIMD4<Float>(
-            Float(r.origin.x) * scale,
-            Float(r.origin.y) * scale,
+            Float(r.origin.x) * scale + zoomOriginPx.x,
+            Float(r.origin.y) * scale + zoomOriginPx.y,
             Float(r.size.width) * scale,
             Float(r.size.height) * scale
         )
@@ -1363,8 +1455,9 @@ public final class RenderContext {
     }
 
     /// Scales what `body` draws about `pivotPt` (CSS `scale` on a box): rects and their corner
-    /// radius and border, arcs, sprites and glyphs. Clips stay where they are. Not for per-corner
-    /// radii or glass.
+    /// radius and border, arcs, sprites, glyphs and liquid fields (their shapes and shadows; the
+    /// material's optics keep their size). Clips stay where they are. Not for per-corner radii or
+    /// raised glass.
     public func withScale(_ factor: Float, pivotPt: CGPoint, _ body: () -> Void) {
         guard abs(factor - 1) > 1e-5 else {
             body()
@@ -1373,8 +1466,13 @@ public final class RenderContext {
         let uiStarts = layerUI.map(\.count)
         let cardStarts = layerCards.map(\.count)
         let glyphStarts = layerGlyphs.map { $0.map(\.count) }
+        let fieldStart = liquidFields.count
         body()
-        let px = Float(pivotPt.x) * scale, py = Float(pivotPt.y) * scale
+        for i in fieldStart..<liquidFields.count {
+            let pivot = SIMD2(Float(pivotPt.x), Float(pivotPt.y)) + zoomOriginPx / scale
+            liquidFields[i].scaleShapes(by: factor, about: pivot)
+        }
+        let px = Float(pivotPt.x) * scale + zoomOriginPx.x, py = Float(pivotPt.y) * scale + zoomOriginPx.y
         func scaled(_ r: SIMD4<Float>) -> SIMD4<Float> {
             SIMD4(px + (r.x - px) * factor, py + (r.y - py) * factor, r.z * factor, r.w * factor)
         }
@@ -1410,7 +1508,7 @@ public final class RenderContext {
     public func withGlyphBand(topPt: CGFloat, bottomPt: CGFloat, featherPt: CGFloat, _ body: () -> Void) {
         let starts = layerGlyphs.map { $0.map(\.count) }
         body()
-        let band = SIMD4<Float>(Float(topPt) * scale, Float(bottomPt) * scale, max(Float(featherPt) * scale, 0.001), 0)
+        let band = SIMD4<Float>(Float(topPt) * scale + zoomOriginPx.y, Float(bottomPt) * scale + zoomOriginPx.y, max(Float(featherPt) * scale, 0.001), 0)
         for l in 0..<layerGlyphs.count {
             for p in 0..<layerGlyphs[l].count {
                 let from = p < starts[l].count ? starts[l][p] : 0
@@ -1447,7 +1545,7 @@ public final class RenderContext {
         let dxPx = Float(offsetPt.x) * scale
         let dyPx = Float(offsetPt.y) * scale
         let newPivotPt = CGPoint(x: pivotPt.x + offsetPt.x, y: pivotPt.y + offsetPt.y)
-        let pivPx = SIMD2<Float>(Float(newPivotPt.x) * scale, Float(newPivotPt.y) * scale)
+        let pivPx = SIMD2<Float>(Float(newPivotPt.x) * scale, Float(newPivotPt.y) * scale) + zoomOriginPx
         let sinA = hasAngle ? sinf(angleRad) : 0
         let cosA = hasAngle ? cosf(angleRad) : 1
         let xf = SIMD4<Float>(pivPx.x, pivPx.y, sinA, cosA)
@@ -1548,7 +1646,8 @@ public final class RenderContext {
                     isEnabled: h.isEnabled,
                     isInteractive: h.isInteractive,
                     bodyPivotPt: newPivotPt,
-                    bodyAngleRad: angleRad
+                    bodyAngleRad: angleRad,
+                    help: h.help
                 )
             }
         }
@@ -1589,6 +1688,7 @@ public final class RenderContext {
     }
 
     /// Emits a clear refractive Liquid Glass control lens (macOS 27 `LiftLayer` for pressed Switches & Sliders).
+    /// `tint` is a perceptual RGBA tint: RGB is the stain colour, alpha its strength.
     /// Respects `reduceTransparency` by falling back cleanly to a crisp opaque elevated capsule.
     public func addClearGlassLens(
         _ rectPt: CGRect,
@@ -1620,49 +1720,6 @@ public final class RenderContext {
             params0: SIMD4<Float>(radiusPt * scale, 0, 7.0, opacity),
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, strength, backdrop.time, scale),
             params2: SIMD4<Float>(increaseContrast ? 1.0 : 0.0, 0, 0, 0)
-        )
-        layerUI[layer.rawValue].append(inst)
-    }
-
-    public func addLiquidGlass(
-        _ rectPt: CGRect,
-        radiusPt: Float,
-        tint: SIMD4<Float>? = nil,
-        border: SIMD4<Float>? = nil,
-        borderWidthPt: Float = 0.5,
-        strength: Float = 1.0,
-        opacity: Float = 1.0,
-        isNested: Bool = false,
-        clipPt: CGRect? = nil,
-        layer: RenderLayer = .glassChrome
-    ) {
-        guard rectPt.width > 0.5, rectPt.height > 0.5, opacity > 0.002 else { return }
-        if reduceTransparency {
-            // System Reduce Transparency accessibility preference: crisp opaque surface + clear border
-            addRect(
-                rectPt,
-                radiusPt: radiusPt,
-                fill: palette.surfaceElevated,
-                border: border ?? palette.borderStrong,
-                borderWidthPt: max(1.0, borderWidthPt),
-                opacity: opacity,
-                clipPt: clipPt,
-                layer: layer
-            )
-            return
-        }
-        let effRadius = radiusPt
-        let rectPx = toPx(rectPt)
-        rawGlassRectsPx.append(rectPx)
-        let inst = UIInstanceGPU(
-            rect: rectPx,
-            clipRect: toClipPx(clipPt),
-            fillColor: tint ?? SIMD4<Float>(0, 0, 0, 0),
-            fillColorBottom: SIMD4<Float>(0, 0, 0, -1),
-            borderColor: border ?? palette.glassBorder,
-            params0: SIMD4<Float>(effRadius * scale, borderWidthPt * scale, 1.0, opacity),
-            params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, strength, backdrop.time, scale),
-            params2: SIMD4<Float>(isNested ? 1.0 : 0.0, 0, 0, 0)
         )
         layerUI[layer.rawValue].append(inst)
     }
@@ -1710,7 +1767,8 @@ public final class RenderContext {
 
     /// Analytical ray-traced 3D crystal glass sphere (`mode == 9.0`) that seamlessly morphs from a 2D Liquid Glass orb
     /// (`morph3D = 0`) into a true solid refractive glass sphere (`morph3D = 1`) with Snell double refraction, RGB chromatic
-    /// dispersion sampling the live Metal scene behind it, Schlick Fresnel mirror rim, and dynamic studio softbox skylight!
+    /// dispersion sampling the live Metal scene behind it, Schlick Fresnel mirror rim, and dynamic studio softbox skylight.
+    /// `tint` is a perceptual RGBA tint: RGB is the stain colour, alpha its strength.
     public func addCrystalSphere3D(
         _ rectPt: CGRect,
         morph3D: Float,
@@ -1719,6 +1777,7 @@ public final class RenderContext {
         isHovered: Bool = false,
         spinAngle: Float = 0,
         eraBeachball: Bool = false,
+        tint: SIMD4<Float> = .zero,
         opacity: Float = 1.0,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .glassChrome
@@ -1731,7 +1790,7 @@ public final class RenderContext {
         let inst = UIInstanceGPU(
             rect: rPx,
             clipRect: toClipPx(clipPt),
-            fillColor: .zero,
+            fillColor: tint,
             fillColorBottom: SIMD4<Float>(0, 0, 0, -1),
             borderColor: SIMD4<Float>(1, 1, 1, 0.45),
             params0: SIMD4<Float>(radPx, 1.0 * scale, 9.0, max(0, min(1, opacity))),
@@ -1767,8 +1826,13 @@ public final class RenderContext {
         layerUI[layer.rawValue].append(inst)
     }
 
-    /// Mode 10: N-Body 3D Liquid-Crystal SDF Field (up to 10 capsules/orbs with velocity elongation,
-    /// 3-tap RGB chromatic dispersion, fused SDF drop shadow + projected caustics, and traveling capillary ripples).
+    /// Mode 10: N-Body 3D Liquid-Crystal SDF Field (up to 10 rounded shapes fused by a smooth
+    /// minimum, with drop shadows along the fused outline and traveling capillary ripples). It has no chromatic
+    /// dispersion unless its material asks for it (`innerRefraction.w`).
+    ///
+    /// `raised`: it lies on other glass in this layer, so it samples the page with that glass drawn
+    /// in, whatever the order they're added in. Raised glass doesn't see other raised glass (two
+    /// surfaces, a lower and a raised one), nor glyphs and sprites drawn on the glass layer itself.
     public func addLiquidField(
         boundsPt: CGRect,
         shapes: [(centerPt: SIMD2<Float>, halfSizePt: SIMD2<Float>, radiusPt: Float, angleRad: Float)],
@@ -1777,14 +1841,33 @@ public final class RenderContext {
         shadows: [LiquidFieldShadow]? = nil,
         tint: SIMD4<Float> = .zero,
         ripples: [(centerPt: SIMD2<Float>, age: Float, amplitude: Float)] = [],
+        material: GlassMaterial? = nil,
+        raised: Bool = false,
         opacity: Float = 1.0,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .glassChrome
     ) {
-        guard !shapes.isEmpty, boundsPt.width > 2, boundsPt.height > 2,
-              liquidFields.count < Self.maxLiquidFields else { return }
+        guard !shapes.isEmpty, boundsPt.width > 2, boundsPt.height > 2 else { return }
+        // `frost` and `tint` are shorthands for the default material; a material, when given,
+        // carries both, and the shader reads every look value from it (the instance index in params2.y).
+        let resolved = material ?? .liquidField(frost: frost, tint: tint)
+        let materialIndex = internGlassMaterial(resolved)
         let bboxPx = toPx(boundsPt)
         rawGlassRectsPx.append(bboxPx)
+        glassZoom = max(glassZoom, zoom)
+        if raised {
+            // Everything it can sample sharp: its own box plus its furthest refraction.
+            let m = SIMD4<Float>(repeating: (resolved.reachPt + 4) * scale)
+            var lo = SIMD2(bboxPx.x - m.x, bboxPx.y - m.y)
+            var hi = SIMD2(bboxPx.x + bboxPx.z + m.x, bboxPx.y + bboxPx.w + m.y)
+            if let r = raisedGlassPx {
+                lo = simd_min(lo, SIMD2(r.x, r.y))
+                hi = simd_max(hi, SIMD2(r.x + r.z, r.y + r.w))
+            }
+            raisedGlassPx = SIMD4(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y)
+        }
+        // The shader works in canvas points at this scale, so a zoom's origin shifts the shapes.
+        let shift = zoomOriginPx / scale
 
         var lf = LiquidFieldUniformsGPU.empty
         let n = min(10, shapes.count)
@@ -1801,7 +1884,7 @@ public final class RenderContext {
             guard idx < n else { return (.zero, .zero) }
             let s = shapes[idx]
             return (
-                SIMD4<Float>(s.centerPt.x, s.centerPt.y, max(2.0, s.halfSizePt.x), max(2.0, s.halfSizePt.y)),
+                SIMD4<Float>(s.centerPt.x + shift.x, s.centerPt.y + shift.y, max(2.0, s.halfSizePt.x), max(2.0, s.halfSizePt.y)),
                 SIMD4<Float>(s.radiusPt, sinf(s.angleRad), cosf(s.angleRad), 1.0)
             )
         }
@@ -1815,70 +1898,66 @@ public final class RenderContext {
         (lf.shapes7, lf.radii7) = packShape(7)
         (lf.shapes8, lf.radii8) = packShape(8)
         (lf.shapes9, lf.radii9) = packShape(9)
-        if rN > 0 { lf.ripple0 = SIMD4<Float>(ripples[0].centerPt.x, ripples[0].centerPt.y, ripples[0].age, ripples[0].amplitude) }
-        if rN > 1 { lf.ripple1 = SIMD4<Float>(ripples[1].centerPt.x, ripples[1].centerPt.y, ripples[1].age, ripples[1].amplitude) }
-        if rN > 2 { lf.ripple2 = SIMD4<Float>(ripples[2].centerPt.x, ripples[2].centerPt.y, ripples[2].age, ripples[2].amplitude) }
+        if rN > 0 { lf.ripple0 = SIMD4<Float>(ripples[0].centerPt.x + shift.x, ripples[0].centerPt.y + shift.y, ripples[0].age, ripples[0].amplitude) }
+        if rN > 1 { lf.ripple1 = SIMD4<Float>(ripples[1].centerPt.x + shift.x, ripples[1].centerPt.y + shift.y, ripples[1].age, ripples[1].amplitude) }
+        if rN > 2 { lf.ripple2 = SIMD4<Float>(ripples[2].centerPt.x + shift.x, ripples[2].centerPt.y + shift.y, ripples[2].age, ripples[2].amplitude) }
         let fieldIndex = liquidFields.count
         liquidFields.append(lf)
 
         let inst = UIInstanceGPU(
             rect: bboxPx,
             clipRect: toClipPx(clipPt),
-            // The tint (straight alpha), laid over the glass's face beneath its rim light.
+            // Perceptual tint (straight alpha RGB, strength in alpha), applied to the glass face beneath its rim light.
             fillColor: SIMD4<Float>(tint.x, tint.y, tint.z, max(0, min(1, tint.w))),
             borderColor: palette.glassBorder,
             params0: SIMD4<Float>(0, 0, 10.0, opacity),
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, 1.0, backdrop.time, scale),
-            params2: SIMD4<Float>(reduceTransparency ? 1.0 : 0.0, 0, 0, 0),
-            params3: SIMD4<Float>(Float(fieldIndex), 0, 0, 0),
+            // x: Reduce Transparency, y: the material's index in `glassMaterials`, z: raised.
+            params2: SIMD4<Float>(reduceTransparency ? 1.0 : 0.0, Float(materialIndex), raised ? 1 : 0, 0),
+            // y: how many mip levels the zoom moves a blur of the same size in points.
+            params3: SIMD4<Float>(Float(fieldIndex), log2f(max(1, zoom)), 0, 0),
             params4: .zero
         )
         layerUI[layer.rawValue].append(inst)
+        if reduceTransparency { outlineReduced(shapes, opacity: opacity, clipPt: clipPt, layer: layer) }
     }
 
-    /// Mode 4: Real-time SDF Liquid Glass Metaball Fusion (Core Animation cannot do this!).
-    /// Smoothly melts two rounded-rect/pill shapes together with optical meniscus refraction.
-    public func addLiquidMetaball(
-        rectA: CGRect,
-        radiusAPt: Float,
-        rectB: CGRect,
-        radiusBPt: Float,
-        smoothKPt: Float = 38.0,
-        tint: SIMD4<Float>? = nil,
-        strength: Float = 1.0,
+    /// One rounded rect of glass in `material`: a liquid field with a single shape.
+    public func addLiquidGlass(
+        _ rectPt: CGRect,
+        radiusPt: Float,
+        material: GlassMaterial,
+        shadows: [LiquidFieldShadow] = [],
+        raised: Bool = false,
         opacity: Float = 1.0,
         clipPt: CGRect? = nil,
         layer: RenderLayer = .glassChrome
     ) {
-        let unionRect = rectA.union(rectB).insetBy(dx: CGFloat(-smoothKPt * 0.85), dy: CGFloat(-smoothKPt * 0.85))
-        let bboxPx = toPx(unionRect)
-        rawGlassRectsPx.append(bboxPx)
+        guard rectPt.width > 0.5, rectPt.height > 0.5, opacity > 0.002 else { return }
+        // Room for the rim's antialiasing, the bevel and each shadow (its offset plus three σ).
+        let reach = shadows.map { max(abs($0.offsetPt.x), abs($0.offsetPt.y)) + $0.blurPt * 1.5 }.max() ?? 0
+        let outset = CGFloat(max(reach, material.bevel.x) + 2)
+        addLiquidField(
+            boundsPt: rectPt.insetBy(dx: -outset, dy: -outset),
+            shapes: [(centerPt: SIMD2(Float(rectPt.midX), Float(rectPt.midY)),
+                      halfSizePt: SIMD2(Float(rectPt.width / 2), Float(rectPt.height / 2)),
+                      radiusPt: min(radiusPt, Float(min(rectPt.width, rectPt.height) / 2)), angleRad: 0)],
+            smoothKPt: 2, shadows: shadows, material: material, raised: raised, opacity: opacity, clipPt: clipPt,
+            layer: layer)
+    }
 
-        let pA = SIMD4<Float>(
-            Float(rectA.midX) * scale,
-            Float(rectA.midY) * scale,
-            Float(rectA.width * 0.5) * scale,
-            Float(rectA.height * 0.5) * scale
-        )
-        let pB = SIMD4<Float>(
-            Float(rectB.midX) * scale,
-            Float(rectB.midY) * scale,
-            Float(rectB.width * 0.5) * scale,
-            Float(rectB.height * 0.5) * scale
-        )
-        let p4 = SIMD4<Float>(radiusAPt * scale, radiusBPt * scale, smoothKPt * scale, 0)
-        let inst = UIInstanceGPU(
-            rect: bboxPx,
-            clipRect: toClipPx(clipPt),
-            fillColor: tint ?? palette.glassTint,
-            borderColor: palette.glassBorder,
-            params0: SIMD4<Float>(0, 0, 4.0, opacity),
-            params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, strength, backdrop.time, scale),
-            params2: pA,
-            params3: pB,
-            params4: p4
-        )
-        layerUI[layer.rawValue].append(inst)
+    /// Reduce Transparency draws glass as one flat colour, so each shape gets an outline to keep a
+    /// pill apart from the house under it.
+    private func outlineReduced(
+        _ shapes: [(centerPt: SIMD2<Float>, halfSizePt: SIMD2<Float>, radiusPt: Float, angleRad: Float)],
+        opacity: Float, clipPt: CGRect?, layer: RenderLayer
+    ) {
+        for s in shapes where s.angleRad == 0 {
+            let rect = CGRect(x: CGFloat(s.centerPt.x - s.halfSizePt.x), y: CGFloat(s.centerPt.y - s.halfSizePt.y),
+                              width: CGFloat(s.halfSizePt.x * 2), height: CGFloat(s.halfSizePt.y * 2))
+            addRect(rect, radiusPt: s.radiusPt, fill: .zero, border: palette.borderStrong, borderWidthPt: 1,
+                    opacity: opacity, clipPt: clipPt, layer: layer)
+        }
     }
 
     /// Mode 5: Analytical GPU Cubic Bezier Ribbon connecting `(leftY0..leftY1)` to `(rightY0..rightY1)`
@@ -2134,26 +2213,31 @@ public final class RenderContext {
         only utf16Range: Range<Int>? = nil
     ) -> Float {
         guard !text.isEmpty, opacity > 0.002 else { return 0 }
+        // Glyphs are laid out on their bitmap's pixel grid; under a zoom that grid is then scaled.
+        let raster = glyphRasterScale(sizePt: sizePt)
+        let k = scale / raster
         let useDirectTruncate = !isRTL && maxWidthPt != nil && !Self.containsRTLScalar(text)
         let shaped: ShapedLine
         var directMaxW: Float? = nil
         if useDirectTruncate, let mw = maxWidthPt {
             guard mw > 4 else { return 0 }
-            shaped = atlas.shapeLine(text: text, role: role, sizePt: sizePt, scale: scale, isRTL: false, features: features)
+            shaped = atlas.shapeLine(text: text, role: role, sizePt: sizePt, scale: raster, isRTL: false, features: features)
             if shaped.widthPt > Float(mw) {
                 directMaxW = Float(mw)
             }
         } else {
             let fitted = maxWidthPt.map { atlas.truncateSingleLine(text: text, role: role, sizePt: sizePt, maxWidthPt: $0) } ?? text
             guard !fitted.isEmpty else { return 0 }
-            shaped = atlas.shapeLine(text: fitted, role: role, sizePt: sizePt, scale: scale, isRTL: isRTL, features: features)
+            shaped = atlas.shapeLine(text: fitted, role: role, sizePt: sizePt, scale: raster, isRTL: isRTL, features: features)
         }
         let clipPx = toClipPx(clipPt)
         let morphed = (color: color, vibrancy: vibrancy)
         let finalColor = SIMD4<Float>(morphed.color.x, morphed.color.y, morphed.color.z, morphed.color.w * opacity)
         let retroSharp: Float = -Float(sizePt)
-        let baselineYPx = floorf((yPt + shaped.ascentPt) * scale + 0.502)
-        let originXPx = floorf(xPt * scale + 0.502)
+        let yPx = (yPt + shaped.ascentPt) * scale + zoomOriginPx.y
+        let xPx = xPt * scale + zoomOriginPx.x
+        let baselineYPx = zoom == 1 ? floorf(yPx + 0.502) : yPx
+        let originXPx = zoom == 1 ? floorf(xPx + 0.502) : xPx
         let effVib = morphed.vibrancy
         let vMode = Float(effVib.rawValue)
 
@@ -2161,10 +2245,10 @@ public final class RenderContext {
         @inline(__always)
         func emitGlyph(_ g: PositionedGlyph, xOffsetPt: Float) {
             let e = g.entry
-            let gx = originXPx + floorf((g.xPt + xOffsetPt) * scale + 0.502) + floorf(e.bearingXPt * scale + 0.502)
-            let gy = baselineYPx - floorf(g.yPt * scale + 0.502) - floorf(e.bearingYPt * scale + 0.502) - floorf(e.heightPt * scale + 0.502)
-            let gw = (e.widthPt * scale).rounded()
-            let gh = (e.heightPt * scale).rounded()
+            let gx = originXPx + k * (floorf((g.xPt + xOffsetPt) * raster + 0.502) + floorf(e.bearingXPt * raster + 0.502))
+            let gy = baselineYPx - k * (floorf(g.yPt * raster + 0.502) + floorf(e.bearingYPt * raster + 0.502) + floorf(e.heightPt * raster + 0.502))
+            let gw = k * (e.widthPt * raster).rounded()
+            let gh = k * (e.heightPt * raster).rounded()
             let pageIdx = e.pageIndex
             let inst = GlyphInstanceGPU(
                 rect: SIMD4<Float>(gx, gy, gw, gh),
@@ -2191,7 +2275,7 @@ public final class RenderContext {
         }
 
         if let maxW = directMaxW {
-            let ell = atlas.shapeLine(text: "…", role: role, sizePt: sizePt, scale: scale, isRTL: false)
+            let ell = atlas.shapeLine(text: "…", role: role, sizePt: sizePt, scale: raster, isRTL: false)
             let availW = max(0, maxW - ell.widthPt)
             var lastRightPt: Float = 0
             for g in shaped.glyphs {
@@ -2229,7 +2313,7 @@ public final class RenderContext {
         blurPt: Float = 0
     ) -> Bool {
         guard opacity > 0.002,
-              let e = atlas.symbolEntry(name: name, pointSize: pointSize, role: role, scale: scale) else {
+              let e = atlas.symbolEntry(name: name, pointSize: pointSize, role: role, scale: glyphRasterScale(sizePt: pointSize)) else {
             return false
         }
         let clipPx = toClipPx(clipPt)
@@ -2241,12 +2325,12 @@ public final class RenderContext {
         let gh: Float
         let gx: Float
         let gy: Float
-        if abs(drawScale - 1.0) > 0.001 {
+        if abs(drawScale - 1.0) > 0.001 || zoom != 1 {
             // Preserve exact subpixel center during continuous GPU scale animations (zero 0.5px parity jitter)
             gw = e.widthPt * effScale
             gh = e.heightPt * effScale
-            gx = centerXPt * scale - gw * 0.5
-            gy = centerYPt * scale - gh * 0.5
+            gx = centerXPt * scale + zoomOriginPx.x - gw * 0.5
+            gy = centerYPt * scale + zoomOriginPx.y - gh * 0.5
         } else {
             gw = (e.widthPt * scale).rounded()
             gh = (e.heightPt * scale).rounded()

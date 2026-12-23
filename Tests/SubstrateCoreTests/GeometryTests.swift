@@ -48,11 +48,11 @@ final class PeriodBarWidthsTests: XCTestCase {
   func testWeekWidthsFollowTheWebRules() {
     let labels = PeriodLabels(trigger: "Week", dates: .range(first: "Dec 20", last: "Dec 26"))
     let widths = PeriodBarWidths.resting(for: labels, kind: .week, measurer: FixedMeasurer())
-    XCTAssertEqual(widths.trigger, 3 + (24 + 6) + 16 + 26 + 3) // inset, tab part, pill padding, chevron, inset
+    XCTAssertEqual(widths.trigger, 3 + (24 + 10) + 10 + 26 + 3) // inset, label, row padding, icon slot, inset
     XCTAssertEqual(widths.first, 36 + 22, "sized by the widest sizer, all 6 characters here")
     XCTAssertEqual(widths.to, 12 + 12)
     XCTAssertEqual(widths.tray, 3 + 58 + 24 + 58 + 3)
-    XCTAssertEqual(widths.triggerPill, 46)
+    XCTAssertEqual(widths.triggerPill, 44)
   }
 
   func testMonthHasOnePill() {
@@ -65,7 +65,8 @@ final class PeriodBarWidthsTests: XCTestCase {
   }
 
   /// With Geist and ZeroKit's own atlas, the bar's resting widths equal the web's boxes
-  /// (`reference/web/rest-boxes.json`): sort-trigger 90, period-date 68, "to" 26, period-dates 168.
+  /// (`reference/web/rest-boxes.json`): period-date 68, "to" 26, period-dates 168. The trigger is
+  /// the playground's glass select (`glass-select.css`): its closed Week shell is 87, the pill 55.
   func testRealTextMatchesTheWebBoxes() throws {
     let fonts = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -79,8 +80,8 @@ final class PeriodBarWidthsTests: XCTestCase {
 
     let week = PeriodLabels(trigger: "Week", dates: .range(first: "Dec 20", last: "Dec 26"))
     let widths = PeriodBarWidths.resting(for: week, kind: .week, measurer: atlas)
-    XCTAssertEqual(widths.trigger, 90)
-    XCTAssertEqual(widths.triggerPill, 58, "sort-trigger-value")
+    XCTAssertEqual(widths.trigger, 87)
+    XCTAssertEqual(widths.triggerPill, 55, "glass-select-pill")
     XCTAssertEqual(widths.first, 68)
     XCTAssertEqual(widths.last, 68)
     XCTAssertEqual(widths.to, 26)

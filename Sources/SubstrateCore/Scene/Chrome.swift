@@ -3,8 +3,8 @@ import ZeroKitCore
 
 /// The two surfaces every control in the bar and toolbar is built from, and text placement.
 enum Chrome {
-  /// `drawText` takes the top of the line; this puts 13 pt text on a rect's midline.
-  static let textTopOffset: Float = -8
+  /// `drawText` takes the top of the line; this puts text on a rect's midline: 8 up at 13 pt.
+  static func textTopOffset(size: CGFloat) -> Float { -8 - Float((size - 13) * 0.65) }
 
   /// A group tray: ink at 2% inside a hairline (`--group-bg`, `--hairline`).
   static func tray(_ ctx: RenderContext, _ rect: CGRect, layer: RenderLayer = .baseChrome) {
@@ -39,14 +39,14 @@ enum Chrome {
     }
   }
 
-  /// Clear Liquid Glass, as the system draws top-level controls (`frost` 0: the page shows through
-  /// sharp, refracted at the rims).
+  /// The pill preset's fallback: clear Liquid Glass, as the system draws top-level controls
+  /// (`frost` 0: the page shows through sharp, refracted at the rims).
   static let glassFrost: Float = 0
   /// How close two faces of one group must come to flow into each other (the smooth-minimum
   /// radius). Two shapes join once their gap is under half of this, so the pager's buttons, 3 pt
   /// apart, lean toward each other without merging at rest.
   static let glassBlend: Float = 5
-  /// White at 33% over the glass's face.
+  /// The pill preset's fallback tint: white at 33% strength over the glass's face.
   static let glassTint = SIMD4<Float>(1, 1, 1, 0.33)
   /// Two stacked shadows, black at 2%: `0 1px 1px` and `1px 3px 4px` (in points).
   static let glassShadows = [
@@ -56,37 +56,44 @@ enum Chrome {
   /// Room around a field for its shadows (offset plus three σ) and rim.
   private static let glassOutset: CGFloat = 12
 
-  /// Buttons that share one piece of liquid glass: a smooth-minimum field over their capsules,
+  /// The lower of the two glass surfaces (`GlassPreset.house`): holds pills, and opens into a panel
+  /// of rows. It casts no shadow of its own; a floating one draws its own under it.
+  static func glassHouse(_ ctx: RenderContext, _ rect: CGRect, radius: CGFloat = PeriodBarMetrics.trayRadius,
+                         opacity: Float = 1, layer: RenderLayer = .glassChrome) {
+    ctx.addLiquidGlass(rect, radiusPt: Float(radius), material: GlassPreset.house.material, opacity: opacity, layer: layer)
+  }
+
+  /// Buttons that share one piece of liquid glass (`GlassPreset.pill`): a smooth-minimum field over their capsules,
   /// so neighbours flow together as they near each other. Returns the layer their labels and
-  /// icons go on (glass composites on its own).
+  /// icons go on (glass composites on its own). `onHouse`: they lie on a `glassHouse`, which
+  /// they then refract along with the page.
   @discardableResult
-  static func glassFaces(_ ctx: RenderContext, _ rects: [CGRect], opacity: Float = 1) -> RenderLayer {
+  static func glassFaces(_ ctx: RenderContext, _ rects: [CGRect], onHouse: Bool = false,
+                         opacity: Float = 1, layer: RenderLayer = .glassChrome) -> RenderLayer {
     let faces = rects.filter { $0.width > 0.5 && $0.height > 0.5 }
-    guard let first = faces.first, opacity > 0.002 else { return .glassChrome }
+    guard let first = faces.first, opacity > 0.002 else { return layer }
     let shapes = faces.map { r in
       (centerPt: SIMD2<Float>(Float(r.midX), Float(r.midY)), halfSizePt: SIMD2<Float>(Float(r.width / 2), Float(r.height / 2)),
        radiusPt: Float(min(r.width, r.height) / 2), angleRad: Float(0))
     }
     let bounds = faces.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -glassOutset, dy: -glassOutset)
-    ctx.addLiquidField(boundsPt: bounds, shapes: shapes, smoothKPt: glassBlend, frost: glassFrost,
-                       shadows: glassShadows, tint: glassTint, opacity: opacity,
-                       layer: .glassChrome)
-    return .glassChrome
+    ctx.addLiquidField(boundsPt: bounds, shapes: shapes, smoothKPt: glassBlend, shadows: glassShadows,
+                       material: GlassPreset.pill.material, raised: onHouse, opacity: opacity, layer: layer)
+    return layer
   }
 
   /// A period-bar label (13 pt medium, tracked, tabular) starting at `x`, centred vertically on `rect`.
   static func label(_ ctx: RenderContext, _ text: String, x: CGFloat, in rect: CGRect,
                     color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
-    ctx.drawText(text, xPt: Float(x), yPt: Float(rect.midY) + textTopOffset, role: PeriodBarMetrics.fontRole,
-                 sizePt: PeriodBarMetrics.fontSize, color: color, opacity: opacity, layer: layer,
-                 features: PeriodBarMetrics.textFeatures)
+    let style = PeriodBarMetrics.text
+    ctx.drawText(text, xPt: Float(x), yPt: Float(rect.midY) + textTopOffset(size: style.size), role: style.role,
+                 sizePt: style.size, color: color, opacity: opacity, layer: layer, features: style.features)
   }
 
   /// A period-bar label centred in `rect`, its left edge on a whole pixel as the web snaps it.
   static func centredLabel(_ ctx: RenderContext, _ text: String, in rect: CGRect,
                            color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
-    let width = ctx.atlas.measureWidth(text: text, role: PeriodBarMetrics.fontRole, sizePt: PeriodBarMetrics.fontSize,
-                                       features: PeriodBarMetrics.textFeatures)
+    let width = PeriodBarMetrics.text.width(text, ctx.atlas)
     label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity, layer: layer)
   }
 

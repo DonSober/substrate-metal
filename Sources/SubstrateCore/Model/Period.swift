@@ -1,26 +1,44 @@
 import Foundation
 
-/// The period units M1 supports; quarter and year follow in M2 (docs/GAME-PLAN.md).
-/// Mirrors the web's `period.ts`: a week runs Sunday to Saturday, a month is its calendar month.
+/// The calendar units, in the period select's order. Mirrors the web's `period.ts`: a week runs
+/// Sunday to Saturday, a month is its calendar month, a quarter its three months, a year Jan to Dec.
 public enum PeriodKind: String, CaseIterable, Sendable {
   case week
   case month
+  case quarter
+  case year
 
   /// The trigger's text ("Week").
   public var title: String {
     switch self {
     case .week: "Week"
     case .month: "Month"
+    case .quarter: "Quarter"
+    case .year: "Year"
     }
   }
+
+  /// The bare key that picks the unit (`period.ts` `periodKinds`).
+  public var shortcut: String {
+    switch self {
+    case .week: "w"
+    case .month: "m"
+    case .quarter: "q"
+    case .year: "y"
+    }
+  }
+
+  /// Where the unit sits in the select's list.
+  public var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 /// What the period bar shows for one period.
 public struct PeriodLabels: Equatable, Sendable {
   public enum Dates: Equatable, Sendable {
-    /// A week: its first and last day, days zero-padded ("Nov 29", "Dec 05").
+    /// A week or a quarter: its two ends, days zero-padded ("Nov 29", "Dec 05"), or months
+    /// ("Oct", "Dec").
     case range(first: String, last: String)
-    /// A month: one pill, the short name ("Dec").
+    /// A month or a year: one pill, the short name ("Dec") or the year ("2026").
     case single(String)
   }
 
@@ -32,7 +50,7 @@ public struct PeriodLabels: Equatable, Sendable {
     if case .range(let first, _) = dates { first } else { nil }
   }
 
-  /// The pill pinned to the tray's right edge: a week's last day, or the month.
+  /// The pill pinned to the tray's right edge: a range's last end, or the one name.
   public var last: String {
     switch dates {
     case .range(_, let last): last
@@ -74,16 +92,30 @@ public enum PeriodCalendar {
       return add(.day, -back, to: day)
     case .month:
       return calendar.date(from: calendar.dateComponents([.year, .month], from: anchor)) ?? anchor
+    case .quarter:
+      let parts = calendar.dateComponents([.year, .month], from: anchor)
+      let first = ((parts.month ?? 1) - 1) / 3 * 3 + 1
+      return calendar.date(from: DateComponents(year: parts.year, month: first)) ?? anchor
+    case .year:
+      return calendar.date(from: calendar.dateComponents([.year], from: anchor)) ?? anchor
+    }
+  }
+
+  /// Whole months in one unit; nil for a week.
+  private static func months(in kind: PeriodKind) -> Int? {
+    switch kind {
+    case .week: nil
+    case .month: 1
+    case .quarter: 3
+    case .year: 12
     }
   }
 
   /// The last day of the period that holds `anchor`.
   public static func end(of kind: PeriodKind, containing anchor: Date) -> Date {
     let start = start(of: kind, containing: anchor)
-    switch kind {
-    case .week: return add(.day, 6, to: start)
-    case .month: return add(.day, -1, to: add(.month, 1, to: start))
-    }
+    guard let months = months(in: kind) else { return add(.day, 6, to: start) }
+    return add(.day, -1, to: add(.month, months, to: start))
   }
 
   public static func labels(of kind: PeriodKind, containing anchor: Date) -> PeriodLabels {
@@ -95,21 +127,27 @@ public enum PeriodCalendar {
                                                              last: dayFormatter.string(from: end)))
     case .month:
       return PeriodLabels(trigger: kind.title, dates: .single(monthFormatter.string(from: start)))
+    case .quarter:
+      let end = end(of: kind, containing: anchor)
+      return PeriodLabels(trigger: kind.title, dates: .range(first: monthFormatter.string(from: start),
+                                                             last: monthFormatter.string(from: end)))
+    case .year:
+      return PeriodLabels(trigger: kind.title, dates: .single(String(calendar.component(.year, from: start))))
     }
   }
 
   /// Steps the period by `delta` whole units, keeping the day (web: `stepPeriod`).
   public static func stepped(_ kind: PeriodKind, from anchor: Date, by delta: Int) -> Date {
-    switch kind {
-    case .week: add(.day, 7 * delta, to: anchor)
-    case .month: add(.month, delta, to: anchor)
-    }
+    guard let months = months(in: kind) else { return add(.day, 7 * delta, to: anchor) }
+    return add(.month, months * delta, to: anchor)
   }
 
   /// Every label a pill can show in `kind`, one per month (`period.ts` `pillSamples`): the pill
   /// takes the widest, so stepping through a unit never changes its width. Weeks sample day 10 of
-  /// each month (the figures are tabular, so every day is as wide); months, each short name.
+  /// each month (the figures are tabular, so every day is as wide); months and quarters, each
+  /// short name; years, "0000" (as wide as any year in tabular figures).
   public static func sizerLabels(for kind: PeriodKind) -> [String] {
+    if kind == .year { return ["0000"] }
     let formatter = kind == .week ? dayFormatter : monthFormatter
     return (1...12).compactMap { month in
       calendar.date(from: DateComponents(year: 2026, month: month, day: 10)).map(formatter.string)

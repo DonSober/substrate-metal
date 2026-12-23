@@ -35,6 +35,32 @@ public struct SampledSpring: Sendable {
     durationMs = duration
   }
 
+  /// The curve of any preset, 0 to 1: a spring given by stiffness and damping as above, one given
+  /// by its duration from Motion's own generator, and a tween by its ease.
+  public init(_ spec: MotionSpec) {
+    switch spec.kind {
+    case .spring(let p):
+      if let stiffness = p.stiffness, let damping = p.damping {
+        self.init(stiffness: stiffness, damping: damping, mass: p.mass ?? 1)
+        return
+      }
+      let spring = MotionSpring(p.springOptions(from: 0, to: 1, velocity: 0))
+      var duration = 0.0
+      while duration < Self.limitMs, !spring.next(duration).done { duration += 1 }
+      self.init(durationMs: max(1, duration)) { spring.next($0 * duration).value }
+    case .tween(let duration, let ease):
+      self.init(durationMs: max(1, duration), ease.function)
+    case .inertia, .instant:
+      self.init(durationMs: 1) { $0 }
+    }
+  }
+
+  private init(durationMs: Double, _ curve: (Double) -> Double) {
+    let count = 100
+    points = (0..<count).map { $0 == count - 1 ? 1 : curve(Double($0) / Double(count - 1)) }
+    self.durationMs = durationMs
+  }
+
   /// Where a spring released from 0 is at `t` seconds (it ends at 1).
   static func at(_ t: Double, _ omega: Double, _ zeta: Double) -> Double {
     if zeta < 1 {

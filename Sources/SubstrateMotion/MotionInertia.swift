@@ -5,7 +5,8 @@ import Foundation
 public final class MotionInertia {
   public let timeConstant: Double
   private let origin: Double
-  private let target: Double
+  /// Where friction would bring it to rest, before any boundary catches it.
+  public let target: Double
   private var amplitude: Double
   private let min: Double?
   private let max: Double?

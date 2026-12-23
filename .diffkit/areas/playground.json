@@ -1,0 +1,65 @@
+{
+  "name": "Component playground",
+  "icon": "kit",
+  "tagline": "Tune each component on its own",
+  "summary": "A browser, opened from Clients in the rail, that shows each component drawn by the app's own code and lets you tune its sizes, colours, text, motion and glass.",
+  "paths": [
+    "Sources/SubstrateCore/Stories/**",
+    "Sources/SubstrateCore/Dial/**",
+    "Sources/SubstrateCore/Tokens/**",
+    "Sources/SubstrateCore/Glass/**",
+    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,MotionPlaygroundScene,GlassStory,StageZoom}.swift",
+    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets}.json"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Component list",
+      "note": "Pick a component or search the list with Command-K."
+    },
+    {
+      "kind": "component",
+      "label": "Stage",
+      "note": "The story draws it on a canvas that can be zoomed and narrowed."
+    },
+    {
+      "kind": "client",
+      "label": "Panel",
+      "note": "Sliders and pickers change its values as you watch."
+    },
+    {
+      "kind": "storage",
+      "label": "Saved presets",
+      "note": "Saving writes the values to JSON files the app reads."
+    }
+  ],
+  "features": [
+    {
+      "name": "Component stories",
+      "summary": "Each component is shown alone with its own controls."
+    },
+    {
+      "name": "Design tokens",
+      "summary": "Sizes, colours and text styles are tuned and saved."
+    },
+    {
+      "name": "Motion tuning",
+      "summary": "Transitions and springs are edited with their curves drawn."
+    },
+    {
+      "name": "Liquid Glass",
+      "summary": "Glass pieces are tuned and dragged over a chosen backdrop."
+    },
+    {
+      "name": "Undo and compare",
+      "summary": "Saved values can be undone, redone and held up against tuned ones."
+    }
+  ],
+  "dependsOn": [
+    "page-rendering",
+    "motion-engine",
+    "metal-renderer",
+    "theme-assets"
+  ],
+  "outside": []
+}

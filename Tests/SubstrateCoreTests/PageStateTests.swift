@@ -10,7 +10,7 @@ final class PageStateTests: XCTestCase {
     XCTAssertEqual(state.apply(.choosePeriod(.week)), [])
     XCTAssertEqual(state.apply(.choosePeriod(.month)), .period)
     XCTAssertEqual(state.period, .month)
-    XCTAssertEqual(state.apply(.cyclePeriod), .period)
+    XCTAssertEqual(state.apply(.choosePeriod(.week)), .period)
     XCTAssertEqual(state.period, .week)
     XCTAssertEqual(state.apply(.stepPeriod(0)), [])
     XCTAssertEqual(state.apply(.stepPeriod(-1)), .period)
@@ -72,7 +72,7 @@ final class InputMapTests: XCTestCase {
   func testHits() {
     XCTAssertEqual(InputMap.action(forHit: HitID.periodPrevious), .stepPeriod(-1))
     XCTAssertEqual(InputMap.action(forHit: HitID.layout(.timeline)), .chooseLayout(.timeline))
-    XCTAssertNil(InputMap.action(forHit: HitID.filter), "the filter menu is M2")
+    XCTAssertEqual(InputMap.action(forHit: HitID.filter), .toggleMenu(.filter))
   }
 }
 
