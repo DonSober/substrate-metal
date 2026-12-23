@@ -495,7 +495,7 @@ extension CheckRun {
 
   /// A trackpad swipe whose momentum the canvas hands over at once. The finger's own movement waits
   /// for the display, which a check has none of.
-  private func swipe(_ point: CGPoint, dx: Float, dy: Float) {
+  func swipe(_ point: CGPoint, dx: Float, dy: Float) {
     canvas.processScrollEvent(deltaX: 0, deltaY: 0, locationPt: point, isPrecise: true, phase: .mayBegin, momentumPhase: [])
     canvas.processScrollEvent(deltaX: dx, deltaY: dy, locationPt: point, isPrecise: true, phase: [], momentumPhase: .changed)
     canvas.processScrollEvent(deltaX: 0, deltaY: 0, locationPt: point, isPrecise: true, phase: [], momentumPhase: .ended)

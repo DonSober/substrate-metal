@@ -2,7 +2,7 @@ import CoreGraphics
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// Actions and steps: a button, one checkbox, one toggle, a stepper and a pagination.
+/// Actions, steps and scrolling: a button, one checkbox, one toggle, a stepper, a pagination and two scroll areas.
 @MainActor final class ActionsPage {
   typealias ButtonInstance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
   typealias BoxInstance = PrimitiveInstance<CheckboxOptions, CheckboxState, CheckboxApi, CheckboxSlots>
@@ -16,6 +16,7 @@ import ZeroKitUIAdapter
   let bold: ToggleInstance
   let checkout: StepperInstance
   let pager: PaginationInstance
+  let scrolling: ScrollExample
 
   private let log: Log
   private final class Log { var saves = 0; var loads = 0; var deletes = 0 }
@@ -25,6 +26,7 @@ import ZeroKitUIAdapter
 
   init(ui: ZeroKitRenderer) {
     self.ui = ui
+    scrolling = ScrollExample(ui: ui)
     let host = ui.runtime
     let log = Log()
     self.log = log
@@ -68,6 +70,7 @@ import ZeroKitUIAdapter
     renderToggle(draw)
     renderStepper(draw)
     renderPagination(draw)
+    scrolling.render(draw)
   }
 
   private func renderButtons(_ draw: Draw) {

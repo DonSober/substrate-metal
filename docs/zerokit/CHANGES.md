@@ -267,3 +267,6 @@ blur on small groups.
     popup's first open now enters like the rest; before, it was never `entering`.
 58. **A default look for ZeroKitUI.** `ui.drawControl`, `drawFocusRing` and `drawPanel` draw a plain
     one, sized by `ui.tokens` (`LookTokens`, in `ZeroKitRenderer+Look.swift`), in the palette's colors.
+59. **`scrollArea` in ZeroKitUI** (`Primitives/Controls/ScrollArea.swift`): scrolling with its own
+    scrollbars, keys, focus reveal and follow-to-end. `HostObserver` gains `reveal`, so a primitive hears
+    what `host.reveal` asks for.

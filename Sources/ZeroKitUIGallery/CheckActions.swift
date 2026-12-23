@@ -96,5 +96,71 @@ extension CheckRun {
     equal("First goes to the start", page.pager.api.page, 1)
     equal("Previous is disabled at the start", element("pagination/step:previous")?.isAccessibilityEnabled(), false)
     expect("VoiceOver turns to a page", try voicePress("pagination/page:3") && page.pager.api.page == 3)
+
+    try checkScrollArea()
+  }
+
+  private func checkScrollArea() throws {
+    let scrolling = page.actions.scrolling, rows = scrolling.rows, log = scrolling.log
+    about("scroll area")
+    equal("the viewport is a named region", element("rows/viewport")?.accessibilityLabel(), "Releases")
+    equal("content in view is as far as it starts", rows.state.offset, .zero)
+    try wheel(3, at: center("rows/viewport"))
+    try frames(0.5)
+    expect("the wheel scrolls it", rows.state.offset.y > 0, rows.state.offset)
+    try press(.tab)
+    let before = rows.state.offset.y
+    for _ in 0..<12 { try press(.tab) }
+    let row = frame(focused ?? ""), box = frame("rows/viewport")
+    expect("Tab brings what it reaches into view", rows.state.offset.y > before && box.contains(CGPoint(x: row.midX, y: row.midY)), "\(focused ?? "none") \(row) \(box)")
+    try press(.down)
+    let arrowed = rows.state.offset.y
+    try press(.up)
+    expect("arrows scroll from inside", rows.state.offset.y < arrowed, rows.state.offset)
+    try press(.right)
+    expect("sideways too", rows.state.offset.x > 0, rows.state.offset)
+    try press(.left)
+    let across = center("rows/viewport")
+    try move(across)
+    swipe(across, dx: 40, dy: 0)
+    try frames(0.3)
+    expect("a sideways swipe reaches it", rows.state.offset.x > 0, rows.state.offset)
+
+    runtime.reveal(PartRef("area", "button", "row-18"))
+    try frames()
+    expect("what's asked to be revealed comes into view, as for VoiceOver",
+           frame("rows/viewport").contains(center("area/button:row-18")), rows.state.offset)
+
+    try move(center("rows/viewport"))
+    try frames(0.3)
+    let thumb = frame("rows/thumb:vertical")
+    let start = rows.state.offset.y
+    try drag(CGPoint(x: thumb.midX, y: thumb.midY), by: [CGVector(dx: 0, dy: -12)])
+    expect("dragging the thumb scrolls", rows.state.offset.y < start, "\(start) \(rows.state.offset.y) \(thumb)")
+    let dragged = rows.state.offset.y
+    var escaped: CGFloat = -1
+    let held = frame("rows/thumb:vertical")
+    try drag(CGPoint(x: held.midX, y: held.midY), by: [CGVector(dx: 0, dy: 20)], during: { [unowned self] in
+      try? press(.escape)
+      escaped = rows.state.offset.y
+    })
+    equal("Escape puts it back", escaped, dragged)
+    let track = frame("rows/scrollbar:vertical")
+    try click(CGPoint(x: track.midX, y: track.maxY - 2))
+    expect("a press below the thumb pages down", rows.state.offset.y > dragged, rows.state.offset)
+
+    equal("a log starts at its end", log.state.offset.y, log.state.maxOffset(.vertical))
+    try click("append/button")
+    equal("and follows as it grows", log.state.offset.y, log.state.maxOffset(.vertical))
+    try wheel(-3, at: center("log/viewport"))
+    try frames(0.5)
+    expect("scrolling up lets go", !log.state.isSticking && !log.state.isAtEnd, log.state.offset)
+    let read = log.state.offset.y
+    try click("append/button")
+    equal("so what's read stays put", log.state.offset.y, read)
+    expect("which offers the way back", element("log/scrollToEnd") != nil)
+    try click("log/scrollToEnd")
+    try frames(1)
+    expect("and it takes it", log.state.isAtEnd && log.state.isSticking, log.state.offset)
   }
 }

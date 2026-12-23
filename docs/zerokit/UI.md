@@ -176,6 +176,34 @@ if let place = filters.api.position(for: size, arrow: arrowSize) {
   `.promotedCard`, and tooltips and toasts in `.overlay`. A submenu beside its menu can share its layer.
 - Render a toast region on every frame, even without toasts, or their time stands still.
 
+### Scrolling
+
+ZeroKit has no native scroller, so `scrollArea` keeps the offset. Tell it each frame where the
+viewport is and how big the content is, and render the content at the frame it returns:
+
+```swift
+let origin = log.api.layout(in: box, content: size)
+ui.part(log.part(\.root), frame: box) { _ in
+  ui.part(log.part(\.viewport), frame: box, clip: box) { _ in
+    ui.part(log.part(\.content), frame: origin) { _ in … }  // place everything from `origin`
+  }
+  let key = ScrollAreaState.key(.vertical), track = log.api.track(.vertical, in: box, thickness: 10)
+  ui.part(log.part(\.scrollbar, key), frame: track) { look in
+    ctx.withOpacity(look.presence) {
+      ui.part(log.part(\.thumb, key), frame: log.api.thumb(.vertical, in: track)) { … }
+    }
+  }
+}
+```
+
+- It scrolls for the wheel, the trackpad and the keys, and brings what takes keyboard focus into view.
+- Draw scrollbars and anything else over the content in a higher `RenderLayer`, or the content's text
+  covers them.
+- `stickToEnd` follows content that grows until the reader scrolls up. Render `scrollToEnd` to offer
+  the way back.
+- There's no rubber band at the edges, and it renders all you give it: for long lists, render only the
+  rows in view, with `Virtualizer`.
+
 ### Menus and pickers
 
 What they hold is data, and the api says what to draw of it now. A menu and its submenus are one

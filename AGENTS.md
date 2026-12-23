@@ -57,6 +57,7 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Go through steps in order | `stepper` | Controls/Stepper | ActionsPage |
 | Page through results | `pagination` | Controls/Pagination | ActionsPage |
 | Group controls under one Tab stop | `Toolbar.primitive` | Navigation/Toolbar | NavigationPage |
+| Scroll a region, or follow a log | `scrollArea` | Controls/ScrollArea | ActionsPage |
 | Resize panels | `resizable` | Manipulation/Resizable | CanvasPage |
 | Open a menu from a button | `menu` | Menus/Menu | MenusPage |
 | Open a menu on right click | `contextMenu` | Menus/ContextMenu | MenusPage |
@@ -73,7 +74,7 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 
 The gallery's own `modal` only stands in for `dialog`. Don't copy it.
 
-**Not ported:** autocomplete, drawer, scroll area, calendar, date input, date picker, color picker, file,
+**Not ported:** autocomplete, drawer, calendar, date input, date picker, color picker, file,
 password and one-time-code inputs, token input, trigger menu, navigation menu, carousel, image cropper,
 avatar, label, separator, timeline, waterfall.
 
