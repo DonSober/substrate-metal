@@ -39,9 +39,11 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   each panel's count.
 - Type edits the text styles. Its specimen has one line for each different weight, size and tracking. Tune
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
-- Color edits the 17 colours and the 25 strengths of ink and white. Which strength a text or icon takes is an `InkUse`
+- Color edits the 17 colours and the 30 strengths of ink and white. Which strength a text or icon takes is an `InkUse`
   (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
-  saved, under `uses` in `component-tokens.json`.
+  saved, under `uses` in `component-tokens.json`. How much an icon darkens under the pointer is a token of
+  its component (`docRow.moreHoverInk`), drawn with `use.alpha(hover:by:)`; the story has a Hovered control so
+  the slider shows. The rail has no story, so its icons' ink is picked by ⌘-clicking the rail in Color.
 - A preset's tint (`tintColor`) and each shadow (`color`) can name one of the colours, looked up as the glass
   is drawn. Color tries a colour on glass without touching the app until Use in House, Floating or Pill.
 - A control that would change nothing is left out (`MaterialKnob.changes`): the dark appearance's, and an

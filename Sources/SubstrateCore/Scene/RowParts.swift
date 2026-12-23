@@ -52,7 +52,7 @@ enum RowParts {
   static func ring(_ ctx: RenderContext, center: CGPoint, fraction: Double, clip: CGRect? = nil) {
     // 6 pt in the web's 14 pt box.
     let radius = Float(M.ring / 2 - 1)
-    ctx.addArc(center: center, radiusPt: radius, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.ink(0.1),
+    ctx.addArc(center: center, radiusPt: radius, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.ringTrack,
                clipPt: clip)
     let share = Float(min(1, fraction))
     guard share * 100 >= 0.5 else { return }

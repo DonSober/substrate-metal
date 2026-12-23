@@ -35,7 +35,7 @@ public enum Theme {
   public static var hairline: SIMD4<Float> { ink(AppTokens.Palette.hairline) }
   public static let hairlineWidth: Float = 0.5
   /// `--wash`: ink at 4%, the rail's hover and current-page fill.
-  public static var wash: SIMD4<Float> { ink(0.04) }
+  public static var wash: SIMD4<Float> { ink(AppTokens.Palette.railHover) }
   /// `.avatar`: `linear-gradient(45deg, …)` from `oklch(63.41% 0.2016 281.22)` at the bottom-left
   /// to `oklch(70.942% 0.15754 284.099)` at the top-right.
   public static var avatarStart: SIMD4<Float> { AppTokens.Palette.avatarStart.value }
@@ -62,6 +62,9 @@ public enum Theme {
   }
   /// `.new-invoice-face`: white at 5%.
   public static let newInvoiceFace = SIMD4<Float>(1, 1, 1, 0.05)
+
+  /// `.search-field:focus-within`'s edge: ink at 24%.
+  public static var searchEdge: SIMD4<Float> { ink(AppTokens.Palette.searchEdge) }
 
   // MARK: Tables
 
@@ -95,6 +98,9 @@ public enum Theme {
 
   /// The header's column dividers: ink at 10%.
   public static var divider: SIMD4<Float> { ink(AppTokens.Palette.divider) }
+  /// The “|” in a table's heading: ink at 20%. The paid ring's track: 10%.
+  public static var headingDivider: SIMD4<Float> { ink(AppTokens.Palette.headingDivider) }
+  public static var ringTrack: SIMD4<Float> { ink(AppTokens.Palette.ringTrack) }
   /// Overdue: `oklch(66.67% 0.2243 36.78)`.
   public static var overdue: SIMD4<Float> { AppTokens.Palette.overdue.value }
   /// Paid: `oklch(64.46% 0.1994 145.57)`.

@@ -138,7 +138,7 @@ struct MenuScene {
     let to = CGPoint(x: topLeft.x + MenuLayout.inset + 19, y: topLeft.y + header.midY)
     let t = CGFloat(open)
     ctx.draw(trigger.icon, center: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), color: Theme.ink,
-             opacity: 0.8 * opacity, layer: Self.content)
+             opacity: AppTokens.Inks.menuButtonIcon.alpha * opacity, layer: Self.content)
     text(ctx, trigger.title, MenuLayout.text, x: row.minX + Self.triggerTextX, midY: row.midY, color: AppTokens.Inks.menuButton.color,
          opacity: max(0, open * 2 - 1))
   }

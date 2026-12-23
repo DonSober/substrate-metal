@@ -114,7 +114,7 @@ final class PaidRingStory: ComponentStory {
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
-      .color(P.ink), .color(P.overdue),
+      .color(P.ink), .color(P.overdue), .strength(P.ringTrack),
     ]
   }
   var motions: [MotionPreset] { [AppMotion.ringSweep] }

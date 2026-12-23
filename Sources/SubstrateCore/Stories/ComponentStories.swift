@@ -11,6 +11,8 @@ struct DocRowStoryState {
   var selecting: Bool
   /// The row hovered (by the pointer, or forced by the Hovered control).
   var hovered: Int?
+  /// The invoice whose menu button is hovered.
+  var menuHovered: String?
 }
 
 @MainActor
@@ -23,6 +25,7 @@ final class DocRowStory: ComponentStory {
   private var selected: Set<String> = []
   private var selecting = false
   private var forceHover = false
+  private var forceMenuHover = false
   private var rowRects: [CGRect] = []
 
   init(_ env: StoryEnvironment) { self.env = env }
@@ -39,7 +42,8 @@ final class DocRowStory: ComponentStory {
 
   private var isSelecting: Bool { selecting || !selected.isEmpty }
 
-  let swaps = Swaps(inks: [AppTokens.Inks.rowFirst, AppTokens.Inks.rowSecond, AppTokens.Inks.rowPaid])
+  let swaps = Swaps(inks: [AppTokens.Inks.rowFirst, AppTokens.Inks.rowSecond, AppTokens.Inks.rowPaid,
+                           AppTokens.Inks.rowMore])
 
   var controls: [StoryControl] {
     let first = docs.first
@@ -49,6 +53,7 @@ final class DocRowStory: ComponentStory {
       .slider("rows", "Rows", Double(rowCount), 1...6, help: "How many invoices show."),
       .toggle("selecting", "Selecting", selecting, help: "Shows every row's checkbox, as when picking several."),
       .toggle("hovered", "Hovered", forceHover, help: "Draws the first row as if the pointer were on it."),
+      .toggle("menuHovered", "Menu hovered", forceMenuHover, help: "Draws the first row's “…” as if the pointer were on it."),
       .toggle("selected", "First selected", first.map { selected.contains($0.id) } == true, help: "Selects the first row."),
     ]
   }
@@ -63,7 +68,7 @@ final class DocRowStory: ComponentStory {
       .strength(P.rowHover),
       .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
       .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
-      .strength(P.rowButton),
+      .strength(P.rowButton), .strength(P.muted), .strength(P.ringTrack),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
@@ -74,6 +79,7 @@ final class DocRowStory: ComponentStory {
     case "rows": rowCount = Int(value)
     case "selecting": selecting = value == 1
     case "hovered": forceHover = value == 1
+    case "menuHovered": forceMenuHover = value == 1
     case "selected":
       guard let first = docs.first else { return }
       if value == 1 { selected.insert(first.id) } else { selected.remove(first.id) }
@@ -82,9 +88,12 @@ final class DocRowStory: ComponentStory {
   }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
-    let hovered = pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } } ?? (forceHover ? 0 : nil)
+    let hovered = pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } } ?? (forceHover || forceMenuHover ? 0 : nil)
+    let docs = docs
+    let onMenu = pointer.flatMap { p in rowRects.firstIndex { DocTableScene.menuButton(in: $0).contains(p) } } ?? (forceMenuHover ? 0 : nil)
+    let menuHovered = onMenu.flatMap { docs.indices.contains($0) ? docs[$0].id : nil }
     rowRects = env.drawRows(ctx, stage, DocRowStoryState(docs: docs, selected: selected, selecting: isSelecting,
-                                                         hovered: hovered), rows)
+                                                         hovered: hovered, menuHovered: menuHovered), rows)
   }
 
   /// A press on a row's lead track (its checkbox), or on any row while selecting, toggles it.
@@ -209,7 +218,7 @@ final class SearchFieldStory: ComponentStory {
   private var width: CGFloat = 320
   private var backdrop = StoryBackdrop.canvas
   private var field: CGRect = .zero
-  let swaps = Swaps(glass: [.searchField])
+  let swaps = Swaps(glass: [.searchField], inks: [AppTokens.Inks.searchIcon])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -226,7 +235,7 @@ final class SearchFieldStory: ComponentStory {
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
-      .color(P.ink),
+      .color(P.ink), .strength(P.muted), .strength(P.searchEdge),
     ]
   }
 
