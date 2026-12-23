@@ -335,7 +335,7 @@ struct DocTableScene {
     let menu = Self.menuButton(in: row)
     let menuID = HitID.rowMenu(group.slot, doc.id)
     let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
-    if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: SIMD4(1, 1, 1, 0.251), opacity: face, clipPt: clip) }
+    if face > 0 { ctx.addRect(menu, radiusPt: 8, fill: Theme.rowButton, opacity: face, clipPt: clip) }
     ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink, opacity: 0.5 + 0.25 * lit, clip: clip)
     controls?.rowMenu(ctx, slot: group.slot, doc: doc.id, frame: menu, label: "More actions for \(doc.name)", clip: clip)
   }
@@ -429,7 +429,7 @@ struct DocTableScene {
       // `.doc-more:hover`: a 20% white wash inside a hairline, over 120 ms.
       let lit = buttonHover(button.id)
       if lit > 0 {
-        ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: SIMD4(1, 1, 1, 0.2), border: Theme.hairline,
+        ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.moreHover, border: Theme.hairline,
                     borderWidthPt: Theme.hairlineWidth, opacity: lit, clipPt: clip)
       }
       let textWidth = M.more.width(button.label, ctx.atlas)

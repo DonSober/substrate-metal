@@ -94,7 +94,7 @@ struct SelectionBarScene {
     }
     let wash = hover.progress(id)
     if wash > 0 {
-      ctx.addRect(rect, radiusPt: radius, fill: SIMD4(1, 1, 1, 0.4), opacity: opacity * wash, layer: Self.layer)
+      ctx.addRect(rect, radiusPt: radius, fill: Theme.buttonHover, opacity: opacity * wash, layer: Self.layer)
       let ink = Float(AppTokens.SelectionBar.hoverInk.value)
       if ink > 0 {
         ctx.addRect(rect, radiusPt: radius, fill: Theme.ink(ink), opacity: opacity * wash, layer: Self.layer)

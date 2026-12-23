@@ -61,6 +61,9 @@ final class DocRowStory: ComponentStory {
       .color(P.ink), .color(P.overdue), .color(P.paid), .color(P.checked), .color(P.selected),
       .strength(P.secondary), .strength(P.hairline), .strength(P.card), .strength(P.stripe),
       .strength(P.rowHover),
+      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
+      .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
+      .strength(P.rowButton),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
@@ -125,6 +128,7 @@ final class SelectionBarStory: ComponentStory {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label), .strength(P.secondary),
+      .strength(P.buttonHover),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }

@@ -294,6 +294,20 @@ public enum AppTokens {
     public static let clear = ColorToken("color.clear", "Clear filters", 0.6322, 0.2542, 20.85,
                               help: "Clear all filters under the pointer, and the wash behind it.")
 
+    public static let checkBorder = ColorToken("color.checkBorder", "Checkbox border", 0.64, 0, 0,
+                              exact: SIMD4(0.5489, 0.5489, 0.5489, 1), help: "The line round an unticked checkbox.")
+    public static let checkedBorder = ColorToken("color.checkedBorder", "Ticked border", 0.145, 0, 0,
+                              exact: SIMD4(0.0394, 0.0394, 0.0394, 1), help: "The line round a ticked checkbox.")
+    public static let tick = ColorToken("color.tick", "Tick", 1, 0, 0, exact: SIMD4(1, 1, 1, 1),
+                              help: "The mark in a ticked checkbox.")
+    public static let avatarStart = ColorToken("color.avatarStart", "Your avatar, low", 0.6341, 0.2016, 281.22,
+                              help: "The bottom-left of your avatar's gradient, at the rail's foot.")
+    public static let avatarEnd = ColorToken("color.avatarEnd", "Your avatar, high", 0.70942, 0.15754, 284.099,
+                              help: "The top-right of your avatar's gradient.")
+    public static let avatarFill = ColorToken("color.avatarFill", "Avatar backing", 0.9702, 0, 0,
+                              exact: SIMD4(0.9608, 0.9608, 0.9608, 1),
+                              help: "What a client's avatar shows while its picture isn't painted.")
+
     public static let label = strength("color.label", "Label ink", 0.8, "How dark labels and titles are.")
     public static let secondary = strength("color.secondary", "Secondary ink", 0.6, "How dark quieter text is: a row's second line, dates, counts.")
     public static let muted = strength("color.muted", "Muted ink", 0.5, "How dark the quietest labels are: days, months, “to”.")
@@ -305,9 +319,19 @@ public enum AppTokens {
     public static let stripe = strength("color.stripe", "Stripe", 0.02, max: 0.2, "How dark every second row is.")
     public static let rowHover = strength("color.rowHover", "Row hover", 0.04, max: 0.3, "How dark a row gets under the pointer.")
     public static let divider = strength("color.divider", "Divider", 0.1, max: 0.5, "How dark the lines between columns are.")
+    public static let unchecked = strength("color.unchecked", "Unticked fill", 0.06, max: 0.3, "How dark the inside of an unticked checkbox is.")
+    public static let avatarEdge = strength("color.avatarEdge", "Your avatar's edge", 0.2, max: 0.6, "How dark the line round your avatar is.")
+    public static let avatarRing = strength("color.avatarRing", "Avatar ring", 0.16, max: 0.6, "How dark the line round a client's avatar is.")
+    public static let buttonHover = strength("color.buttonHover", "Button hover white", 0.4, "How white a selection bar button gets under the pointer.")
+    public static let rowButton = strength("color.rowButton", "Row button white", 0.251, "How white a row's menu button is, under the pointer or with its menu open.")
+    public static let moreHover = strength("color.moreHover", "Show more white", 0.2, "How white Show more gets under the pointer.")
 
-    static let colors = [ink, canvas, overdue, paid, checked, selected, clear]
-    static let strengths = [label, secondary, muted, faint, hairline, group, tray, card, stripe, rowHover, divider]
+    static let colors = [ink, canvas, overdue, paid, checked, selected, clear, checkBorder, checkedBorder, tick,
+                         avatarStart, avatarEnd, avatarFill]
+    static let strengths = [label, secondary, muted, faint, hairline, group, tray, card, stripe, rowHover, divider,
+                            unchecked, avatarEdge, avatarRing, buttonHover, rowButton, moreHover]
+    /// The strengths of white; the rest are ink's.
+    static let whites = [card, buttonHover, rowButton, moreHover]
   }
 
   /// Colours only the heat map and its timeline use.
@@ -437,7 +461,7 @@ public enum AppTokens {
 
   public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts)
 
-  /// The 11 named colours and the 19 ink strengths, which Color edits.
+  /// The named colours and the strengths of ink and white, which Color edits.
   static let namedColors = Palette.colors + HeatPalette.colors
   static let strengths = Palette.strengths + HeatPalette.strengths
 

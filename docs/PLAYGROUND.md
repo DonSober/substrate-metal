@@ -39,7 +39,7 @@ on (`Stories/System/`). There are four: Color, Material, Type and Motion.
   each panel's count.
 - Type edits the text styles. Its specimen has one line for each different weight, size and tracking. Tune
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
-- Color edits the 11 colours and 19 ink strengths. Which strength a text or icon takes is an `InkUse`
+- Color edits the 17 colours and the 25 strengths of ink and white. Which strength a text or icon takes is an `InkUse`
   (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
   saved, under `uses` in `component-tokens.json`.
 - A preset's tint (`tintColor`) and each shadow (`color`) can name one of the colours, looked up as the glass
