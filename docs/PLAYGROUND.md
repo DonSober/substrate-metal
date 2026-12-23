@@ -26,13 +26,17 @@ look is settled. Ask which reference to follow (SolidJS or AppKit) before buildi
 ## System views
 
 A view shows one family of values on a live canvas (`Canvas/`), with toggles above it that bring pieces
-on (`Stories/System/`). There are two, Material and Color.
+on (`Stories/System/`). There are three: Color, Material and Type.
 
 - **The panel shows what's focused, never what's toggled on.** With nothing picked it shows the view's own
   values. ⌘-click a piece for that piece's; ⌘-click the bare canvas or Esc goes back. Flipping a toggle
   leaves the panel as it was (`tools/check-playground.py` checks this).
 - A shared value is edited only in its home view. A component's panel links there (Tune in Material, and its
-  Color folder), bringing the component along; Back returns.
+  Color and Text folders), bringing the component along; Back returns. A component lists all the glass it
+  draws in `swaps`; its panel leaves out what its parts draw (`ownGlass`), and `StoryOwnershipTests` holds
+  each panel's count.
+- Type edits the text styles. Its specimen has one line for each different weight, size and tracking. Tune
+  together, on by default, moves every style that matches the picked one; nothing about the group is saved.
 - Color edits the 11 colours and 19 ink strengths. Which strength a text or icon takes is an `InkUse`
   (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
   saved, under `uses` in `component-tokens.json`.
@@ -61,7 +65,7 @@ hover and tooltip.
 
 **3. Tuning tools. Done (December 21, 2026).**
 - Colours (`ColorToken`: lightness, chroma, hue and sometimes opacity) and ink strengths, edited in the
-  Color view; text styles (`TextToken`: weight, size, tracking) in its Text folder. Both are
+  Color view; text styles (`TextToken`: weight, size, tracking) in the Type view. Both are
   made of ordinary tokens, so they save to `component-tokens.json` like the rest. Read them through
   `Theme`, `HeatColors` and the metrics each time they're drawn: a `static let` made from one goes stale.
 - Undo and Redo (⌘Z, ⇧⌘Z) for every saved value: tokens, transitions and glass. One step per press, drag
@@ -71,13 +75,18 @@ hover and tooltip.
   Escape leaves it. Values stay in the slider's range but can fall between its steps.
 - Hold S to see the saved values. A press goes back to the tuned ones.
 
+**One Save.** The button under the sidebar's list opens Changes: everything that differs from the files, from any
+view, with its name, saved value and new one (`Tokens/Changes.swift`). Revert goes back to what's saved and
+Built-in value to what the app ships with. Save writes only the files that changed, and Copy puts the list on
+the clipboard. Saved values that differ from the built-in ones are listed in a folder below. Stories have no
+Save or Reset of their own.
+
 **Glass presets (December 22, 2026).** A preset is a named glass style: material, up to two drop shadows and
 the merge distance. House, Floating and Pill are built in; Duplicate makes your own. Every piece of glass the
 app draws is a `GlassSurface`, drawn in the preset assigned to it.
-- Material, in the sidebar's System section, is where presets are tuned. Its Save writes every preset
-  and assignment.
-- Which preset a surface uses is picked in its component's Glass folder. That story's Save writes only the
-  assignments (and any new preset they name), so unsaved tuning stays unsaved.
+- Material, in the sidebar's System section, is where presets are tuned.
+- Which preset a surface uses is picked in its component's Glass folder. In Changes, each preset's value and
+  each assignment is a line of its own.
 - To add a surface: add a `GlassSurface` case with its default, draw it with `Chrome.glass` or
   `Chrome.glassFaces`, and list it in its story's `swaps`.
 

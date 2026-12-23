@@ -6,8 +6,7 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 /// Color, the home of the 11 named colours and the 19 ink strengths, on the app's own pieces. A
-/// colour can be tried on glass and then linked to a preset. Save writes `component-tokens.json`
-/// and the links in `glass-presets.json`.
+/// colour can be tried on glass and then linked to a preset.
 ///
 /// The panel shows what's focused and never what's toggled on: with nothing picked, every colour
 /// and strength; with a piece ⌘-clicked, the ones it uses and the inks of its text.
@@ -200,8 +199,7 @@ final class ColorView: SystemView {
       b.title(piece?.name ?? info.name,
               note: piece == nil ? "\(AppTokens.namedColors.count) colors · \(AppTokens.strengths.count) inks" : info.name)
       var buttons: [(id: String, label: String, style: DialBuilder.ButtonStyle)] = [
-        (id: "color.save", label: "Save", style: .primary), (id: "color.copy", label: "Copy", style: .plain),
-        (id: "color.reset", label: "Reset", style: .plain),
+        (id: "color.copy", label: "Copy", style: .plain),
       ]
       if piece != nil || cameFrom != nil { buttons.insert((id: "color.back", label: "Back", style: .plain), at: 0) }
       b.buttons(buttons)
@@ -389,14 +387,6 @@ final class ColorView: SystemView {
         host.showStory(story)
       }
     case "cv.putBack": canvas.putBack()
-    case "color.save":
-      do {
-        try TokenLibrary.shared.save(AppTokens.all)
-        try GlassPresetLibrary.shared.saveLinks()
-        status = "Saved to component-tokens.json and glass-presets.json"
-      } catch {
-        status = "Couldn't save: \(error.localizedDescription)"
-      }
     case "color.copy":
       let values = Dictionary(uniqueKeysWithValues: Self.tokens.map { ($0.name, $0.value) })
       let encoder = JSONEncoder()
@@ -405,9 +395,6 @@ final class ColorView: SystemView {
         host.copy?(json)
         status = "Copied the colors as JSON."
       }
-    case "color.reset":
-      for token in Self.tokens { TokenLibrary.shared.reset(token) }
-      status = nil
     default:
       break
     }

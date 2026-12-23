@@ -330,13 +330,6 @@ public final class GlassPresetLibrary: Sendable {
     }
   }
 
-  /// Back to the built-in values, or to the saved ones for a preset of your own.
-  public func reset(_ id: String) {
-    guard let original = GlassPreset.builtIns.first(where: { $0.id == id }) ?? saved.presets.first(where: { $0.id == id })
-    else { return }
-    update(id) { $0 = original.style }
-  }
-
   // MARK: Saved values
 
   /// Replaces everything at once (undo, and the browser's look at the saved values).
@@ -418,30 +411,5 @@ public final class GlassPresetLibrary: Sendable {
   public var hasUnsavedLinks: Bool {
     let (current, saved) = (presets, saved.presets)
     return saved.contains { s in Self.links(current.first { $0.id == s.id } ?? s) != Self.links(s) }
-  }
-
-  /// Color's Save: which colour each saved preset is linked to, leaving unsaved tuning unsaved.
-  public func saveLinks(to url: URL = GlassPresetLibrary.sourceURL) throws {
-    guard hasUnsavedLinks else { return }
-    var file = saved
-    for (i, preset) in file.presets.enumerated() {
-      guard let current = self.preset(preset.id) else { continue }
-      file.presets[i].style.tintColor = current.style.tintColor
-      for (j, shadow) in current.style.shadows.enumerated() where file.presets[i].style.shadows.indices.contains(j) {
-        file.presets[i].style.shadows[j].color = shadow.color
-      }
-    }
-    try write(file, to: url)
-  }
-
-  /// A component story's Save: which surface uses which preset, leaving unsaved tuning unsaved. A
-  /// preset not in the file yet goes in with the surface that uses it.
-  public func saveAssignments(to url: URL = GlassPresetLibrary.sourceURL) throws {
-    let current = snapshot
-    var file = saved
-    file.assignments = current.assignments
-    let used = Set(current.assignments.values).subtracting(file.presets.map(\.id))
-    file.presets += current.presets.filter { used.contains($0.id) }
-    try write(file, to: url)
   }
 }

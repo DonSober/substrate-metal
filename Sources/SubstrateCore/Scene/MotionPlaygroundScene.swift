@@ -137,7 +137,7 @@ final class MotionPlayground: LaidOutStory {
         b.buttons([(id: "pg.save", label: "Save", style: .primary), (id: "pg.copy", label: "Copy", style: .plain)])
         let isPattern = preset.name.hasPrefix(Self.patternPrefix)
         b.buttons([(id: "pg.newPattern", label: "New pattern", style: .plain),
-                   (id: "pg.reset", label: isPattern ? "Delete" : "Reset", style: .plain)])
+                   (id: "pg.delete", label: "Delete", style: isPattern ? .plain : .disabled)])
         if let status { b.note(status) }
       },
     ]
@@ -442,20 +442,12 @@ final class MotionPlayground: LaidOutStory {
       selected = name
       status = "Copied \(preset.label) into a new pattern."
       replay()
-    case "pg.reset":
+    case "pg.delete":
+      guard selected.hasPrefix(Self.patternPrefix) else { return }
       MotionLibrary.shared.reset(named: selected)
-      if selected.hasPrefix(Self.patternPrefix) {
-        selected = AppMotion.all[0].name
-      }
+      selected = AppMotion.all[0].name
       status = nil
       replay()
-    case "pg.save":
-      do {
-        try MotionLibrary.shared.save(AppMotion.all)
-        status = "Saved to motion-presets.json"
-      } catch {
-        status = "Couldn't save: \(error.localizedDescription)"
-      }
     case "pg.copy":
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

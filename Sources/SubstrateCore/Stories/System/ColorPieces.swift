@@ -3,16 +3,16 @@ import Foundation
 import ZeroKitCore
 import ZeroKitUIAdapter
 
-/// What Color's canvas draws besides the app's own components: the palette in a strip, a colour as
+/// A piece a view draws itself, and what Color's canvas draws besides the app's own components: the palette in a strip, a colour as
 /// glass, and the fills of a table stacked up. Each says which colours and strengths it `paints`, so
 /// picking one outlines it.
 @MainActor
-protocol ColorPiece: ComponentStory {
+protocol DrawnPiece: ComponentStory {
   var size: CGSize { get }
   func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?)
 }
 
-extension ColorPiece {
+extension DrawnPiece {
   var controls: [StoryControl] { [] }
   func set(_ key: String, to value: Double) {}
 
@@ -37,7 +37,7 @@ private func caption(_ ctx: RenderContext, _ text: String, x: CGFloat, midY: CGF
 /// The 11 colours in one strip, and the 19 ink strengths beside them as ramps, faintest first.
 /// Pressing a chip picks it.
 @MainActor
-final class SwatchPiece: ColorPiece {
+final class SwatchPiece: DrawnPiece {
   let info = StoryInfo(id: "swatchPiece", name: "Swatches", tier: .system, description: "The palette.")
   private let env: StoryEnvironment
   /// The colour or strength picked in the panel, to ring its chip.
@@ -97,7 +97,7 @@ extension PageControls {
 /// The picked colour as a tint on the three built-in presets, over a backdrop. Trying it here
 /// never touches the app.
 @MainActor
-final class TintPiece: ColorPiece {
+final class TintPiece: DrawnPiece {
   let info = StoryInfo(id: "tintPiece", name: "Glass", tier: .system, description: "The picked colour as a tint.")
   /// The picked colour, or nil when a strength is picked: each preset shows its own tint then.
   var color: () -> ColorToken? = { nil }
@@ -127,7 +127,7 @@ final class TintPiece: ColorPiece {
 
 /// Tray, card, stripe, hover and selected, stacked as a table stacks them.
 @MainActor
-final class FillsPiece: ColorPiece {
+final class FillsPiece: DrawnPiece {
   let info = StoryInfo(id: "fillsPiece", name: "Fills", tier: .system, description: "A table's fills, stacked.")
   let size = CGSize(width: 240, height: 194)
   var paints: [Paint] {
@@ -154,14 +154,16 @@ final class FillsPiece: ColorPiece {
 
 /// Three rows of the app's own table, heading and all: one overdue, one paid and one still to come.
 @MainActor
-final class TablePiece: ColorPiece {
+final class TablePiece: DrawnPiece {
   let info = StoryInfo(id: "tablePiece", name: "Table", tier: .system, description: "A heading and rows.")
   private let env: StoryEnvironment
   private let docs: [Doc]
   let swaps: Swaps
   let paints: [Paint]
+  let styles: [TextToken]
 
-  init(_ env: StoryEnvironment, inks: [InkUse], paints: [Paint]) {
+  init(_ env: StoryEnvironment, inks: [InkUse], paints: [Paint], styles: [TextToken]) {
+    self.styles = styles
     self.env = env
     swaps = Swaps(inks: inks)
     self.paints = paints

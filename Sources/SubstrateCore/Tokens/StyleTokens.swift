@@ -65,6 +65,8 @@ public struct TextToken: Sendable {
   }
 
   public var parts: [Token] { [weight, size, tracking] }
+  /// "500  13 pt".
+  var summary: String { String(format: "%.0f  %g pt", weight.value, size.value) }
   public var value: TextStyle { TokenLibrary.shared.style(self) }
 
   static func role(weight: Double) -> FontRole {
