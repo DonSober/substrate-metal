@@ -1,0 +1,80 @@
+import CoreGraphics
+import ZeroKitComponents
+import ZeroKitCore
+import ZeroKitStyle
+import ZeroKitUI
+import ZeroKitUIAdapter
+
+/// The later ready-made components: tabs, radio group, toggle and badges.
+@MainActor final class MoreComponentsPage {
+  final class Model {
+    var tab: String? = "overview"
+    var size: String? = "medium"
+    var bold = false
+  }
+
+  let model = Model()
+  let kit: Kit
+  private let ui: ZeroKitRenderer
+  private let rawBadge: PrimitiveInstance<BadgeOptions, BadgeState, Void, BadgeSlots>
+
+  init(ui: ZeroKitRenderer) {
+    self.ui = ui
+    kit = Kit(ui: ui)
+    rawBadge = badge.make(id: "m-raw-badge", host: ui.runtime, options: BadgeOptions("Raw"))
+  }
+
+  func render(_ draw: Draw) {
+    kit.render(draw.ctx, viewport: draw.ctx.viewportPt) {
+      renderPage(draw)
+    }
+  }
+
+  private func place(_ box: KitBox, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
+    kit.draw(box, in: CGRect(x: x, y: y, width: box.size.width, height: box.size.height), layer: draw.layer)
+  }
+
+  private func heading(_ text: String, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
+    place(kit.label(text, kit.theme.smallText, ink: .muted, width: kit.labelWidth(text, kit.theme.smallText), height: 16), x, y, draw)
+  }
+
+  private func renderPage(_ draw: Draw) {
+    let model = self.model
+    heading("Tabs", 24, 64, draw)
+    let tabs = kit.tabs("m-tabs", [Segment("overview", "Overview"), Segment("details", "Details"), Segment("activity", "Activity")],
+                        value: Control(model, \.tab), label: "Sections") { selected in
+      Box(.column, gap: 4, align: .start, [
+        self.kit.label("The \(selected) panel", width: 260, height: 22),
+        self.kit.label("Its content changes with the chosen tab.", self.kit.theme.smallText, ink: .muted, width: 260, height: 16),
+      ])
+    }
+    place(tabs, 24, 80, draw)
+
+    heading("Radio group", 24, 180, draw)
+    let radio = kit.radioGroup("m-size", [Segment("small", "Small"), Segment("medium", "Medium"), Segment("large", "Large")],
+                               value: Control(model, \.size), label: "Size")
+    place(radio, 24, 196, draw)
+
+    heading("Toggle", 24, 286, draw)
+    let bold = kit.toggle("m-bold", "Bold", isOn: Control(model, \.bold))
+    place(bold, 24, 302, draw)
+
+    heading("Badges", 300, 64, draw)
+    var x: CGFloat = 300
+    for (key, title, tone) in [("draft", "Draft", BadgeTone.neutral), ("paid", "Paid", .success),
+                               ("overdue", "Overdue", .danger), ("new", "New", .accent)] {
+      let badge = kit.badge("m-badge-\(key)", title, tone: tone)
+      place(badge, x, 84, draw)
+      x += badge.size.width + 6
+    }
+    let rawFrame = CGRect(x: 300, y: 110, width: 44, height: 18)
+    ui.part(rawBadge.part(\.root), frame: rawFrame) { look in
+      let ctx = draw.ctx
+      var fill = ctx.palette.textSecondary
+      fill.w = 0.16
+      Surface.pill(ctx, rawFrame, fill: fill, hairline: .init(ctx.palette.border, width: 0.6), layer: draw.layer)
+      Surface.centredLabel(ctx, rawBadge.state.label, TextStyle(.semibold, 11), in: rawFrame, color: ctx.palette.textSecondary,
+                           opacity: look.isDisabled ? 0.4 : 1, layer: draw.layer)
+    }
+  }
+}

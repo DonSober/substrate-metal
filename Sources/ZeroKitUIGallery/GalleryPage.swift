@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitUIPage {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions", "pickers", "text", "components"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions", "pickers", "text", "components", "more"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
   let controls: ControlsPage
@@ -22,6 +22,7 @@ final class GalleryPage: ZeroKitUIPage {
   let pickers: PickersPage
   let text: TextPage
   let components: ComponentsPage
+  let more: MoreComponentsPage
   private let area: Area
 
   init() {
@@ -40,6 +41,7 @@ final class GalleryPage: ZeroKitUIPage {
     pickers = PickersPage(ui: ui)
     text = TextPage(ui: ui)
     components = ComponentsPage(ui: ui)
+    more = MoreComponentsPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -75,6 +77,7 @@ final class GalleryPage: ZeroKitUIPage {
         case "pickers": pickers.render(draw)
         case "text": text.render(draw)
         case "components": components.render(draw)
+        case "more": more.render(draw)
         default:
           controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
           popups.render(draw)

@@ -39,6 +39,7 @@ final class CheckRun {
     try checkCanvas()
     try checkControls()
     try checkKitComponents()
+    try checkKitLater()
     try checkActions()
     try checkNavigation()
     try checkLists()
