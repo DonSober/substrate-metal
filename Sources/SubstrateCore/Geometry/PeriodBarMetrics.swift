@@ -1,5 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// Measures text the way the scene draws it. `GlyphAtlas` is the real one; tests supply their own.
 public protocol TextMeasuring: AnyObject {
@@ -22,8 +23,8 @@ public func snapX(_ x: CGFloat) -> CGFloat { x.rounded() }
 /// The period bar's fixed metrics, from the deployed page's `styles.css`.
 public enum PeriodBarMetrics {
   public static var height: CGFloat { AppTokens.Page.controlHeight.cg }
-  /// Every tray holds its pills 3 pt inside its edge.
-  public static let inset: CGFloat = 3
+  /// How near its edge a tray, and an open list, lets what it holds.
+  public static var inset: CGFloat { AppTokens.Tray.padding.cg }
   public static var pillHeight: CGFloat { AppTokens.Page.pillHeight.cg }
   /// How far down its tray a pill sits, so it's centred at any height.
   public static var pillTop: CGFloat { (height - pillHeight) / 2 }
@@ -34,22 +35,8 @@ public enum PeriodBarMetrics {
   /// `.sort-trigger`, `.period-dates`: `500 13px`, `letter-spacing: 0.12px`, tabular figures.
   public static var text: TextStyle { AppTokens.Text.bar.value }
 
-  /// The period select's row (`.glass-select-trigger`) pads its label 5 pt each side.
-  public static let triggerPillPadding: CGFloat = 5
-  /// `.glass-select-label` pads the text 5 pt each side; the label's width is snapped.
-  public static let triggerTextPadding: CGFloat = 5
-  /// `.glass-select-icon`: the caret's (and, open, the check's) 26 pt slot.
-  public static let chevronWidth: CGFloat = 26
-  /// `.period-date` holds its text slot 11 pt in from each side.
-  public static var dateTextInset: CGFloat { AppTokens.PeriodBar.dateInset.cg }
-  /// `.period-dates-to` pads "to" 6 pt on each side.
-  public static var toInset: CGFloat { AppTokens.PeriodBar.toInset.cg }
-  /// `.pager`: two 36 pt buttons, 3 pt apart, 3 pt inside the tray.
-  public static var pagerButtonWidth: CGFloat { AppTokens.PeriodBar.pagerButton.cg }
-  public static var pagerGap: CGFloat { AppTokens.PeriodBar.pagerGap.cg }
-  /// `.new-invoice`: 40 × 30, 2 pt shorter than the bar.
-  public static var newInvoice: CGSize { CGSize(width: AppTokens.PeriodBar.newInvoiceWidth.cg, height: height - 2) }
-  public static var pagerWidth: CGFloat { inset + pagerButtonWidth + pagerGap + pagerButtonWidth + inset }
+  /// How wide a label is on a pill: to the nearest pixel, as the design has it, so what's beside it starts on one.
+  static func width(_ label: String, _ measurer: TextMeasuring) -> CGFloat { text.width(label, measurer).rounded() }
 }
 
 /// The period select's metrics (`playground/glass-select.tsx`). Closed it is the bar's trigger
@@ -77,79 +64,35 @@ public enum PeriodSelectMetrics {
   }
 }
 
-/// The animated widths in the period bar for one period.
+/// How wide the elements of the period bar that change width are. Their trays fit round them.
 public struct PeriodBarWidths: Equatable, Sendable {
-  public enum Part: CaseIterable, Sendable {
-    /// The whole trigger group (`.sort-trigger`): the trigger pill and its chevron.
-    case trigger
-    /// The date tray (`.period-dates`).
-    case tray
-    /// The first date pill; 0 when the period shows one date.
-    case first
-    /// The "to" between the pills; 0 when the period shows one date.
-    case to
-    /// The date pill pinned to the tray's right edge.
+  public enum Part: Int, CaseIterable, Sendable {
+    /// The unit's pill.
+    case unit
+    /// The first date's pill and the "to" after it; 0 when the period shows one date.
+    case first, to
     case last
   }
 
-  public var trigger: CGFloat
-  public var tray: CGFloat
-  public var first: CGFloat
-  public var to: CGFloat
-  public var last: CGFloat
-
-  public init(trigger: CGFloat, tray: CGFloat, first: CGFloat, to: CGFloat, last: CGFloat) {
-    self.trigger = trigger
-    self.tray = tray
-    self.first = first
-    self.to = to
-    self.last = last
-  }
+  private var widths: [CGFloat] = Part.allCases.map { _ in 0 }
 
   public subscript(part: Part) -> CGFloat {
-    get {
-      switch part {
-      case .trigger: trigger
-      case .tray: tray
-      case .first: first
-      case .to: to
-      case .last: last
-      }
-    }
-    set {
-      switch part {
-      case .trigger: trigger = newValue
-      case .tray: tray = newValue
-      case .first: first = newValue
-      case .to: to = newValue
-      case .last: last = newValue
-      }
-    }
-  }
-
-  /// The trigger pill inside the group: the group less its chevron and insets.
-  public var triggerPill: CGFloat {
-    max(0, trigger - 2 * PeriodBarMetrics.inset - PeriodBarMetrics.chevronWidth)
+    get { widths[part.rawValue] }
+    set { widths[part.rawValue] = newValue }
   }
 
   /// The widths the bar settles at for `labels`.
-  public static func resting(for labels: PeriodLabels, kind: PeriodKind, measurer: TextMeasuring) -> PeriodBarWidths {
-    typealias M = PeriodBarMetrics
-    func measure(_ text: String) -> CGFloat {
-      M.text.width(text, measurer)
+  static func resting(for labels: PeriodLabels, kind: PeriodKind, measurer: TextMeasuring) -> PeriodBarWidths {
+    // Both dates' pills are as wide as the widest date the unit can show, so stepping through it moves nothing.
+    let widest = PeriodCalendar.sizerLabels(for: kind).map { PeriodBarMetrics.width($0, measurer) }.max() ?? 0
+    let date = Box.pill(inner: widest) { _ in }.size.width
+    var widths = PeriodBarWidths()
+    widths[.unit] = Box.pill(labels.trigger, measurer).size.width
+    widths[.last] = date
+    if labels.first != nil {
+      widths[.first] = date
+      widths[.to] = Box.word("to", measurer).size.width
     }
-    // Both date pills share one slot width: the widest label the unit can show, snapped.
-    let datePill = snapWidth(PeriodCalendar.sizerLabels(for: kind).map(measure).max() ?? 0) + 2 * M.dateTextInset
-
-    // The select's label: the text's `offsetWidth` (rounded to the nearest pixel) and its padding.
-    let label = measure(labels.trigger).rounded() + 2 * M.triggerTextPadding
-    let trigger = M.inset + label + 2 * M.triggerPillPadding + M.chevronWidth + M.inset
-    let last = datePill
-    guard labels.first != nil else {
-      return PeriodBarWidths(trigger: trigger, tray: M.inset + last + M.inset, first: 0, to: 0, last: last)
-    }
-    let first = datePill
-    let to = snapWidth(measure("to")) + 2 * M.toInset
-    return PeriodBarWidths(trigger: trigger, tray: M.inset + first + to + last + M.inset, first: first, to: to, last: last)
+    return widths
   }
 }

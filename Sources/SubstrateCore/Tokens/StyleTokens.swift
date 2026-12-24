@@ -102,8 +102,6 @@ public struct InkUse: Hashable, Sendable {
     return Float(AppTokens.Inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
   }
   public var color: SIMD4<Float> { Theme.ink(alpha) }
-  /// `alpha`, and `step` more by `hover` (0 to 1), as an icon darkens under the pointer.
-  func alpha(hover: Float, by step: Token) -> Float { min(1, alpha + Float(step.value) * hover) }
 }
 
 /// One colour or ink strength a story draws with.

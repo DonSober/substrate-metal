@@ -9,12 +9,10 @@ struct DocRowStoryState {
   var docs: [Doc]
   var selected: Set<String>
   var selecting: Bool
-  /// The row hovered (by the pointer, or forced by the Hovered control).
+  /// The row hovered, by the pointer or the panel's State.
   var hovered: Int?
   /// Each row's morph, while its invoice changes.
   var morphs: [RowMorph] = []
-  /// The invoice whose menu button is hovered.
-  var menuHovered: String?
 }
 
 @MainActor
@@ -26,8 +24,6 @@ final class DocRowStory: ComponentStory {
   private var rowCount = 3
   private var selected: Set<String> = []
   private var selecting = false
-  private var forceHover = false
-  private var forceMenuHover = false
   private var rowRects: [CGRect] = []
   /// Each row morphing to the next invoice; empty until Next is pressed.
   private var morphs: [RowMorph] = []
@@ -57,27 +53,28 @@ final class DocRowStory: ComponentStory {
       .button("next", "Next invoice", help: "Morphs each row into the invoice after it, as when a table's rows change."),
       .slider("rows", "Rows", Double(rowCount), 1...6, help: "How many invoices show."),
       .toggle("selecting", "Selecting", selecting, help: "Shows every row's checkbox, as when picking several."),
-      .toggle("hovered", "Hovered", forceHover, help: "Draws the first row as if the pointer were on it."),
-      .toggle("menuHovered", "Menu hovered", forceMenuHover, help: "Draws the first row's “…” as if the pointer were on it."),
       .toggle("selected", "First selected", first.map { selected.contains($0.id) } == true, help: "Selects the first row."),
     ]
   }
 
   var tokens: [Token] { AppTokens.DocRow.own }
+  let states = [AppTokens.States.row, AppTokens.States.rowMenu]
+  var stateSources: [ControlStates] { [rows.states] }
   var parts: [String] { ["statusIcon", "paidRing", "clientAvatar", "checkbox"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.overdue), .color(P.paid), .color(P.checked), .color(P.selected),
       .strength(P.secondary), .strength(P.hairline), .strength(P.card), .strength(P.stripe),
-      .strength(P.rowHover),
       .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
       .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
-      .strength(P.rowButton), .strength(P.muted), .strength(P.ringTrack),
+      .strength(P.muted), .strength(P.ringTrack),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
-  var motions: [MotionPreset] { [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep] }
+  var motions: [MotionPreset] {
+    [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep, AppMotion.hoverFade, AppMotion.pressFade]
+  }
 
   private func showNext() {
     guard !env.docs.isEmpty else { return }
@@ -102,8 +99,6 @@ final class DocRowStory: ComponentStory {
       rowCount = Int(value)
       morphs = []
     case "selecting": selecting = value == 1
-    case "hovered": forceHover = value == 1
-    case "menuHovered": forceMenuHover = value == 1
     case "selected":
       guard let first = docs.first else { return }
       if value == 1 { selected.insert(first.id) } else { selected.remove(first.id) }
@@ -112,12 +107,19 @@ final class DocRowStory: ComponentStory {
   }
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
-    let hovered = pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } } ?? (forceHover || forceMenuHover ? 0 : nil)
     let docs = docs
-    let onMenu = pointer.flatMap { p in rowRects.firstIndex { DocTableScene.menuButton(in: $0).contains(p) } } ?? (forceMenuHover ? 0 : nil)
-    let menuHovered = onMenu.flatMap { docs.indices.contains($0) ? docs[$0].id : nil }
-    rowRects = env.drawRows(ctx, stage, DocRowStoryState(docs: docs, selected: selected, selecting: isSelecting,
-                                                          hovered: hovered, morphs: morphs, menuHovered: menuHovered), rows)
+    var shown = DocRowStoryState(docs: docs, selected: selected, selecting: isSelecting,
+                                 hovered: pointer.flatMap { p in rowRects.firstIndex { $0.contains(p) } }, morphs: morphs)
+    // A state held in the panel is the first row's.
+    switch rows.states.held[AppTokens.States.row.id] {
+    case .hover: shown.hovered = 0
+    case .on:
+      shown.selected.formUnion(docs.prefix(1).map(\.id))
+      shown.selecting = true
+    case .rest: shown.hovered = nil
+    default: break
+    }
+    rowRects = env.drawRows(ctx, stage, shown, rows)
   }
 
   /// A press on a row's lead track (its checkbox), or on any row while selecting, toggles it.
@@ -137,10 +139,8 @@ final class SelectionBarStory: ComponentStory {
   private var count = 3
   private var backdrop = StoryBackdrop.invoices
   private var motion = SelectionBarMotion()
-  private var hover = HoverFades()
-  private var layout: SelectionBarLayout?
   private var lastPress: String?
-  let swaps = Swaps(glass: [.selectionBar, .selectionButtons],
+  let swaps = Swaps(glass: [.selectionBar, .pill],
                     inks: [AppTokens.Inks.barCount, AppTokens.Inks.barButton])
 
   init(_ env: StoryEnvironment) {
@@ -156,24 +156,27 @@ final class SelectionBarStory: ComponentStory {
     ]
   }
 
+  var parts: [String] { ["tray"] }
   /// How far it floats above the page's edge takes a page to see, so Shape and space tunes it.
   var tokens: [Token] { AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset } }
+  let states = [AppTokens.States.selectionButton]
+  var stateSources: [ControlStates] { [buttons.states] }
+  func prepare(for style: StateStyle) { set("shown", to: 1) }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label), .strength(P.secondary),
-      .strength(P.buttonHover),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }
-  var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade, AppMotion.hoverFade] }
+  var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade, AppMotion.hoverFade, AppMotion.pressFade] }
   /// The fade is what reduced motion plays in place of the springs.
   private var demoesFade = false
   func demo(_ transition: String) -> [DemoStep] {
     demoesFade = transition == AppMotion.selectionFade.name
-    if transition == AppMotion.hoverFade.name {
-      return [DemoStep(0) { [unowned self] in set("shown", to: 1) }]
-        + hoverDemo([HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]) { [unowned self] in hover.hover($0) }
+    let ids = [HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]
+    if let fades = fadeDemo(transition, ids, { [unowned self] in buttons }) {
+      return [DemoStep(0) { [unowned self] in set("shown", to: 1) }] + fades
     }
     return [(0.0, 1), (400, 0), (1100, 1), (2000, 0), (2700, 1)].map { at, shown in
       DemoStep(at) { [unowned self] in set("shown", to: Double(shown)) }
@@ -205,7 +208,6 @@ final class SelectionBarStory: ComponentStory {
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
-    layout = nil
     guard motion.isDocked else { return }
     typealias M = SelectionBarLayout
     // The bar sits on its panel's bottom edge: a panel whose bottom puts it mid-stage.
@@ -213,23 +215,11 @@ final class SelectionBarStory: ComponentStory {
     let bar = M(count: M.countText(motion.count),
                 panel: CGRect(x: stage.minX, y: stage.minY, width: stage.width, height: bottom - stage.minY),
                 measurer: env.measurer)
-    layout = bar
-    SelectionBarScene(layout: bar, count: motion.count, opacity: motion.opacity, offsetY: motion.offsetY,
-                      scale: motion.scale, hover: hover, appearance: env.appearance, controls: buttons).draw(in: ctx)
+    SelectionBarScene(layout: bar, opacity: motion.opacity, offsetY: motion.offsetY,
+                      scale: motion.scale, appearance: env.appearance, controls: buttons).draw(in: ctx)
   }
 
-  private func button(at point: CGPoint?) -> String? {
-    guard let layout, let point else { return nil }
-    return [(HitID.selectionActions, layout.actions), (HitID.selectionAgent, layout.agent), (HitID.selectionClear, layout.clear)]
-      .first { $0.1.contains(point) }?.0
-  }
-
-  func pointerMoved(to point: CGPoint?) { hover.hover(button(at: point)) }
-
-  func advance(dtMs: Double) -> Bool {
-    let fading = hover.advance(dtMs: dtMs)
-    return motion.advance(dtMs: dtMs) || fading
-  }
+  func advance(dtMs: Double) -> Bool { motion.advance(dtMs: dtMs) }
 }
 
 @MainActor
@@ -247,7 +237,7 @@ final class SearchFieldStory: ComponentStory {
   private var width: CGFloat = 320
   private var backdrop = StoryBackdrop.canvas
   private var field: CGRect = .zero
-  let swaps = Swaps(glass: [.searchField], inks: [AppTokens.Inks.searchIcon])
+  let swaps = Swaps(glass: [.tray], inks: [AppTokens.Inks.searchIcon])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -261,10 +251,13 @@ final class SearchFieldStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.SearchField.all }
+  var parts: [String] { ["tray"] }
+  let states = [AppTokens.States.searchField]
+  var stateSources: [ControlStates] { [search.states] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
-      .color(P.ink), .strength(P.muted), .strength(P.searchEdge),
+      .color(P.ink), .strength(P.muted),
     ]
   }
 
@@ -292,7 +285,7 @@ final class SearchFieldStory: ComponentStory {
     backdrop.draw(ctx, stage, env)
     let w = min(width, stage.width), h = PeriodBarMetrics.height
     field = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
-    search.draw(ctx, field: field)
+    search.draw(ctx, field: field, env.appearance.buttons)
   }
 
 

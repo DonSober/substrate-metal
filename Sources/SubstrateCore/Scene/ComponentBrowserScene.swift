@@ -58,7 +58,7 @@ final class ComponentBrowser {
   }
 
   private var openFolders: Set<String> = [
-    "cb.folder.content", "cb.folder.glass", "cb.folder.tokens", "cb.folder.parts", "cb.folder.motion",
+    "cb.folder.content", "cb.folder.states", "cb.folder.glass", "cb.folder.tokens", "cb.folder.parts", "cb.folder.motion",
     "mo.folder.list",
     "color.folder.colors", "color.folder.inks", "color.folder.ink", "cb.folder.ink",
     "gl.folder.presets", "gl.folder.backdrop", "gl.folder.refraction", "gl.folder.shadows",
@@ -110,6 +110,11 @@ final class ComponentBrowser {
       show(motion.info.id)
       motion.show(name, from: from, host)
     }
+    // A story's controls fade as fast as the rest of it plays. Motion's canvas has a speed of its own.
+    ui.pace = { [unowned self] ref in
+      if ref.instance.hasPrefix("story.") { return host.speed }
+      return ref.instance.hasPrefix("cv.motion.") ? motion.speed : 1
+    }
     motion.makeStory = { Self.story($0, $1) }
     motion.players = { [unowned self] name in
       Self.playerOrder.filter { stories[$0]?.motions.contains { $0.name == name } == true }
@@ -141,15 +146,16 @@ final class ComponentBrowser {
   static let playerOrder = [
     "periodBar", "layoutToggle", "periodSelect", "filterChip", "filterMenu", "rowMenu", "commands", "tableHeader",
     "docTable", "sectionHeader", "morphingTable", "selectionBar", "heatmap", "timelineScrubber", "scrollTable",
+    "rail",
   ]
 
   /// The components that need what stories draw with, so a view can make a second copy of one.
   private static let components: [(StoryEnvironment) -> any ComponentStory] = [
-    { ClientAvatarStory($0) }, { CheckboxStory($0) }, { DocRowStory($0) }, { SelectionBarStory($0) },
+    { TrayStory($0) }, { ClientAvatarStory($0) }, { CheckboxStory($0) }, { DocRowStory($0) }, { SelectionBarStory($0) },
     { SearchFieldStory($0) }, { PeriodSelectStory($0) }, { LayoutToggleStory($0) }, { PeriodBarStory($0) },
     { SectionHeaderStory($0) }, { TableHeaderStory($0) }, { TimelineStory($0) }, { HeatmapStory($0) },
     { DocTableStory($0) }, { MorphingTableStory($0) }, { ScrollTableStory($0) }, { FilterMenuStory($0) }, { FilterChipStory($0) },
-    { RowMenuStory($0) }, { CommandsStory($0) },
+    { RowMenuStory($0) }, { CommandsStory($0) }, { RailStory($0) },
   ]
 
   private static func story(_ id: String, _ env: StoryEnvironment) -> (any ComponentStory)? {
@@ -165,7 +171,7 @@ final class ComponentBrowser {
     let more = AppTokens.Inks.tableMore
     // A row draws these only under the pointer, before an avatar's picture is painted, or in the Paid
     // column, which this table is too narrow for, so picking one brings on a piece that shows it.
-    let unseen = [AppTokens.Palette.rowButton.name, AppTokens.Palette.avatarFill.name, AppTokens.Palette.ringTrack.name]
+    let unseen = [AppTokens.Palette.avatarFill.name, AppTokens.Palette.ringTrack.name]
     let paints = row.paints.filter { !unseen.contains($0.name) } + heading.paints
     return TablePiece(env, inks: row.swaps.inks + heading.swaps.inks + [more], paints: paints,
                       styles: row.styles + heading.styles + [AppTokens.Text.header])
@@ -213,6 +219,8 @@ final class ComponentBrowser {
     let hovered = pointer.flatMap { p in hits.last(where: { $0.rect.contains(p) })?.id }
     var collected: [DialHit] = []
     drawSidebar(ctx, sidebar(in: area), hovered: hovered, into: &collected)
+    let pick = story.pick(host)
+    for source in story.stateSources { source.held = pick.flatMap { style, phase in phase.map { [style.id: $0] } } ?? [:] }
     let storyRect = storyArea(in: area), panelRect = panel(in: storyRect)
     collected += story.drawStage(ctx, StoryFrame(area: storyRect, panel: panelRect, zoom: zoom, pointer: pointer,
                                                  hovered: hovered), host)
@@ -236,6 +244,9 @@ final class ComponentBrowser {
     var names: [String: String] = [:]
     for story in stories.values {
       for token in story.tokens { names[token.name] = "\(story.info.name) · \(token.label)" }
+      for style in story.states {
+        for token in style.tokens { names[token.name] = "\(story.info.name) · \(style.title(of: token))" }
+      }
     }
     for color in AppTokens.namedColors {
       for part in color.parts { names[part.name] = "\(color.label) · \(part.label)" }
@@ -738,7 +749,7 @@ final class ComponentBrowser {
   // MARK: Undo and comparing
 
   private var place: TuningHistory.Place {
-    TuningHistory.Place(story: storyID, selection: story.selection)
+    TuningHistory.Place(story: storyID, selection: story.selection, state: host.picks[storyID])
   }
 
   /// Undoes or redoes, showing the story the change was made in.
@@ -747,6 +758,7 @@ final class ComponentBrowser {
     guard let place = move() else { return }
     show(place.story)
     if let selection = place.selection { story.restore(selection: selection, host) }
+    if let state = place.state, state.phase != nil { story.pick(state, host) }
     host.status = nil
   }
 
@@ -764,6 +776,7 @@ final class ComponentBrowser {
   private func show(_ id: String) {
     guard id != storyID, stories[id] != nil else { return }
     story.leave()
+    for source in story.stateSources { source.held = [:] }
     zoom.reset()
     storyID = id
     revealing = "cb.story.\(id)"

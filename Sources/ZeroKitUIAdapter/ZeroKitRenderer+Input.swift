@@ -42,7 +42,8 @@ extension ZeroKitRenderer {
       // Parts moved under a still pointer enter and leave, but the pointer hasn't moved.
       if let pointer, runtime.captured == nil, runtime.pressed == nil { hover(.enter, at: pointer) }
     }
-    return runtime.needsFrames
+    let isEasing = advanceAmounts(by: dt)
+    return runtime.needsFrames || isEasing
   }
 
   /// Brings the runtime's clock up to the present. Input does it by itself. Call it before changing a

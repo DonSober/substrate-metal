@@ -190,12 +190,16 @@ final class TablesPiece: DrawnPiece {
     guard selectedCount > 0, !isBarCovered() else { return guides }
     typealias B = SelectionBarLayout
     let bar = B(count: B.countText(selectedCount), panel: box, measurer: env.measurer), above = bar.bar.minY - 9
+    let actions = bar.frame(HitID.selectionActions), floating = bar.tray.kind
+    let countPadding = AppTokens.SelectionBar.countPadding.cg
     func tall(_ x: CGFloat, _ width: CGFloat) -> CGRect { CGRect(x: x, y: bar.bar.minY, width: width, height: bar.bar.height) }
-    add(AppTokens.SelectionBar.countPadding, tall(bar.actions.minX - B.countPadding, B.countPadding),
-        .at(bar.actions.minX - B.countPadding / 2, above), grows: left)
-    add(AppTokens.SelectionBar.gap, tall(bar.actions.maxX, B.gap), .at(bar.actions.maxX + B.gap / 2, above), grows: right)
-    add(AppTokens.SelectionBar.padding, tall(bar.bar.maxX - B.padding, B.padding),
-        .at(bar.bar.maxX - B.padding / 2, above), grows: left)
+    add(AppTokens.SelectionBar.countPadding, tall(actions.minX - countPadding, countPadding),
+        .at(actions.minX - countPadding / 2, above), grows: left)
+    add(AppTokens.SelectionBar.gap, tall(actions.maxX, floating.gap), .at(actions.maxX + floating.gap / 2, above), grows: right)
+    add(AppTokens.SelectionBar.padding, tall(bar.bar.maxX - floating.padding, floating.padding),
+        .at(bar.bar.maxX - floating.padding / 2, above), grows: left)
+    add(AppTokens.SelectionBar.buttonPadding, tall(actions.minX, floating.pillPadding),
+        .at(actions.minX + floating.pillPadding / 2, above - Self.tagHeight - 2), grows: right)
     add(AppTokens.SelectionBar.bottomInset, CGRect(x: bar.bar.midX - 40, y: bar.bar.maxY, width: 80, height: B.bottomInset),
         .at(bar.bar.midX + 56, box.maxY - max(B.bottomInset / 2, 8)), grows: down)
     return guides

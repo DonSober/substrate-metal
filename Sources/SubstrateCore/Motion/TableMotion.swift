@@ -229,7 +229,6 @@ struct TableMotion {
     var rowShown: Fades
     var rowChecked: Fades
     let selected: [String]
-    let buttonHover: (String) -> Float
     let days: Days
     let avatars: Avatars
     var menuOpen: String?
@@ -246,7 +245,7 @@ struct TableMotion {
                                 selected: Set(content.selected), isSelecting: !content.selected.isEmpty, fills: fills.rects,
                                 menuOpen: content.menuOpen)
     var scene = DocTableScene(group: content.group, docs: drawn(content.shown), frame: frame, layout: layout,
-                              sort: content.sort, more: content.more, batch: batch, buttonHover: content.buttonHover,
+                              sort: content.sort, more: content.more, batch: batch,
                               days: content.days, avatars: content.avatars, hover: hover, rowStates: states,
                               header: header ?? HeaderMotion(), morphs: rows, labelMorph: label, clip: clip)
     scene.controls = controls

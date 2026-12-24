@@ -66,10 +66,10 @@ final class SelectionTests: XCTestCase {
   func testTheBarSizesToItsCount() {
     let panel = CGRect(x: 66, y: 8, width: 1366, height: 884)
     let layout = SelectionBarLayout(count: "2 selected", panel: panel, measurer: FixedWidth(60))
-    XCTAssertEqual(layout.bar, CGRect(x: 619, y: 830, width: 260, height: 46), "the web's box")
-    XCTAssertEqual(layout.actions, CGRect(x: 707, y: 838, width: 88, height: 30))
-    XCTAssertEqual(layout.agent.minX, 803)
-    XCTAssertEqual(layout.clear.minX, 841)
+    XCTAssertEqual(layout.bar, CGRect(x: 588, y: 830, width: 322, height: 46), "8, the count's 80, Actions' 150, 8, 30, 8, 30, 8")
+    XCTAssertEqual(layout.frame(HitID.selectionActions), CGRect(x: 676, y: 838, width: 150, height: 30))
+    XCTAssertEqual(layout.frame(HitID.selectionAgent), CGRect(x: 834, y: 838, width: 30, height: 30))
+    XCTAssertEqual(layout.frame(HitID.selectionClear).minX, 872)
   }
 }
 

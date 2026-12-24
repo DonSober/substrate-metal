@@ -13,7 +13,8 @@ public final class Page {
   public private(set) var layout: PageLayout
   public let appearance: Appearance
   private var motion: PageMotion
-  private var hover = HoverFades()
+  /// The hit region under the pointer.
+  private var hoveredID: String?
   /// Each table in motion, by slot.
   private var tableMotion: [TableSlot: TableMotion] = [:]
   /// Where the pointer is over the page, if it is.
@@ -86,6 +87,7 @@ public final class Page {
       layout: state.layout
     )
     periodSelect = PeriodSelectMotion(selected: state.period.index, count: PeriodKind.allCases.count)
+    controls.ui.usesAppMotion()
     menus.reduceMotion = { [unowned self] in self.reduceMotion }
     controls.periodAction = { [unowned self] action in
       let changed = apply(action)
@@ -96,7 +98,7 @@ public final class Page {
       guard let action = InputMap.action(forHit: id) else { return }
       if apply(action) { requestRender() }
     }
-    menus.controls = MenuControls(ui: controls.ui, owner: MenuControls.Owner(
+    menus.controls = MenuControls(ui: controls.ui, states: controls.states, owner: MenuControls.Owner(
       state: { [unowned self] in self.state },
       send: { [unowned self] action in if apply(action) { requestRender() } },
       type: { [unowned self] text in
@@ -391,25 +393,20 @@ public final class Page {
   }
 
   private var periodSelectScene: PeriodSelectScene {
-    let widths = motion.periodBarWidths
-    let bar = layout.periodBar
-    var scene = PeriodSelectScene(origin: CGRect(x: bar.minX, y: bar.minY, width: widths.trigger, height: bar.height),
-                                  closedPill: widths.triggerPill, motion: periodSelect, appearance: appearance)
-    scene.controls = controls
-    return scene
+    PeriodSelectScene(at: layout.periodBar.origin, width: motion.periodBarWidths[.unit], motion: periodSelect,
+                      appearance: appearance, controls: controls)
   }
 
   /// The pointer moved to `point` (nil: off the page), over the hit region `id`. Returns whether
   /// to draw.
   @discardableResult
   public func pointerMoved(to point: CGPoint?, over region: String?) -> Bool {
-    let id = region.map(PageControls.control)
     pointer = point
     rowHoverHeld = false
     if isPlaygroundActive {
       let changed = browser.pointerMoved(to: point)
-      guard id != hover.hoveredID else { return changed }
-      hover.hover(id)
+      guard region != hoveredID else { return changed }
+      hoveredID = region
       return true
     }
     var changed = refreshRowHover()
@@ -417,8 +414,8 @@ public final class Page {
     changed = refreshHeaders() || changed
     placeHeatmap()
     changed = heatmap.pointerMoved(to: state.menu == nil ? point : nil) || changed
-    guard id != hover.hoveredID else { return changed }
-    hover.hover(id)
+    guard region != hoveredID else { return changed }
+    hoveredID = region
     return true
   }
 
@@ -589,7 +586,7 @@ public final class Page {
     var scene = DocTableScene(
       group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
       more: DocTableScene.MoreButtons(less: false, more: false), batch: nil,
-      buttonHover: { $0 == state.menuHovered.map { HitID.rowMenu(group.slot, $0) } ? 1 : 0 }, days: days,
+      days: days,
       avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: state.morphs, labelMorph: nil,
       clip: stage)
     scene.controls = controls
@@ -783,7 +780,6 @@ public final class Page {
     moving = motion.advance(dtMs: dtMs) || moving
     moving = periodSelect.advance(dtMs: dtMs) || moving
     if isPlaygroundActive { moving = browser.advance(dtMs: dtMs) || moving }
-    moving = hover.advance(dtMs: dtMs) || moving
     moving = heatmap.advance(dtMs: dtMs) || moving
     moving = menus.advance(dtMs: dtMs) || moving
     if layout.filterWidth != menus.filterBar.width { layout = pageLayout(layout.viewport, scrollY: layout.scrollY) }
@@ -870,7 +866,7 @@ public final class Page {
       refreshHeaders()
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
-    ShellScene(layout: layout, activeNav: state.activeNav, hover: hover, controls: controls).draw(in: ctx)
+    ShellScene(layout: layout, activeNav: state.activeNav, controls: controls).draw(in: ctx)
     if isPlaygroundActive {
       ctx.withClip(layout.panel) {
         browser.draw(in: ctx, area: layout.panel)
@@ -906,14 +902,13 @@ public final class Page {
         indicatorPosition: motion.layoutIndicatorPosition,
         filterBar: menus.filterBar,
         filterCovered: menus.filterCovered,
-        hover: hover,
         appearance: appearance,
         controls: controls,
         isFilterOpen: menus.isFilterOpen
       ).draw(in: ctx)
       if let bar = selectionBarLayout, !menus.coversSelectionBar {
-        SelectionBarScene(layout: bar, count: selectionBar.count, opacity: selectionBar.opacity,
-                          offsetY: selectionBar.offsetY, scale: selectionBar.scale, hover: hover,
+        SelectionBarScene(layout: bar, opacity: selectionBar.opacity,
+                          offsetY: selectionBar.offsetY, scale: selectionBar.scale,
                           appearance: appearance, controls: controls).draw(in: ctx)
       }
     }
@@ -928,8 +923,8 @@ public final class Page {
     }
     placeMenus()
     menus.draw(in: ctx, state, clip: layout.panel) { bar, opacity in
-      SelectionBarScene(layout: bar, count: selectionBar.count, opacity: opacity, offsetY: 0, scale: 1, hover: hover,
-                        appearance: appearance, isOnPalette: true).draw(in: ctx)
+      SelectionBarScene(layout: bar, opacity: opacity, offsetY: 0, scale: 1,
+                        appearance: appearance, isOnPalette: true, controls: controls).draw(in: ctx)
     }
   }
 
@@ -1066,7 +1061,7 @@ public final class Page {
                                          more: size.map { shown.count < $0.total } ?? false)
     motion.draw(in: ctx, TableMotion.Content(
       group: group, shown: shown, sort: state.sorts[group.slot], more: more, rowShown: rowShown, rowChecked: rowChecked,
-      selected: state.selected, buttonHover: { [hover] in hover.progress($0) }, days: days, avatars: avatars, menuOpen: menuRow?.doc),
+      selected: state.selected, days: days, avatars: avatars, menuOpen: menuRow?.doc),
       frame: frame, clip: layout.panel, controls: controls)
   }
 }

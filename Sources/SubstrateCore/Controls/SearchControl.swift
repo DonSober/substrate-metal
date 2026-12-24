@@ -3,38 +3,43 @@ import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// The page's search field: a `FieldControl` on glass, behind its icon.
+/// The page's search field: a tray holding its icon and a `FieldControl`.
 @MainActor
 final class SearchControl {
   private let field: FieldControl
+  let states: ControlStates
 
   init(ui: ZeroKitRenderer, id: String, text: Control<String>, isFocused: @escaping @MainActor () -> Bool,
        focusChanged: @escaping @MainActor (Bool) -> Void) {
+    states = ControlStates(ui: ui)
     field = FieldControl(ui: ui, id: id, label: ToolbarScene.searchPlaceholder, placeholder: ToolbarScene.searchPlaceholder,
                          isSearch: true, text: text, isFocused: isFocused, focusChanged: focusChanged)
   }
 
   var isFocused: Bool { field.isFocused }
 
-  func draw(_ ctx: RenderContext, field frame: CGRect) {
-    // ZeroKit pads text 12 pt from the field's edge; the web puts it after the padding, icon and gap.
-    let textStart = ToolbarScene.searchPadding + ToolbarScene.searchIconWidth + ToolbarScene.searchIconGap
-    let glass = GlassSurface.searchField.style
-    let style = TextEditorStyle {
-      $0.font = .regular
+  private static let text = "search.text"
+  /// The magnifying glass, then the text in what room is left.
+  private static var tray: Tray {
+    Tray([.slot { $0.icon(.search, ink: AppTokens.Inks.searchIcon.alpha) }, Box(Element(id: text)).sized(width: .fill, height: .fill)])
+  }
+
+  func draw(_ ctx: RenderContext, field frame: CGRect, _ surface: Appearance.ButtonSurface, layer: RenderLayer = .baseChrome) {
+    let tray = Self.tray, placed = tray.place(in: frame), content = tray.kind.content(surface, layer)
+    let states = AppTokens.States.searchField
+    var state = self.states.state(states, field.ref)
+    // Typing in it is its focus, by the pointer or the keyboard.
+    if self.states.held[states.id] == nil { state.focus = isFocused ? 1 : 0 }
+    tray.kind.house(ctx, frame, surface, layer: layer)
+    // The whole tray answers the pointer, so its look is the tray's and not an element's.
+    Chrome.wash(ctx, frame, radius: min(PeriodBarMetrics.trayRadius, frame.height / 2), states.look(state), layer: content)
+    Tray.draw(ctx, placed, surface, layer: layer, controls: nil)
+    field.draw(frame: frame, style: TextEditorStyle {
       $0.fontSizePt = AppTokens.SearchField.textSize.cg // `.search-field-input`: 400 12px
-      $0.glass = glass.material
-      $0.glassShadows = glass.fieldShadows()
-      $0.radiusPt = Float(PeriodBarMetrics.trayRadius)
-      $0.leadingInsetPt = textStart - 12
+      $0.drawsField = false
+      // ZeroKit starts text 12 pt from the field's edge.
+      $0.leadingInsetPt = placed.frame(Self.text).minX - frame.minX - 12
       $0.colors = Theme.fieldColors(ctx)
-      // `.search-field:focus-within`: only the inset stroke darkens, to ink at 24%; no ring.
-      $0.focusBorder = (Theme.searchEdge, Theme.hairlineWidth)
-    }
-    field.draw(frame: frame, style: style, layer: .glassChrome)
-    // Drawn after the glass, on its layer, so the icon sits on the panel rather than under it.
-    ctx.draw(.search, center: CGPoint(x: frame.minX + ToolbarScene.searchPadding + ToolbarScene.searchIconWidth / 2,
-                                      y: frame.midY),
-             color: Theme.ink, opacity: AppTokens.Inks.searchIcon.alpha, layer: .glassChrome)
+    }, layer: content)
   }
 }

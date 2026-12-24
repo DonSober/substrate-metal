@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import SubstrateMotion
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// Part of a story's panel: a folder, or rows that are always there.
 @MainActor
@@ -43,6 +44,8 @@ final class StoryHost {
   let reduceMotion: () -> Bool
   /// The colours and text styles showing their parts, and surfaces showing their presets, by name.
   var openRows: Set<String> = []
+  /// What each story's States folder has picked, by story.
+  var picks: [String: StatePick] = [:]
   /// The last thing a component's panel did.
   var status: String?
   /// The stage's playback speed.
@@ -98,6 +101,7 @@ extension ComponentStory {
 
   var hasUnsaved: Bool {
     tokens.contains(where: TokenLibrary.shared.isUnsaved)
+      || states.contains { $0.tokens.contains(where: TokenLibrary.shared.isUnsaved) }
       || swaps.glass.contains(where: GlassPresetLibrary.shared.isUnsaved)
       || swaps.inks.contains(where: TokenLibrary.shared.isUnsaved)
   }
@@ -177,7 +181,7 @@ extension ComponentStory {
     let surfaces = ownGlass(host.storyNamed), inks = swaps.inks
     var sections = [PanelSection { [self] b in
       b.title(info.name, note: info.tier.rawValue)
-      if !tokens.isEmpty {
+      if !tokens.isEmpty || !states.isEmpty {
         b.buttons([(id: "cb.copy", label: "Copy", style: .plain)])
         if let status = host.status { b.note(status) }
       }
@@ -198,6 +202,9 @@ extension ComponentStory {
           }
         }
       })
+    }
+    if !states.isEmpty {
+      sections.append(PanelSection(folder: "cb.folder.states", title: "States") { [self] b in stateRows(b, host) })
     }
     sections.append(PanelSection(folder: "cb.folder.stage", title: "Stage") { b in
       let settings = host.settings
@@ -293,6 +300,57 @@ extension ComponentStory {
     }
   }
 
+  // MARK: States
+
+  /// The control and state picked in its States folder: until one is, its first control, live.
+  func pick(_ host: StoryHost) -> (style: StateStyle, phase: PartPhase?)? {
+    let pick = host.picks[info.id]
+    guard let style = states.first(where: { $0.id == pick?.style }) ?? states.first else { return nil }
+    return (style, pick?.phase)
+  }
+
+  func pick(_ pick: StatePick, _ host: StoryHost) {
+    host.picks[info.id] = pick
+    if pick.phase != nil, let style = states.first(where: { $0.id == pick.style }) { prepare(for: style) }
+  }
+
+  /// The states to pick from, as rows of buttons: what the control is, then what's being done to it. A few
+  /// fit in one row.
+  private static func phaseRows(_ style: StateStyle) -> [[PartPhase?]] {
+    let own: [PartPhase?] = [nil, .rest] + style.phases.filter { $0 == .on || $0 == .disabled }
+    let input: [PartPhase?] = style.phases.filter { $0 != .on && $0 != .disabled }
+    return own.count + input.count > 4 ? [own, input] : [own + input]
+  }
+
+  private func stateRows(_ b: DialBuilder, _ host: StoryHost) {
+    guard let (style, phase) = pick(host) else { return }
+    if states.count > 1 {
+      b.segmented("cb.state.part", nil, options: states.map(\.name), selected: states.firstIndex { $0 === style } ?? 0)
+    }
+    let rows = Self.phaseRows(style)
+    for (i, row) in rows.enumerated() {
+      b.segmented(i == 0 ? "cb.state.phase" : "cb.state.phase2", nil, options: row.map { $0.map(style.label) ?? "Live" },
+                  selected: row.firstIndex(of: phase) ?? -1,
+                  cornerRadii: rows.count == 1 ? nil : i == 0 ? DialStyle.topRadii : DialStyle.bottomRadii,
+                  joinsBelow: i < rows.count - 1)
+    }
+    guard let phase else { return b.note("Pick a state to hold it there and tune it.") }
+    if phase == .rest, case .use(let use) = style.restInk {
+      b.readout("cb.state.ink", "Ink", "\(AppTokens.Inks.choices.first { $0.token == use.picked }?.label ?? ""), picked in Ink")
+    }
+    var hasRows = false
+    for property in style.properties {
+      guard let token = style.token(property, phase) else { continue }
+      hasRows = true
+      let settled = style.settled(property, in: phase), isSet = settled.from == phase
+      b.slider("cb.token.\(token.name)", marked(token.label, [token]), value: settled.value, range: token.range, step: token.step,
+               source: isSet ? nil : "From \(style.label(settled.from))",
+               reset: isSet && phase != .rest ? ("cb.state.reset.\(token.name)", "Reset \(token.label)") : nil,
+               format: token.formatted)
+    }
+    if phase == .rest, !hasRows { b.note("At rest it's drawn as the rest of this panel has it.") }
+  }
+
   private func tokenRow(_ b: DialBuilder, _ token: Token) {
     let id = "cb.token.\(token.name)", label = marked(token.label, [token])
     if token.choices.isEmpty {
@@ -314,7 +372,7 @@ extension ComponentStory {
     if id.hasPrefix("cb.motion.") { return "Opens this transition in the Motion story." }
     if id.hasPrefix("cb.material.") { return "Opens the Material view on this piece of glass, where its preset is tuned." }
     if id.hasPrefix("cb.glass.") { return "Draws it in this preset, here and in the app." }
-    if id.hasPrefix("cb.token.") { return tokens.first { "cb.token.\($0.name)" == id }?.help }
+    if id.hasPrefix("cb.token.") { return token(id)?.help }
     return controls.first { "cb.\($0.key)" == id }?.help ?? PanelHelp.browser(id)
   }
 
@@ -323,12 +381,17 @@ extension ComponentStory {
   /// The token a panel row tunes.
   private func token(_ id: String) -> Token? {
     guard id.hasPrefix("cb.token.") else { return nil }
-    return tokens.first { "cb.token.\($0.name)" == id }
+    let name = id.dropFirst("cb.token.".count)
+    return tokens.first { $0.name == name } ?? states.lazy.flatMap(\.tokens).first { $0.name == name }
   }
 
   func handle(_ event: PanelEvent, _ host: StoryHost) {
     switch event {
     case .press(let id): press(row: id, host)
+    case .choose("cb.state.part", let i): pick(StatePick(style: states[i].id, phase: nil), host)
+    case .choose(let row, let i) where row.hasPrefix("cb.state.phase"):
+      guard let style = pick(host)?.style else { return }
+      pick(StatePick(style: style.id, phase: Self.phaseRows(style)[row == "cb.state.phase" ? 0 : 1][i]), host)
     case .choose(let row, let i):
       if let token = token(row) {
         TokenLibrary.shared.set(token.choices[i], for: token)
@@ -354,6 +417,12 @@ extension ComponentStory {
   }
 
   private func press(row id: String, _ host: StoryHost) {
+    if id.hasPrefix("cb.state.reset.") {
+      guard let token = token("cb.token." + id.dropFirst("cb.state.reset.".count)) else { return }
+      TokenLibrary.shared.set(Token.unset, for: token)
+      host.status = nil
+      return
+    }
     if id.hasPrefix("cb.motion.") { return host.showMotion(String(id.dropFirst("cb.motion.".count))) }
     if id.hasPrefix("cb.part.") { return host.showStory(String(id.dropFirst("cb.part.".count))) }
     if id.hasPrefix("cb.material."), let surface = GlassSurface(rawValue: String(id.dropFirst("cb.material.".count))) {
@@ -383,7 +452,8 @@ extension ComponentStory {
     if id.hasPrefix("cb.text.") { return host.showText(String(id.dropFirst("cb.text.".count))) }
     switch id {
     case "cb.copy":
-      let values = Dictionary(uniqueKeysWithValues: tokens.map { ($0.name, $0.value) })
+      let values = Dictionary(uniqueKeysWithValues: (tokens + states.flatMap(\.tokens).filter { $0.value != Token.unset })
+        .map { ($0.name, $0.value) })
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
       if let data = try? encoder.encode(values), let json = String(data: data, encoding: .utf8) {

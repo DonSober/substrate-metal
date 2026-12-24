@@ -7,24 +7,14 @@ enum Chrome {
   static func textTopOffset(size: CGFloat) -> Float { -8 - Float((size - 13) * 0.65) }
 
   /// A group tray: ink at 2% inside a hairline (`--group-bg`, `--hairline`).
-  static func tray(_ ctx: RenderContext, _ rect: CGRect, layer: RenderLayer = .baseChrome) {
+  static func tray(_ ctx: RenderContext, _ rect: CGRect, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     ctx.addRect(rect, radiusPt: Float(min(PeriodBarMetrics.trayRadius, rect.height / 2)), fill: Theme.groupFill,
-                border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, layer: layer)
+                border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: layer)
   }
 
-  /// The house under a group of buttons: glass, or the web's darker tray. Returns the layer what
-  /// lies on it must be drawn on.
-  @discardableResult
-  static func tray(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface, glass style: GlassSurface,
-                   layer: RenderLayer = .baseChrome) -> RenderLayer {
-    switch surface {
-    case .web:
-      tray(ctx, rect, layer: layer)
-      return layer
-    case .glass:
-      glass(ctx, rect, radius: min(PeriodBarMetrics.trayRadius, rect.height / 2), style: style.style)
-      return .glassChrome
-    }
+  /// The layer what lies on a tray or a pill goes on: glass composites on its own, over the one it was asked for.
+  static func content(_ surface: Appearance.ButtonSurface, _ layer: RenderLayer) -> RenderLayer {
+    surface == .glass && layer.rawValue < RenderLayer.glassChrome.rawValue ? .glassChrome : layer
   }
 
   /// A raised pill: white at 40%, a hairline inside, a faint shadow under (`--pill-bg`).
@@ -38,20 +28,6 @@ enum Chrome {
                       opacity: opacity, clipsToShape: true, layer: layer)
     ctx.addRect(rect, radiusPt: radius, fill: Theme.pillFill, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: layer)
-  }
-
-  /// A button's face. Returns the layer its label or icon must be drawn on: glass composites on
-  /// its own layer, so content drawn beneath it would sit under the glass.
-  @discardableResult
-  static func buttonFace(_ ctx: RenderContext, _ rect: CGRect, surface: Appearance.ButtonSurface,
-                         glass: GlassSurface, opacity: Float = 1, layer: RenderLayer = .baseChrome) -> RenderLayer {
-    switch surface {
-    case .web:
-      pill(ctx, rect, opacity: opacity, layer: layer)
-      return layer
-    case .glass:
-      return glassFaces(ctx, [rect], surface: glass, onHouse: true, opacity: opacity)
-    }
   }
 
   /// The pill preset's built-in values: clear Liquid Glass, as the system draws top-level controls
@@ -103,6 +79,30 @@ enum Chrome {
                            color: SIMD4<Float> = Theme.labelInk, opacity: Float = 1, layer: RenderLayer = .baseChrome) {
     let width = PeriodBarMetrics.text.width(text, ctx.atlas)
     label(ctx, text, x: snapX(rect.midX - width / 2), in: rect, color: color, opacity: opacity, layer: layer)
+  }
+
+  /// What a control's state lays over it: white, ink and an edge.
+  static func wash(_ ctx: RenderContext, _ rect: CGRect, radius: CGFloat, _ look: StateLook, opacity: Float = 1,
+                   clip: CGRect? = nil, layer: RenderLayer = .baseChrome) {
+    if look.white > 0 {
+      ctx.addRect(rect, radiusPt: Float(radius), fill: Theme.white(look.white), opacity: opacity, clipPt: clip, layer: layer)
+    }
+    if look.shade > 0 {
+      ctx.addRect(rect, radiusPt: Float(radius), fill: Theme.ink(look.shade), opacity: opacity, clipPt: clip, layer: layer)
+    }
+    if look.edge > 0 {
+      ctx.addRect(rect, radiusPt: Float(radius), fill: .zero, border: Theme.ink(look.edge), borderWidthPt: Theme.hairlineWidth,
+                  opacity: opacity, clipPt: clip, layer: layer)
+    }
+  }
+
+  /// A control's icon, as dark and as big as its state has it.
+  static func icon(_ ctx: RenderContext, _ icon: Icon, in rect: CGRect, _ look: StateLook, opacity: Float = 1,
+                   clip: CGRect? = nil, layer: RenderLayer = .baseChrome) {
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    ctx.withScale(look.size, pivotPt: center) {
+      ctx.draw(icon, center: center, color: Theme.ink, opacity: look.ink * opacity, clip: clip, layer: layer)
+    }
   }
 
   /// One button, as a ZeroKitUI button. Without `controls` it's only part of a picture.

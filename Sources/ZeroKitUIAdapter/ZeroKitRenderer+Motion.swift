@@ -13,35 +13,40 @@ public struct MotionTimings: Hashable, Sendable {
   }
   /// Everything snaps.
   public static let none = MotionTimings(hover: 0, press: 0, focus: 0)
+
+  subscript(amount: PartAmount) -> Double {
+    switch amount {
+    case .hover: hover
+    case .press: press
+    case .focus: focus
+    }
+  }
 }
+
+/// The states a part eases into and out of.
+public enum PartAmount: Hashable, Sendable { case hover, press, focus }
 
 /// A part's states as values to draw with, each 0 to 1. Only one that's read is animated, so a part
 /// that ignores them costs no frames. With Reduce Motion on they snap.
 extension PartVisuals {
   /// `isHovered`, eased.
-  public var hover: Float { renderer.ease(ref, .hover, toward: isHovered ? 1 : 0, over: renderer.motion.hover) }
+  public var hover: Float { renderer.amount(.hover, of: ref) }
   /// `isPressed`, eased.
-  public var press: Float { renderer.ease(ref, .press, toward: isPressed ? 1 : 0, over: renderer.motion.press) }
+  public var press: Float { renderer.amount(.press, of: ref) }
   /// `showsFocus`, eased: how much of a focus ring to draw.
-  public var focus: Float { renderer.ease(ref, .focus, toward: showsFocus ? 1 : 0, over: renderer.motion.focus) }
+  public var focus: Float { renderer.amount(.focus, of: ref) }
   /// How far a popup or toast has appeared: from 0 up to 1 as it enters, back to 0 as it leaves, over
   /// the durations in its options. 1 for a part that only comes and goes.
   public var presence: Float {
     guard let transition else { return 1 }
     let isLeaving = transition.phase == .leaving || transition.phase == .hidden
-    return renderer.ease(ref, .presence, toward: isLeaving ? 0 : 1,
+    return renderer.ease(ref, toward: isLeaving ? 0 : 1,
                          over: isLeaving ? transition.durations.exit : transition.durations.enter,
                          from: transition.phase == .entering && transition.durations.enter > 0 ? 0 : nil)
   }
 }
 
 extension ZeroKitRenderer {
-  struct EaseKey: Hashable {
-    enum Value { case hover, press, focus, presence }
-    var ref: PartRef
-    var value: Value
-  }
-
   struct Ease {
     var from: Float
     var to: Float
@@ -59,11 +64,9 @@ extension ZeroKitRenderer {
     }
   }
 
-  /// Where a value is this frame, on its way to `target`. One asked for the first time is already
+  /// Where a part's presence is this frame, on its way to `target`. One asked for the first time is already
   /// there, unless it says where it comes `from`. A new target starts from wherever it has got to.
-  func ease(_ ref: PartRef, _ value: EaseKey.Value, toward target: Float, over duration: Double,
-            from initial: Float? = nil) -> Float {
-    let key = EaseKey(ref: ref, value: value)
+  func ease(_ key: PartRef, toward target: Float, over duration: Double, from initial: Float? = nil) -> Float {
     let now = runtime.now
     let duration = runtime.reducesMotion ? 0 : duration
     var ease = eases[key] ?? Ease(from: initial ?? target, to: target, start: now, duration: duration)

@@ -45,7 +45,7 @@ final class TuningTests: XCTestCase {
     }
     let own = try XCTUnwrap(glass.duplicate("house"))
     glass.rename(own, to: "Mine")
-    glass.assign(own, to: .searchField)
+    glass.assign(own, to: .menuPanel)
     return own
   }
 
@@ -81,7 +81,7 @@ final class TuningTests: XCTestCase {
     // What holding S does, then letting go.
     Tuning.saved.apply()
     XCTAssertEqual(token.value, token.fallback)
-    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .searchField), GlassSurface.searchField.defaultPreset)
+    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .menuPanel), GlassSurface.menuPanel.defaultPreset)
     tuned.apply()
 
     XCTAssertEqual(Tuning.current, tuned)
@@ -99,7 +99,7 @@ final class TuningTests: XCTestCase {
     try loaded.load(Data(contentsOf: file))
     XCTAssertEqual(loaded.presets, GlassPresetLibrary.shared.presets)
     XCTAssertEqual(loaded.preset(own)?.name, "Mine")
-    XCTAssertEqual(loaded.presetID(for: .searchField), own)
+    XCTAssertEqual(loaded.presetID(for: .menuPanel), own)
   }
 
   /// Revert in the list at Save puts one value back; reverting the wrong one, or more than one,
@@ -114,7 +114,28 @@ final class TuningTests: XCTestCase {
 
     let left = Change.between(before, .current, names: [:]).map(\.id)
     XCTAssertEqual(left, changes.map(\.id).filter { $0 != merge.id })
-    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .searchField), own)
+    XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .menuPanel), own)
+  }
+
+  /// A state that sets nothing goes on following Rest once saved. Written out as a number it would stop,
+  /// and nobody would see it until they next tuned Rest.
+  func testAStateLeftAloneIsNotSaved() throws {
+    let style = AppTokens.States.newInvoice
+    let left = try XCTUnwrap(style.token(.edge, .hover)), builtIn = try XCTUnwrap(style.token(.white, .hover))
+    let rest = try XCTUnwrap(style.token(.edge, .rest))
+    TokenLibrary.shared.set(Token.unset, for: builtIn)
+    let file = temporaryFile()
+    try TokenLibrary.shared.save(AppTokens.all, to: file)
+    let text = try String(contentsOf: file, encoding: .utf8)
+    XCTAssertFalse(text.contains(left.name))
+
+    // One the app is built with and that was taken away stays away.
+    try TokenLibrary.shared.load(Data(contentsOf: file))
+    XCTAssertEqual(builtIn.value, Token.unset)
+
+    TokenLibrary.shared.set(0.3, for: rest)
+    XCTAssertEqual(style.settled(.edge, in: .hover).value, 0.3)
+    XCTAssertEqual(style.settled(.edge, in: .pressed).from, .rest)
   }
 
   private func temporaryFile() -> URL {

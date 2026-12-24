@@ -27,7 +27,7 @@ private final class MenuControl {
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
     guard isLive else { return }
-    menus.controls = MenuControls(ui: env.ui, prefix: "\(env.idPrefix)story.\(story).", isModal: false, owner: MenuControls.Owner(
+    menus.controls = MenuControls(ui: env.ui, prefix: "\(env.idPrefix)story.\(story).", isModal: false, states: buttons.states, owner: MenuControls.Owner(
       state: { [unowned self] in self.state },
       send: { [unowned self] in apply($0) },
       type: { [unowned self] in setQuery($0) },
@@ -108,23 +108,16 @@ private let menuMotions = [AppMotion.menuMorph, AppMotion.menuFollow, AppMotion.
 
 /// The toolbar's filter bar, as the filter stories show it.
 @MainActor
-private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, hover: HoverFades, held: Set<String> = [], at origin: CGPoint, stage: CGRect) {
+private func drawFilterBar(_ ctx: RenderContext, _ control: MenuControl, at origin: CGPoint, stage: CGRect) {
   let bar = CGRect(origin: origin, size: CGSize(width: control.menus.filterBar.width, height: PageLayout.controlHeight))
   control.places = Menus.Places(area: stage, filter: bar)
-  var scene = FilterBarScene(bar: bar, motion: control.menus.filterBar, hover: hover, appearance: control.env.appearance,
+  var scene = FilterBarScene(bar: bar, motion: control.menus.filterBar, appearance: control.env.appearance,
                              layer: ToolbarScene.layer, covered: control.menus.filterCovered)
   scene.menuButton = { frame, label in
     if !control.menus.isFilterOpen { control.menus.controls?.filterTrigger(frame: frame, label: label) }
   }
   scene.controls = control.buttons
-  scene.held = held
   scene.draw(in: ctx)
-}
-
-@MainActor
-private func filterButton(_ control: MenuControl, at point: CGPoint?) -> String? {
-  guard let point, control.state.menu == nil else { return nil }
-  return FilterBarScene.button(at: point, bar: control.places.filter, motion: control.menus.filterBar)
 }
 
 @MainActor
@@ -134,12 +127,9 @@ final class FilterMenuStory: ComponentStory {
                        covers: ["Menu"])
   private let env: StoryEnvironment
   private let control: MenuControl
-  private var hover = HoverFades()
-  private var forceHover = false
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.filterTray, .filterButtons, .menuPanel, .menuHighlight],
-                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton,
-                           AppTokens.Inks.menuButtonIcon])
+  let swaps = Swaps(glass: [.tray, .pill, .menuPanel, .menuHighlight],
+                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -149,24 +139,24 @@ final class FilterMenuStory: ComponentStory {
   var controls: [StoryControl] {
     [
       .toggle("open", "Open", control.state.menu == .filter, help: "Opens or closes the menu, as a press on the button does."),
-      .toggle("hovered", "Hovered", forceHover, help: "Draws the button as if the pointer were on it. Open, the menu covers it."),
       .button("clear", "Clear filters", help: "Takes every chip away."),
       StoryBackdrop.control(backdrop),
     ]
   }
 
-  var tokens: [Token] { AppTokens.Menu.shared + AppTokens.FilterMenu.all }
-  var parts: [String] { ["filterChip"] }
+  var tokens: [Token] { AppTokens.Menu.shared }
+  var parts: [String] { ["tray", "filterChip"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
   /// Not the pill fade: its pill rests on the button's row rather than fading out.
-  var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } + [AppMotion.hoverFade] }
+  var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } + [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
-    if transition == AppMotion.hoverFade.name {
+    if let fades = fadeDemo(transition, [HitID.filter], { [unowned self] in control.buttons }) {
       return [DemoStep(0) { [unowned self] in
+        // The open menu and the chips take the button's place.
         set("open", to: 0)
         set("clear", to: 1)
-      }] + hoverDemo([HitID.filter]) { [unowned self] in hover.hover($0) }
+      }] + fades
     }
     return [DemoStep(0) { [unowned self] in set("clear", to: 1) }] + control.demo(transition, .filter)
   }
@@ -179,7 +169,6 @@ final class FilterMenuStory: ComponentStory {
   func set(_ key: String, to value: Double) {
     switch key {
     case "open": control.setOpen(.filter, value == 1 && control.state.statuses.count < Doc.Status.filterable.count)
-    case "hovered": forceHover = value == 1
     case "clear": control.apply(.clearStatuses)
     case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
     default: break
@@ -193,18 +182,11 @@ final class FilterMenuStory: ComponentStory {
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
-    drawFilterBar(ctx, control, hover: hover, held: forceHover ? [HitID.filter] : [], at: CGPoint(x: (stage.midX - 180).rounded(), y: (stage.midY - 215).rounded()), stage: stage)
+    drawFilterBar(ctx, control, at: CGPoint(x: (stage.midX - 180).rounded(), y: (stage.midY - 215).rounded()), stage: stage)
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 
-  func pointerMoved(to point: CGPoint?) {
-    hover.hover(filterButton(control, at: point))
-  }
-
-  func advance(dtMs: Double) -> Bool {
-    let fading = hover.advance(dtMs: dtMs)
-    return control.menus.advance(dtMs: dtMs) || fading
-  }
+  func advance(dtMs: Double) -> Bool { control.menus.advance(dtMs: dtMs) }
   func tokensChanged() { control.menus.relayout() }
   func leave() { control.apply(.closeMenu) }
 }
@@ -215,11 +197,9 @@ final class FilterChipStory: ComponentStory {
                        description: "The filters on, each with its ×, and Clear all before them.", covers: ["FilterBar"])
   private let env: StoryEnvironment
   private let control: MenuControl
-  private var hover = HoverFades()
-  private var forceHover = false
   private var backdrop = StoryBackdrop.canvas
-  let swaps = Swaps(glass: [.filterTray, .filterButtons],
-                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear, AppTokens.Inks.chipRemove, AppTokens.Inks.chipAdd])
+  let swaps = Swaps(glass: [.tray, .pill],
+                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear, AppTokens.Inks.chipRemove])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -231,24 +211,29 @@ final class FilterChipStory: ComponentStory {
     [
       .slider("chips", "Chips", Double(control.state.statuses.count), 0...Double(Doc.Status.filterable.count),
               help: "How many filters are on. With none it's the filter button."),
-      .toggle("hovered", "Hovered", forceHover, help: "Draws every × and the + as if the pointer were on them."),
       StoryBackdrop.control(backdrop),
     ]
   }
 
   var tokens: [Token] { AppTokens.FilterChip.all }
+  let states = [AppTokens.States.chipRemove, AppTokens.States.chipClear]
+  var parts: [String] { ["tray"] }
+  var stateSources: [ControlStates] { [control.buttons.states] }
+  /// With no chips there's none of them.
+  func prepare(for style: StateStyle) {
+    if control.state.statuses.isEmpty { set("chips", to: 3) }
+  }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.faint), .strength(P.hairline), .strength(P.group)]
   }
   var styles: [TextToken] { [AppTokens.Text.chip] }
-  var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade, AppMotion.hoverFade] }
+  var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade, AppMotion.hoverFade, AppMotion.pressFade] }
 
   /// Chips coming and going.
   func demo(_ transition: String) -> [DemoStep] {
-    if transition == AppMotion.hoverFade.name {
-      return [DemoStep(0) { [unowned self] in set("chips", to: 3) }]
-        + hoverDemo([HitID.filterClear, HitID.filter]) { [unowned self] in hover.hover($0) }
+    if let fades = fadeDemo(transition, [HitID.filterClear, HitID.filter], { [unowned self] in control.buttons }) {
+      return [DemoStep(0) { [unowned self] in set("chips", to: 3) }] + fades
     }
     return [(0.0, 1), (500, 4), (1200, 2), (1900, 3)].map { at, chips in
       DemoStep(at) { [unowned self] in set("chips", to: Double(chips)) }
@@ -260,7 +245,6 @@ final class FilterChipStory: ComponentStory {
     case "chips":
       while control.state.statuses.count > Int(value) { control.apply(.removeStatus(control.state.statuses.last!)) }
       for status in Doc.Status.filterable where control.state.statuses.count < Int(value) { control.apply(.addStatus(status)) }
-    case "hovered": forceHover = value == 1
     case "behind": backdrop = StoryBackdrop(rawValue: Int(value)) ?? .canvas
     default: break
     }
@@ -269,19 +253,11 @@ final class FilterChipStory: ComponentStory {
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     backdrop.draw(ctx, stage, env)
     let width = control.menus.filterBar.width
-    let held = forceHover ? [HitID.filter] + control.state.statuses.map(HitID.filterRemove) : []
-    drawFilterBar(ctx, control, hover: hover, held: Set(held), at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - PageLayout.controlHeight / 2).rounded()), stage: stage)
+    drawFilterBar(ctx, control, at: CGPoint(x: (stage.midX - width / 2).rounded(), y: (stage.midY - PageLayout.controlHeight / 2).rounded()), stage: stage)
     control.menus.draw(in: ctx, control.state, clip: stage)
   }
 
-  func pointerMoved(to point: CGPoint?) {
-    hover.hover(filterButton(control, at: point))
-  }
-
-  func advance(dtMs: Double) -> Bool {
-    let fading = hover.advance(dtMs: dtMs)
-    return control.menus.advance(dtMs: dtMs) || fading
-  }
+  func advance(dtMs: Double) -> Bool { control.menus.advance(dtMs: dtMs) }
   func tokensChanged() { control.menus.relayout() }
   func leave() { control.apply(.closeMenu) }
 }
@@ -315,6 +291,10 @@ final class RowMenuStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.Menu.rowOnly }
+  /// Every menu's rows, the filter's and ⌘ Actions' too.
+  let states = [AppTokens.States.menuRow]
+  var stateSources: [ControlStates] { [control.buttons.states] }
+  func prepare(for style: StateStyle) { set("open", to: 1) }
   var parts: [String] { ["filterMenu", "docRow"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu] }
@@ -360,9 +340,8 @@ final class CommandsStory: ComponentStory {
   private let control: MenuControl
   private var bar = SelectionBarMotion()
   private var layout: SelectionBarLayout?
-  private var hover = HoverFades()
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.selectionBar, .selectionButtons, .menuPanel, .menuHighlight],
+  let swaps = Swaps(glass: [.selectionBar, .pill, .menuPanel, .menuHighlight],
                     inks: [AppTokens.Inks.commandsHeading])
   /// × and Clear selection leave the bar where it is (on a view's canvas, which is there
   /// to look at it).
@@ -397,11 +376,11 @@ final class CommandsStory: ComponentStory {
   var parts: [String] { ["filterMenu", "selectionBar"] }
   var paints: [Paint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
-  var motions: [MotionPreset] { menuMotions + [AppMotion.hoverFade] }
+  var motions: [MotionPreset] { menuMotions + [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
-    guard transition == AppMotion.hoverFade.name else { return control.demo(transition, .commands) }
-    return [DemoStep(0) { [unowned self] in set("open", to: 0) }]
-      + hoverDemo([HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]) { [unowned self] in hover.hover($0) }
+    let ids = [HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]
+    guard let fades = fadeDemo(transition, ids, { [unowned self] in control.buttons }) else { return control.demo(transition, .commands) }
+    return [DemoStep(0) { [unowned self] in set("open", to: 0) }] + fades
   }
   var note: String? { control.last }
 
@@ -431,29 +410,18 @@ final class CommandsStory: ComponentStory {
     control.places = Menus.Places(area: CGRect(x: stage.minX, y: stage.minY, width: stage.width, height: foot - stage.minY),
                                   bar: control.state.selected.isEmpty ? nil : layout)
     if let layout, !control.menus.coversSelectionBar {
-      SelectionBarScene(layout: layout, count: bar.count, opacity: bar.opacity, offsetY: bar.offsetY, scale: bar.scale,
-                        hover: hover, appearance: env.appearance, controls: control.buttons).draw(in: ctx)
+      SelectionBarScene(layout: layout, opacity: bar.opacity, offsetY: bar.offsetY, scale: bar.scale,
+                        appearance: env.appearance, controls: control.buttons).draw(in: ctx)
     }
     control.menus.draw(in: ctx, control.state, clip: stage) { layout, opacity in
-      SelectionBarScene(layout: layout, count: bar.count, opacity: opacity, offsetY: 0, scale: 1, hover: hover,
-                        appearance: env.appearance, isOnPalette: true).draw(in: ctx)
+      SelectionBarScene(layout: layout, opacity: opacity, offsetY: 0, scale: 1,
+                        appearance: env.appearance, isOnPalette: true, controls: control.buttons).draw(in: ctx)
     }
-  }
-
-  private func button(at point: CGPoint?) -> String? {
-    guard let layout, let point, control.state.menu == nil else { return nil }
-    return [(HitID.selectionActions, layout.actions), (HitID.selectionAgent, layout.agent), (HitID.selectionClear, layout.clear)]
-      .first { $0.1.contains(point) }?.0
-  }
-
-  func pointerMoved(to point: CGPoint?) {
-    hover.hover(button(at: point))
   }
 
   func scroll(by dy: CGFloat) -> Bool { control.state.menu == .commands && control.menus.scroll(by: dy) }
   func advance(dtMs: Double) -> Bool {
-    var moving = hover.advance(dtMs: dtMs)
-    moving = bar.advance(dtMs: dtMs) || moving
+    let moving = bar.advance(dtMs: dtMs)
     return control.menus.advance(dtMs: dtMs) || moving
   }
   func tokensChanged() { control.menus.relayout() }

@@ -193,26 +193,17 @@ extension GlassPreset: Codable {
 /// Every piece of glass the app draws. Which preset each is drawn in is set in its component's
 /// story, and starts as `defaultPreset`.
 public enum GlassSurface: String, CaseIterable, Sendable {
-  case periodPanel, periodList, periodPill, dateTray, dateButtons, pagerTray, pagerButtons, filterTray, filterButtons
-  case layoutTray, layoutIndicator, searchField
-  case selectionBar, selectionButtons, menuPanel, menuHighlight, heatmapTooltip
+  /// The house under every row of elements, and every pill on one.
+  case tray, pill
+  case periodList
+  case selectionBar, menuPanel, menuHighlight, heatmapTooltip
 
   public var label: String {
     switch self {
-    case .periodPanel: "Trigger, closed"
-    case .periodList: "Trigger, open"
-    case .periodPill: "Unit pill"
-    case .dateTray: "Date tray"
-    case .dateButtons: "Date pills"
-    case .pagerTray: "Pager tray"
-    case .filterTray: "Filter tray"
-    case .layoutTray: "Layout tray"
-    case .pagerButtons: "Pager buttons"
-    case .filterButtons: "Filter button and chips"
-    case .layoutIndicator: "Layout indicator"
-    case .searchField: "Search field"
+    case .tray: "Trays"
+    case .pill: "Pills"
+    case .periodList: "Period list"
     case .selectionBar: "Selection bar"
-    case .selectionButtons: "Selection buttons"
     case .menuPanel: "Menu panel"
     case .menuHighlight: "Menu highlight"
     case .heatmapTooltip: "Tooltip"
@@ -221,9 +212,9 @@ public enum GlassSurface: String, CaseIterable, Sendable {
 
   public var defaultPreset: String {
     switch self {
-    case .periodPanel, .dateTray, .pagerTray, .filterTray, .layoutTray, .searchField: GlassPreset.house.id
+    case .tray: GlassPreset.house.id
     case .periodList, .selectionBar, .menuPanel, .heatmapTooltip: GlassPreset.floating.id
-    case .periodPill, .dateButtons, .pagerButtons, .filterButtons, .layoutIndicator, .selectionButtons, .menuHighlight: GlassPreset.pill.id
+    case .pill, .menuHighlight: GlassPreset.pill.id
     }
   }
 

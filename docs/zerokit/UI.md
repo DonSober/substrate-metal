@@ -78,6 +78,8 @@ func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
 ```
 
 - Nesting `part` calls nests the tree: events pass outward through it, and VoiceOver reads it.
+- For a row or a column, let a `Box` work the frames out: each thing brings its size and padding, and `place` gives its
+  frame. Swap one and the rest move over.
 - `clip` applies to a part and everything in it. Render a popup outside the clip, with a higher `z`.
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
 - `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
@@ -131,6 +133,27 @@ ui.part(popup.part(\.content), frame: place.frame, z: 200) { look in
 }
 ```
 
+`look.state` has them together, with whether the part is on, disabled, busy or invalid (`PartState`). It's what
+the part is doing, never a look. `value` works out any number from it, so every control agrees on which state wins:
+
+```swift
+let shade = look.state.value(rest: 0) { phase in  // nil: this phase leaves it alone
+  switch phase {
+  case .on, .hover: 0.05
+  case .pressed: 0.1
+  default: nil
+  }
+}
+```
+
+Being on or disabled changes where it starts; hover, then press, then focus move it from there. A disabled part answers
+to none of the three.
+
+- `ui.state(of: PartRef(id, "root"))` gives it before the part is rendered, for what several share, like glass.
+- `ui.hold(.hover, on: ref)` keeps a part looking hovered whatever the pointer does, and `ui.hold(nil, on: ref)` lets
+  go. It's for playgrounds and snapshots; the part still takes input.
+- `ui.animation` gives hover, press and focus an animation of the page's own in place of `ui.motion`'s, and `ui.pace` a
+  speed for each part.
 - Only a value that's read is animated, and frames stop once it has arrived.
 - Popups and toasts come and go at once unless their options give a duration. An exit duration is also
   what keeps one rendered while it leaves.

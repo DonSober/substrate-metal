@@ -223,6 +223,9 @@ final class CheckboxStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.checkbox, AppTokens.DocRow.checkboxRadius] }
+  let states = [AppTokens.States.checkbox]
+  var stateSources: [ControlStates] { [buttons.states] }
+  func prepare(for style: StateStyle) { set("shown", to: 1) }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -232,7 +235,7 @@ final class CheckboxStory: ComponentStory {
     ]
   }
   private lazy var buttons = env.pageControls(info.id) { [unowned self] _ in set("checked", to: checked ? 0 : 1) }
-  var motions: [MotionPreset] { [AppMotion.rowHoverFade] }
+  var motions: [MotionPreset] { [AppMotion.rowHoverFade, AppMotion.hoverFade, AppMotion.pressFade] }
 
   func set(_ key: String, to value: Double) {
     if key == "checked" { checked = value == 1 } else { shown = value == 1 }
@@ -242,7 +245,8 @@ final class CheckboxStory: ComponentStory {
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let size = DocTableMetrics.checkbox
     box = CGRect(x: (stage.midX - size / 2).rounded(), y: (stage.midY - size / 2).rounded(), width: size, height: size)
-    RowParts.checkbox(ctx, box, isChecked: checked, fill: fades.progress("checked"), opacity: fades.progress("shown"))
+    RowParts.checkbox(ctx, box, isChecked: checked, fill: fades.progress("checked"), AppTokens.States.checkbox.look(buttons, "box"),
+                      opacity: fades.progress("shown"))
     buttons.checkbox(ctx, id: "box", frame: box, label: "Checkbox", isChecked: checked)
   }
   func advance(dtMs: Double) -> Bool { fades.advance(dtMs: dtMs) }

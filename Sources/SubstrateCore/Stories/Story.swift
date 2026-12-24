@@ -130,10 +130,28 @@ struct DemoStep {
   }
 }
 
-/// The pointer going over buttons, by hit id, and off again: what plays the fade behind small hovers.
+/// The pointer going over controls, by hit id, and off again, or pressing each: what plays the fades of
+/// hovers and presses. Nil for any other transition.
 @MainActor
-func hoverDemo(_ ids: [String], _ hover: @escaping @MainActor (String?) -> Void) -> [DemoStep] {
-  (ids + [nil]).enumerated().map { i, id in DemoStep(400 + Double(i) * 700) { hover(id) } }
+func fadeDemo(_ transition: String, _ ids: [String], _ controls: @escaping @MainActor () -> PageControls) -> [DemoStep]? {
+  switch transition {
+  case AppMotion.hoverFade.name:
+    return (ids + [nil]).enumerated().map { i, id in DemoStep(400 + Double(i) * 700) { controls().point(at: id) } }
+  case AppMotion.pressFade.name:
+    return ids.enumerated().flatMap { i, id in
+      let at = 400 + Double(i) * 900
+      return [DemoStep(at) { controls().point(at: id) }, DemoStep(at + 300) { controls().point(at: id, .pressed) },
+              DemoStep(at + 600) { controls().point(at: id) }]
+    } + [DemoStep(400 + Double(ids.count) * 900) { controls().point(at: nil) }]
+  default: return nil
+  }
+}
+
+/// What a story's States folder has picked: one of its controls, and the state that control is held in, or
+/// nil while it answers to the pointer.
+struct StatePick: Equatable {
+  var style: String
+  var phase: PartPhase?
 }
 
 /// A page of the component browser: usually one component on its own, drawn by the app's own code.
@@ -155,6 +173,12 @@ protocol ComponentStory: AnyObject {
   var styles: [TextToken] { get }
   /// The transitions it plays.
   var motions: [MotionPreset] { get }
+  /// The controls it's the home of, whose looks its panel tunes state by state.
+  var states: [StateStyle] { get }
+  /// Where the state of those controls comes from, for the panel to hold one in a state.
+  var stateSources: [ControlStates] { get }
+  /// A state was picked: brings the control into view, if it's somewhere that opens.
+  func prepare(for style: StateStyle)
   /// The stories of the components inside it, by id, where their own values are tuned.
   var parts: [String] { get }
   /// A quiet line under the stage.
@@ -234,6 +258,9 @@ extension ComponentStory {
   var paints: [Paint] { [] }
   var styles: [TextToken] { [] }
   var motions: [MotionPreset] { [] }
+  var states: [StateStyle] { [] }
+  var stateSources: [ControlStates] { [] }
+  func prepare(for style: StateStyle) {}
   var parts: [String] { [] }
   var note: String? { nil }
   var swaps: Swaps { Swaps() }

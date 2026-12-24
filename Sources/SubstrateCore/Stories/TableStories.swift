@@ -13,7 +13,6 @@ final class StoryTable {
   private var motion = TableMotion()
   private var rowShown = Fades(RowHover.fade)
   private var rowChecked = Fades(RowHover.fade)
-  private var buttonHover = HoverFades()
   private var widths: (ids: Set<String>, content: [DocColumn: CGFloat])?
 
   /// The invoices, in the group's own order.
@@ -36,7 +35,7 @@ final class StoryTable {
   /// The rows changed under the pointer: no row shows the hover until it moves.
   private var isHoverHeld = false
 
-  private lazy var controls = env.pageControls(story) { [unowned self] id in
+  private(set) lazy var controls = env.pageControls(story) { [unowned self] id in
     if let action = InputMap.action(forHit: id) { apply(action) }
   }
   private let story: String
@@ -80,10 +79,7 @@ final class StoryTable {
     return CGPoint(x: row.midX, y: row.midY)
   }
 
-  /// The middle of the button under the rows, if one shows.
-  var morePoint: CGPoint? {
-    frame.more.flatMap { bar in more.boxes(in: bar, slot: Self.slot).first }.map { CGPoint(x: $0.box.midX, y: $0.box.midY) }
-  }
+  static let moreID = HitID.more(slot)
 
   func showMore() { apply(.showMore(Self.slot)) }
 
@@ -256,14 +252,6 @@ final class StoryTable {
         rowShown.set(doc.id, on: doc.id == motion.hover.row || state.isSelecting, reduceMotion: reduce)
       }
     }
-    buttonHover.hover(point.flatMap(button))
-  }
-
-  private func button(at point: CGPoint) -> String? {
-    if let i = shown.indices.first(where: { DocTableScene.menuButton(in: frame.row($0)).contains(point) }) {
-      return HitID.rowMenu(Self.slot, shown[i].id)
-    }
-    return frame.more.flatMap { bar in more.boxes(in: bar, slot: Self.slot).first { $0.box.contains(point) }?.id }
   }
 
   // MARK: Input
@@ -320,7 +308,7 @@ final class StoryTable {
                          slot: Self.slot)
     motion.draw(in: ctx, TableMotion.Content(
       group: group, shown: shown, sort: sort, more: more, rowShown: rowShown, rowChecked: rowChecked,
-      selected: state.selected, buttonHover: { [buttonHover] in buttonHover.progress($0) }, days: env.days,
+      selected: state.selected, days: env.days,
       avatars: env.avatars), frame: frame, clip: stage, part: part, controls: controls)
   }
 
@@ -368,7 +356,6 @@ final class StoryTable {
     }
     moving = motion.advanceMorphs(dtMs: dtMs) || moving
     moving = motion.advanceHeader(dtMs: dtMs) || moving
-    moving = buttonHover.advance(dtMs: dtMs) || moving
     moving = rowShown.advance(dtMs: dtMs) || moving
     return rowChecked.advance(dtMs: dtMs) || moving
   }
@@ -503,6 +490,8 @@ final class TableHeaderStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.TableHeader.all }
+  let states = [AppTokens.States.headerLabel]
+  var stateSources: [ControlStates] { [table.controls.states] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -586,23 +575,29 @@ final class DocTableStory: ComponentStory {
 
   /// The gap below it takes another table to see, so Shape and space tunes it.
   var tokens: [Token] { [AppTokens.SectionHeader.gapBelow] + AppTokens.DocTable.all.filter { $0 != AppTokens.DocTable.gapBelow } }
+  let states = [AppTokens.States.more]
+  var stateSources: [ControlStates] { [table.controls.states] }
+  /// Show more shows while there are rows to come.
+  func prepare(for style: StateStyle) {
+    if table.shownCount >= table.docs.count { set("limit", to: 1) }
+  }
   var parts: [String] { ["sectionHeader", "tableHeader", "docRow"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
-      .strength(P.stripe), .strength(P.rowHover), .strength(P.divider), .strength(P.hairline),
+      .strength(P.stripe), .strength(P.divider), .strength(P.hairline),
       .strength(P.secondary),
       .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
       .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
-      .strength(P.rowButton), .strength(P.moreHover), .strength(P.muted), .strength(P.ringTrack),
+      .strength(P.muted), .strength(P.ringTrack),
       .strength(P.headingDivider),
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.more] }
   var motions: [MotionPreset] {
     [AppMotion.rowBatch, AppMotion.sectionFold, AppMotion.columnSettle, AppMotion.columnSettleResize, AppMotion.rowHoverGlide,
-     AppMotion.rowHoverFade, AppMotion.hoverFade]
+     AppMotion.rowHoverFade, AppMotion.hoverFade, AppMotion.pressFade]
   }
 
   private func step(_ at: Double, _ key: String, _ value: Double) -> DemoStep {
@@ -611,14 +606,11 @@ final class DocTableStory: ComponentStory {
 
   func demo(_ transition: String) -> [DemoStep] {
     let start = [step(0, "status", 0), step(0, "rows", 6), step(0, "limit", 3), step(0, "width", 640), step(0, "open", 1)]
+    if let fades = fadeDemo(transition, [StoryTable.moreID], { [unowned self] in table.controls }) { return start + fades }
     switch transition {
     case AppMotion.rowBatch.name:
       let more = DemoStep(400) { [unowned self] in table.showMore() }
       return start + [more, step(1800, "rows", 3), step(2900, "rows", 6)]
-    case AppMotion.hoverFade.name:
-      return start + [(400.0, true), (1100, false), (1800, true), (2500, false)].map { at, on in
-        DemoStep(at) { [unowned self] in pointerMoved(to: on ? table.morePoint : nil) }
-      }
     case AppMotion.sectionFold.name:
       return start + [step(400, "open", 0), step(1600, "open", 1)]
     case AppMotion.columnSettle.name:
@@ -740,7 +732,7 @@ final class MorphingTableStory: ComponentStory {
   var parts: [String] { ["docTable"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
-    return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe), .strength(P.rowHover),
+    return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe),
             .color(P.avatarFill), .strength(P.avatarRing), .strength(P.ringTrack), .strength(P.headingDivider)]
   }
   var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.number, AppTokens.Text.secondary, AppTokens.Text.inline] }

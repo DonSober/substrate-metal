@@ -1,25 +1,44 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// Draws the period select (`playground/glass-select.tsx`) from its motion.
 ///
 /// Two glass surfaces throughout: the shell is a house, the trigger's face and the highlighted row
 /// a pill on it (`GlassPreset`), in the same materials closed, moving and open. At rest (closed,
-/// nothing moving) it is the period bar's trigger group. Open, or on its way, it floats over the
+/// nothing moving) it is one of the period bar's trays. Open, or on its way, it floats over the
 /// page with a shadow under it, the rows clipped to it and drawn on `.overlay` so the glass doesn't
 /// cover them. With web buttons the closed surfaces are the bar's own tray and pill.
 @MainActor
 struct PeriodSelectScene {
-  /// The trigger group at rest: the bar's left end, as wide as the bar's (springing) trigger width.
-  let origin: CGRect
-  /// The closed pill's width (`PeriodBarWidths.triggerPill`).
-  let closedPill: CGFloat
   let motion: PeriodSelectMotion
   let appearance: Appearance
   var controls: PageControls?
+  /// Closed: where its tray is, and the pill and the caret in it. The list opens out of these.
+  private let origin: CGRect
+  private let closedPill: CGRect
+  private let closedCaret: CGRect
 
   private typealias M = PeriodSelectMetrics
   private typealias B = PeriodBarMetrics
+
+  /// `width`: the unit's pill's, which the bar springs.
+  init(at point: CGPoint, width: CGFloat, motion: PeriodSelectMotion, appearance: Appearance, controls: PageControls? = nil) {
+    self.motion = motion
+    self.appearance = appearance
+    self.controls = controls
+    let tray = Self.trigger(width: width)
+    origin = CGRect(origin: point, size: tray.size)
+    let placed = tray.place(in: origin)
+    closedPill = placed.frame(HitID.periodTrigger)
+    closedCaret = placed.last?.frame ?? .zero
+  }
+
+  /// Closed: the unit on a pill, and a caret. The whole tray is the button.
+  static func trigger(width: CGFloat, unit: @escaping @MainActor (Pen) -> Void = { _ in },
+                      caret: @escaping @MainActor (Pen) -> Void = { _ in }) -> Tray {
+    Tray([Box.pill(inner: 0, id: HitID.periodTrigger, unit).sized(width: .fixed(width)), .slot(caret)])
+  }
 
   /// The shell, where it is this frame.
   var shell: CGRect {
@@ -46,15 +65,14 @@ struct PeriodSelectScene {
   private func pill(in shell: CGRect) -> CGRect {
     let open = M.openWidth - 2 * B.inset
     return CGRect(x: shell.minX + B.inset, y: shell.minY + B.inset + motion.pillOffsetY,
-                  width: closedPill + (open - closedPill) * motion.widen, height: M.rowHeight)
+                  width: closedPill.width + (open - closedPill.width) * motion.widen, height: M.rowHeight)
   }
 
-  /// The caret/check slot: the trigger's trailing 26 pt closed, the selected row's open.
+  /// The caret/check slot: at the tray's end closed, the selected row's open.
   private func iconSlot(in shell: CGRect) -> CGRect {
-    let closedX = origin.width - B.inset - B.chevronWidth
-    let openX = M.openWidth - B.inset - M.rowPaddingRight - B.chevronWidth
-    return CGRect(x: shell.minX + closedX + (openX - closedX) * motion.widen,
-                  y: shell.minY + B.inset + motion.iconOffsetY + (M.rowHeight - B.chevronWidth) / 2, width: B.chevronWidth, height: B.chevronWidth)
+    let closedX = closedCaret.minX - origin.minX, openX = M.openWidth - B.inset - M.rowPaddingRight - closedCaret.width
+    return CGRect(x: shell.minX + closedX + (openX - closedX) * motion.widen, y: shell.minY + B.inset + motion.iconOffsetY,
+                  width: closedCaret.width, height: closedCaret.height)
   }
 
   /// The trigger's ink at half opacity over the canvas, made opaque: the stroke's segments
@@ -70,28 +88,30 @@ struct PeriodSelectScene {
     ctx.addPolyline(points, widthPt: M.iconStroke, color: Self.iconInk, layer: layer)
   }
 
-  private func drawLabel(_ ctx: RenderContext, _ index: Int, in row: CGRect, layer: RenderLayer) {
+  /// `trigger`: how the closed pill looks now, `closed` how much of it is left.
+  private func drawLabel(_ ctx: RenderContext, _ index: Int, in row: CGRect, trigger: StateLook, closed: Float, layer: RenderLayer) {
     let opacity = motion.opacity(index)
     guard opacity > 0.002 else { return }
-    let color = Theme.mix(AppTokens.Inks.periodRow.color, Theme.ink, motion.ink(index))
-    Chrome.label(ctx, PeriodKind.allCases[index].title, x: row.minX + B.triggerPillPadding + B.triggerTextPadding,
-                 in: row, color: color, opacity: opacity, layer: layer)
+    let kind = PeriodKind.allCases[index], hover = motion.ink(index)
+    let look = AppTokens.States.periodRow.look(controls?.periodRow(kind, hover: hover) ?? PartState(hover: hover))
+    if motion.isOpen { Chrome.wash(ctx, row, radius: row.height / 2, look, opacity: opacity, layer: layer) }
+    var ink = look.ink, size: Float = 1
+    if index == motion.selected {
+      // The closed pill's look, for as much of it as is left: its label is this one. One darkens as the
+      // other lets go, so they add up.
+      ink = min(1, ink + (trigger.ink - AppTokens.Inks.pill.alpha) * closed)
+      size += (trigger.size - 1) * closed
+    }
+    ctx.withScale(size, pivotPt: CGPoint(x: row.minX + closedPill.width / 2, y: row.midY)) {
+      Chrome.label(ctx, kind.title, x: row.minX + AppTokens.Pill.padding.cg, in: row, color: Theme.ink(ink), opacity: opacity, layer: layer)
+    }
   }
 
-  /// Closed and still: the bar's trigger group.
+  /// Closed and still: a tray in the bar.
   func drawAtRest(in ctx: RenderContext) {
-    let shell = self.shell
-    let layer: RenderLayer
-    switch appearance.buttons {
-    case .glass:
-      Chrome.glass(ctx, shell, style: GlassSurface.periodPanel.style)
-      layer = Chrome.glassFaces(ctx, [pill(in: shell)], surface: .periodPill, onHouse: true)
-    case .web:
-      Chrome.tray(ctx, shell)
-      layer = Chrome.buttonFace(ctx, pill(in: shell), surface: .web, glass: .periodPill)
-    }
-    drawLabel(ctx, motion.selected, in: row(motion.selected, in: shell), layer: layer)
-    drawIcon(ctx, in: iconSlot(in: shell), layer: layer)
+    let unit = PeriodKind.allCases[motion.selected].title, shown = motion.opacity(motion.selected)
+    Self.trigger(width: closedPill.width) { $0.text(unit, leads: true, opacity: shown) } caret: { drawIcon($0.ctx, in: $0.frame, layer: $0.layer) }
+      .draw(ctx, in: origin, appearance.buttons, controls: controls)
     registerControls(ctx, shell)
   }
 
@@ -106,7 +126,7 @@ struct PeriodSelectScene {
       // Opening morphs the closed panel's preset into the open one's, shadows and all.
       switch appearance.buttons {
       case .glass:
-        Chrome.glass(ctx, shell, style: .mix(GlassSurface.periodPanel.style, GlassSurface.periodList.style, open),
+        Chrome.glass(ctx, shell, style: .mix(GlassSurface.tray.style, GlassSurface.periodList.style, open),
                      layer: glass)
       case .web:
         Chrome.glass(ctx, shell, style: GlassSurface.periodList.style, opacity: open, layer: glass)
@@ -116,12 +136,14 @@ struct PeriodSelectScene {
         let pill = pill(in: shell)
         switch appearance.buttons {
         case .glass:
-          Chrome.glassFaces(ctx, [pill], surface: .periodPill, onHouse: true, layer: glass)
+          Chrome.glassFaces(ctx, [pill], surface: .pill, onHouse: true, layer: glass)
         case .web:
           Chrome.pill(ctx, pill, layer: .overlay)
         }
+        let trigger = AppTokens.States.pill.look(controls, HitID.periodTrigger)
+        Chrome.wash(ctx, pill, radius: pill.height / 2, trigger, opacity: 1 - open, layer: .overlay)
         for index in 0..<motion.count {
-          drawLabel(ctx, index, in: row(index, in: shell), layer: .overlay)
+          drawLabel(ctx, index, in: row(index, in: shell), trigger: trigger, closed: 1 - open, layer: .overlay)
         }
         drawIcon(ctx, in: iconSlot(in: shell), layer: .overlay)
       }

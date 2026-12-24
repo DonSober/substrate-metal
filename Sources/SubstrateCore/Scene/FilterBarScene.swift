@@ -1,5 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// The toolbar's filter button (`.filter-button`), or the chips it turns into once a filter is on
 /// (`.filter-chips`): Clear all, a chip for each filter with its ×, and + for another.
@@ -10,39 +11,61 @@ struct FilterBarScene {
 
   let bar: CGRect
   let motion: FilterBarMotion
-  let hover: HoverFades
   let appearance: Appearance
   let layer: RenderLayer
   /// 0 … 1 as its menu covers the button that opened it.
   var covered: Float = 0
   var controls: PageControls?
-  /// Buttons drawn as if the pointer were on them, for the stories.
-  var held: Set<String> = []
   /// The filter menu's button. Open, the menu draws it as its first row.
   var menuButton: ((CGRect, String) -> Void)?
 
-  private func lit(_ id: String) -> Float { held.contains(id) ? 1 : hover.progress(id) }
+  // MARK: What's in it
+
+  nonisolated static var button: Tray { Tray([.pill(.filter, id: HitID.filter)]) }
+
+  /// The chips at rest: Clear all, the chips and +.
+  nonisolated static func chips(_ statuses: [Doc.Status], hasAdd: Bool, _ measurer: TextMeasuring) -> Tray {
+    Tray([clear, .group(statuses.map { chip($0, measurer) })] + (hasAdd ? [add] : []))
+  }
+
+  nonisolated private static var clear: Box<Element> {
+    .slot(id: HitID.filterClear, style: AppTokens.States.chipClear) { pen in
+      pen.ctx.draw(.clearFilters, center: CGPoint(x: pen.frame.midX, y: pen.frame.midY),
+                   color: Theme.mix(Theme.ink(pen.look.ink), AppTokens.Palette.clear.value, pen.look.tint), opacity: pen.opacity, layer: pen.layer)
+    }
+  }
+
+  nonisolated private static var add: Box<Element> { .slot(id: HitID.filter, style: AppTokens.States.quiet) { $0.icon(.plus) } }
+
+  /// A pill of its own kind: a × you can press, then the filter's name.
+  nonisolated private static func chip(_ status: Doc.Status, _ measurer: TextMeasuring) -> Box<Element> {
+    let style = AppTokens.Text.chip.value, name = status.filterLabel
+    let remove = Element(id: HitID.filterRemove(status), style: AppTokens.States.chipRemove) { pen in
+      pen.ctx.draw(.closeTiny, center: CGPoint(x: pen.frame.maxX - T.remove.cg / 2 + 0.5, y: pen.frame.midY), color: Theme.ink,
+                   opacity: pen.look.ink * pen.opacity, layer: pen.layer)
+    }
+    let label = Element { pen in
+      pen.text(name, style, x: pen.frame.minX + T.labelInset.cg, ink: AppTokens.Inks.chipName.alpha)
+    }
+    return Box(.row, [
+      // The × reaches the pill's end, so there's more of it to press.
+      Box(remove, size: CGSize(width: T.remove.cg, height: 0)).padding(leading: T.padding.cg).sized(height: .fill),
+      Box(label, size: CGSize(width: snapWidth(style.width(name, measurer)), height: 0)).padding(x: T.labelInset.cg).sized(height: .fill),
+    ], in: Element(id: chipID(status), isRaised: true)).padding(trailing: T.padding.cg).sized(height: .fixed(M.pillHeight))
+  }
+
+  nonisolated static func chipID(_ status: Doc.Status) -> String { "\(HitID.filterRemove(status)).chip" }
 
   /// The house the menu grows out of: the whole button, or the bar's end with +.
   static func menuOrigin(_ bar: CGRect, filtering: Bool) -> CGRect {
-    let width = FilterBarMotion.addWidth + 2 * M.inset
+    let width = Tray([add]).size.width
     return filtering ? CGRect(x: bar.maxX - width, y: bar.minY, width: width, height: bar.height) : bar
   }
 
-  /// The hit id of the bar's button at `point`, for the stories (the page reads its hit regions).
-  static func button(at point: CGPoint, bar: CGRect, motion: FilterBarMotion) -> String? {
-    guard bar.contains(point) else { return nil }
-    if motion.statuses.isEmpty { return HitID.filter }
-    let x = point.x - bar.minX
-    if x < M.inset + T.clear.cg { return HitID.filterClear }
-    if let chip = motion.chips.first(where: {
-      !$0.isLeaving && ($0.offsetX...$0.offsetX + T.padding.cg + T.remove.cg).contains(x)
-    }) { return HitID.filterRemove(chip.status) }
-    return motion.statuses.count < Doc.Status.filterable.count && x > bar.width - M.inset - FilterBarMotion.addWidth ? HitID.filter : nil
-  }
+  // MARK: Drawing
 
   func draw(in ctx: RenderContext) {
-    Chrome.tray(ctx, bar, surface: appearance.buttons, glass: .filterTray, layer: layer)
+    Tray.Kind.standard.house(ctx, bar, appearance.buttons, layer: layer)
     let chips = motion.chipsShown
     if chips < 1 { drawButton(ctx, opacity: 1 - chips) }
     guard chips > 0 else {
@@ -57,11 +80,11 @@ struct FilterBarScene {
   }
 
   private func drawButton(_ ctx: RenderContext, opacity: Float) {
-    let face = CGRect(x: bar.minX + M.inset, y: bar.minY + M.pillTop, width: PageLayout.filterButtonWidth - 2 * M.inset, height: M.pillHeight)
-    let iconLayer = Chrome.buttonFace(ctx, face, surface: appearance.buttons, glass: .filterButtons,
-                                     opacity: opacity, layer: layer)
-    ctx.draw(.filter, center: CGPoint(x: face.midX, y: face.midY), color: Theme.ink,
-             opacity: AppTokens.Inks.menuButtonIcon.alpha(hover: lit(HitID.filter), by: AppTokens.FilterMenu.buttonHoverInk) * opacity * (1 - covered), layer: iconLayer)
+    let tray = Self.button
+    var placed = tray.place(in: CGRect(origin: bar.origin, size: tray.size))
+    // The menu opening over it draws its icon.
+    for i in placed.indices { placed[i].element.shown = 1 - covered }
+    Tray.draw(ctx, placed, appearance.buttons, opacity: opacity, layer: layer, controls: controls)
     if motion.statuses.isEmpty { filter(ctx, bar, "Filter by status") }
   }
 
@@ -80,47 +103,22 @@ struct FilterBarScene {
                   fill: SIMD4(red.x, red.y, red.z, wash), fillBottom: SIMD4(red.x, red.y, red.z, 0), gradientAxis: 1,
                   opacity: shown, layer: layer)
     }
-    func face(_ chip: FilterBarMotion.Chip) -> CGRect {
-      CGRect(x: bar.minX + chip.offsetX, y: bar.minY + M.pillTop, width: chip.width, height: M.pillHeight)
-    }
-    var content = layer
-    switch appearance.buttons {
-    case .glass:
-      // Chips at rest share one piece of glass; one coming or going has its own opacity.
-      let solid = motion.chips.filter { $0.opacity >= 1 }, fading = motion.chips.filter { $0.opacity < 1 }
-      if !solid.isEmpty { Chrome.glassFaces(ctx, solid.map(face), surface: .filterButtons, onHouse: true, opacity: shown) }
-      for chip in fading { Chrome.glassFaces(ctx, [face(chip)], surface: .filterButtons, onHouse: true, opacity: shown * chip.opacity) }
-      content = .glassChrome
-    case .web:
-      for chip in motion.chips { Chrome.pill(ctx, face(chip), opacity: shown * chip.opacity, layer: layer) }
-    }
-
-    let midY = bar.midY
-    let clear = CGRect(x: bar.minX + M.inset, y: bar.minY + M.pillTop, width: T.clear.cg, height: M.pillHeight)
-    ctx.draw(.clearFilters, center: CGPoint(x: clear.midX, y: midY),
-             color: Theme.mix(AppTokens.Inks.chipClear.color, red, hover.progress(HitID.filterClear)), opacity: shown, layer: content)
-
-    let style = AppTokens.Text.chip.value
-    for chip in motion.chips {
-      let rect = face(chip), id = HitID.filterRemove(chip.status), opacity = shown * chip.opacity
-      let remove = CGRect(x: rect.minX, y: rect.minY, width: T.padding.cg + T.remove.cg, height: rect.height)
-      ctx.draw(.closeTiny, center: CGPoint(x: rect.minX + T.padding.cg + T.remove.cg / 2 + 0.5, y: midY), color: Theme.ink,
-               opacity: opacity * AppTokens.Inks.chipRemove.alpha(hover: lit(id), by: T.removeHoverInk), layer: content)
-      ctx.drawText(chip.status.filterLabel, xPt: Float(remove.maxX + T.labelInset.cg),
-                   yPt: Float(style.top(centringCapsOn: midY, scale: CGFloat(ctx.scale))), role: style.role, sizePt: style.size,
-                   color: AppTokens.Inks.chipName.color, opacity: opacity, layer: content, features: style.features)
-      if !chip.isLeaving, !motion.statuses.isEmpty {
-        Chrome.button(ctx, controls, id: id, rect: remove, label: "Remove \(chip.status.filterLabel) filter")
+    // Clear all and + keep to the bar's ends as it changes width; the chips are on their way between them.
+    let isOn = !motion.statuses.isEmpty
+    let ends = Tray([Self.clear.with { $0.label = isOn ? "Clear all filters" : nil }, .space,
+                     Self.add.with { $0.shown = motion.addShown * (1 - covered) }]).place(in: bar)
+    let chips = motion.chips.flatMap { chip in
+      let frame = CGRect(x: bar.minX + chip.offsetX, y: bar.minY + M.pillTop, width: chip.width, height: M.pillHeight)
+      return Self.chip(chip.status, ctx.atlas).placed(in: frame).map { placed in
+        var placed = placed
+        placed.element.opacity = chip.opacity
+        if placed.element.id == HitID.filterRemove(chip.status), isOn, !chip.isLeaving {
+          placed.element.label = "Remove \(chip.status.filterLabel) filter"
+        }
+        return placed
       }
     }
-
-    guard !motion.statuses.isEmpty else { return }
-    Chrome.button(ctx, controls, id: HitID.filterClear, rect: clear, label: "Clear all filters")
-    let add = CGRect(x: bar.maxX - M.inset - FilterBarMotion.addWidth, y: bar.minY + M.pillTop, width: FilterBarMotion.addWidth, height: M.pillHeight)
-    ctx.draw(.plus, center: CGPoint(x: add.midX, y: midY), color: Theme.ink,
-             opacity: motion.addShown * shown * (1 - covered) * AppTokens.Inks.chipAdd.alpha(hover: lit(HitID.filter), by: T.addHoverInk), layer: content)
-    if motion.statuses.count < Doc.Status.filterable.count {
-      filter(ctx, add, "Add status filter")
-    }
+    Tray.draw(ctx, chips + ends, appearance.buttons, opacity: shown, layer: layer, controls: controls)
+    if isOn, motion.statuses.count < Doc.Status.filterable.count { filter(ctx, ends.frame(HitID.filter), "Add status filter") }
   }
 }

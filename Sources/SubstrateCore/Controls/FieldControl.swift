@@ -40,7 +40,7 @@ final class FieldControl {
     }))
   }
 
-  private var ref: PartRef { field.part(\.control).ref }
+  var ref: PartRef { field.part(\.control).ref }
   var isFocused: Bool { ui.runtime.focused == ref }
 
   func draw(frame: CGRect, style: TextEditorStyle, clip: CGRect? = nil, multiline: Bool = false,

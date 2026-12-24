@@ -23,11 +23,9 @@ public struct PageLayout: Equatable, Sendable {
   static let toolbarControlsInset: CGFloat = 24
   static var controlHeight: CGFloat { PeriodBarMetrics.height }
   static let controlGap: CGFloat = 8
-  static var viewToggleWidth: CGFloat {
-    2 * PeriodBarMetrics.inset + CGFloat(LayoutMode.allCases.count) * ToolbarScene.toggleItemWidth
-  }
-  /// The filter button with no filters on: `.filter-button`.
-  public static let filterButtonWidth: CGFloat = 44
+  static var viewToggleWidth: CGFloat { ToolbarScene.viewToggle(selected: .list, indicatorPosition: 0).size.width }
+  /// The filter button with no filters on.
+  public static var filterButtonWidth: CGFloat { FilterBarScene.button.size.width }
   /// What the filter chips leave of the search field, at least.
   static let searchMinWidth: CGFloat = 96
 
@@ -37,6 +35,7 @@ public struct PageLayout: Equatable, Sendable {
   public let scrollY: CGFloat
   /// The filter bar: the button, or the chips it turned into.
   public let filterWidth: CGFloat
+  private let toggleWidth = PageLayout.viewToggleWidth, buttonWidth = PageLayout.filterButtonWidth
   public let rail: CGRect
   public let panel: CGRect
   /// The centred content column. Its height runs to the panel's bottom; content may scroll past it.
@@ -83,14 +82,14 @@ public struct PageLayout: Equatable, Sendable {
     CGRect(x: column.minX, y: column.minY - scrollY, width: column.width, height: PeriodBarMetrics.height)
   }
 
-  /// `.new-invoice`: 40 × 30, right-aligned, 1 pt down so it centres on the 32 pt bar.
+  /// Right-aligned, and centred on the bar.
   public var newInvoice: CGRect {
     Self.newInvoice(in: periodBar)
   }
 
   static func newInvoice(in bar: CGRect) -> CGRect {
-    let size = PeriodBarMetrics.newInvoice
-    return CGRect(x: bar.maxX - size.width, y: bar.minY + 1, width: size.width, height: size.height)
+    let size = PeriodBarScene.newInvoice.size
+    return CGRect(x: bar.maxX - size.width, y: bar.midY - size.height / 2, width: size.width, height: size.height)
   }
 
   // MARK: Heat map (`.hm`)
@@ -136,12 +135,12 @@ public struct PageLayout: Equatable, Sendable {
   static let panelPadding: CGFloat = 24
 
   public var viewToggle: CGRect {
-    CGRect(x: column.minX, y: toolbarControlsY, width: Self.viewToggleWidth, height: Self.controlHeight)
+    CGRect(x: column.minX, y: toolbarControlsY, width: toggleWidth, height: Self.controlHeight)
   }
 
   public var filter: CGRect {
     let x = viewToggle.maxX + Self.controlGap
-    let room = max(Self.filterButtonWidth, column.maxX - x - Self.controlGap - Self.searchMinWidth)
+    let room = max(buttonWidth, column.maxX - x - Self.controlGap - Self.searchMinWidth)
     return CGRect(x: x, y: toolbarControlsY, width: min(filterWidth, room), height: Self.controlHeight)
   }
 

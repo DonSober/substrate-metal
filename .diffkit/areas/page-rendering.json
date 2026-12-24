@@ -11,8 +11,9 @@
     "Sources/SubstrateCore/Motion/PageMotion.swift",
     "Sources/SubstrateCore/Motion/Dust.swift",
     "Sources/SubstrateCore/Motion/Fades.swift",
-    "Sources/SubstrateCore/Motion/HoverFades.swift",
     "Sources/SubstrateCore/Scene/ShellScene.swift",
+    "Sources/SubstrateCore/Scene/Tray.swift",
+    "Sources/SubstrateCore/Scene/TrayKind.swift",
     "Sources/SubstrateCore/Controls"
   ],
   "flow": [
@@ -41,6 +42,10 @@
     {
       "name": "Page layout",
       "summary": "Reference 1440 by 900 layout for the rail, panel, hero, toolbar and tables."
+    },
+    {
+      "name": "Trays and pills",
+      "summary": "A row of controls is a tray that fits whatever elements it holds, each bringing its own spacing. Trays come in three kinds: the page's, the bigger floating one and the dark one."
     },
     {
       "name": "Frame stepping",

@@ -142,16 +142,18 @@ final class FillsPiece: DrawnPiece {
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
-            .strength(P.stripe), .strength(P.rowHover), .strength(P.hairline), .strength(P.rowButton),
-            .strength(P.moreHover), .strength(P.buttonHover), .strength(P.searchEdge), .strength(P.ringTrack), .color(P.overdue)]
+            .strength(P.stripe), .strength(P.hairline), .strength(P.ringTrack), .color(P.overdue)]
   }
 
   func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?) {
     ctx.addRect(box, radiusPt: 15, fill: Theme.canvas)
     ctx.addRect(box, radiusPt: 15, fill: Theme.tray, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     caption(ctx, "Tray", x: box.minX + 12, midY: box.minY + 14)
+    typealias S = AppTokens.States
+    let hover = PartState(hover: 1)
     let search = CGRect(x: box.minX + 92, y: box.minY + 4, width: 114, height: 20)
-    ctx.addRect(search, radiusPt: 10, fill: .zero, border: Theme.searchEdge, borderWidthPt: Theme.hairlineWidth)
+    ctx.addRect(search, radiusPt: 10, fill: .zero, border: Theme.ink(S.searchField.look(PartState(focus: 1)).edge),
+                borderWidthPt: Theme.hairlineWidth)
     caption(ctx, "Search, focused", x: search.minX + 12, midY: search.midY, color: Theme.secondaryInk)
     RowParts.ring(ctx, center: CGPoint(x: box.maxX - 17, y: box.minY + 14), fraction: 0.35)
     let card = CGRect(x: box.minX + 3, y: box.minY + 28, width: box.width - 6, height: box.height - 70)
@@ -173,13 +175,13 @@ final class FillsPiece: DrawnPiece {
       let text = ctx.atlas.measureWidth(text: name, role: .systemMedium, sizePt: 11)
       caption(ctx, name, x: rect.midX - text / 2, midY: rect.midY, color: Theme.secondaryInk)
     }
-    wash("Menu", x: 6, width: 54, radius: AppTokens.DocRow.menuRadius.cg, fill: Theme.rowButton)
-    wash("Show more", x: 68, width: 84, radius: DocTableMetrics.moreRadius, fill: Theme.moreHover, edged: true)
-    wash("Actions", x: 160, width: 68, radius: 14, fill: Theme.buttonHover)
+    wash("Menu", x: 6, width: 54, radius: AppTokens.DocRow.menuRadius.cg, fill: Theme.white(S.rowMenu.look(hover).white))
+    wash("Show more", x: 68, width: 84, radius: DocTableMetrics.moreRadius, fill: Theme.white(S.more.look(hover).white), edged: true)
+    wash("Actions", x: 160, width: 68, radius: 14, fill: Theme.white(S.selectionButton.look(hover).white))
   }
 }
 
-/// The rail's parts: a section, the current one, your avatar, and a client's avatar as it shows
+/// The rail's parts: a section, the current one with the keyboard on it, your avatar, and a client's avatar as it shows
 /// before its picture is painted.
 @MainActor
 final class RailPiece: DrawnPiece {
@@ -187,13 +189,11 @@ final class RailPiece: DrawnPiece {
   let size = CGSize(width: 52, height: 180)
   private let env: StoryEnvironment
   let tokens: [Token] = [AppTokens.Page.railRadius]
-  /// The rail is no story of its own, so its icons' ink is picked here.
   let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.avatarStart), .color(P.avatarEnd), .color(P.avatarFill),
-            .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline), .strength(P.railHover),
-            .strength(P.railIconHover)]
+            .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline), .strength(P.focusRing)]
   }
 
   init(_ env: StoryEnvironment) { self.env = env }
@@ -202,7 +202,11 @@ final class RailPiece: DrawnPiece {
     ctx.addRect(box, radiusPt: 12, fill: Theme.canvas, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     for (i, item) in [NavItem.clients, .invoices].enumerated() {
       let rect = CGRect(x: box.midX - 18, y: box.minY + 8 + CGFloat(i) * 42, width: 36, height: 36)
-      ShellScene.item(ctx, item, in: rect, lit: i == 0 ? 1 : 0)
+      ShellScene.item(ctx, item, in: rect, AppTokens.States.rail.look(PartState(isOn: i == 0)))
+      if i == 0 {
+        ctx.addRect(rect, radiusPt: Float(AppTokens.Page.railRadius.value), fill: .zero, border: Theme.focusRing,
+                    borderWidthPt: Float(AppTokens.Page.focusWidth.value))
+      }
     }
     let client = DocTableMetrics.avatar
     // No client has this id, so there is no picture: the backing shows.

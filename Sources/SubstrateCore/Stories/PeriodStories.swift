@@ -42,7 +42,7 @@ private final class PeriodControl {
     if open != state.isPeriodMenuOpen { apply(.togglePeriodMenu) }
   }
 
-  private lazy var selectControls: PageControls = {
+  private(set) lazy var selectControls: PageControls = {
     let controls = env.pageControls(story) { _ in }
     controls.periodAction = { [unowned self] in apply($0) }
     return controls
@@ -50,12 +50,9 @@ private final class PeriodControl {
 
   /// Draws the select with its trigger's top left at `origin`.
   func drawSelect(_ ctx: RenderContext, at origin: CGPoint, stage: CGRect) {
-    let widths = bar.periodBarWidths
-    var scene = PeriodSelectScene(
-      origin: CGRect(origin: origin, size: CGSize(width: widths.trigger, height: PeriodBarMetrics.height)),
-      closedPill: widths.triggerPill, motion: select, appearance: env.appearance)
     selectControls.syncPeriod(state.period, open: state.isPeriodMenuOpen)
-    scene.controls = selectControls
+    let scene = PeriodSelectScene(at: origin, width: bar.periodBarWidths[.unit], motion: select, appearance: env.appearance,
+                                  controls: selectControls)
     self.scene = scene
     if select.isAtRest { scene.drawAtRest(in: ctx) } else { scene.drawFloating(in: ctx, clip: stage) }
   }
@@ -120,8 +117,7 @@ final class PeriodSelectStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: PeriodControl
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill],
-                    inks: [AppTokens.Inks.periodRow])
+  let swaps = Swaps(glass: [.tray, .pill, .periodList])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -130,6 +126,10 @@ final class PeriodSelectStory: ComponentStory {
 
   var controls: [StoryControl] { [control.unit, control.open, StoryBackdrop.control(backdrop)] }
   var tokens: [Token] { AppTokens.PeriodSelect.all }
+  let states = [AppTokens.States.periodRow]
+  var parts: [String] { ["tray"] }
+  var stateSources: [ControlStates] { [control.selectControls.states] }
+  func prepare(for style: StateStyle) { control.setOpen(true) }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -139,9 +139,14 @@ final class PeriodSelectStory: ComponentStory {
   var styles: [TextToken] { [AppTokens.Text.bar] }
   var motions: [MotionPreset] {
     [AppMotion.selectMorph, AppMotion.selectFollow, AppMotion.selectRowIn, AppMotion.selectInk, AppMotion.selectIcon,
-     AppMotion.reshape]
+     AppMotion.reshape, AppMotion.hoverFade, AppMotion.pressFade]
   }
-  func demo(_ transition: String) -> [DemoStep] { control.demo(transition) }
+  func demo(_ transition: String) -> [DemoStep] {
+    if let fades = fadeDemo(transition, [HitID.periodTrigger], { [unowned self] in control.selectControls }) {
+      return [DemoStep(0) { [unowned self] in control.setOpen(false) }] + fades
+    }
+    return control.demo(transition)
+  }
 
   func set(_ key: String, to value: Double) {
     switch key {
@@ -178,8 +183,7 @@ final class PeriodBarStory: ComponentStory {
     pressedNew = id == HitID.newInvoice
     if let action = InputMap.action(forHit: id), !pressedNew { control.apply(action) }
   }
-  let swaps = Swaps(glass: [.periodPanel, .periodList, .periodPill, .dateTray, .dateButtons, .pagerTray, .pagerButtons],
-                    inks: [AppTokens.Inks.periodDates, AppTokens.Inks.periodTo, AppTokens.Inks.periodArrows])
+  let swaps = Swaps(glass: [.tray, .pill, .periodList])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -198,7 +202,9 @@ final class PeriodBarStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.PeriodBar.all }
-  var parts: [String] { ["periodSelect"] }
+  let states = [AppTokens.States.newInvoice]
+  var stateSources: [ControlStates] { [buttons.states] }
+  var parts: [String] { ["tray", "periodSelect"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
@@ -206,8 +212,11 @@ final class PeriodBarStory: ComponentStory {
     ]
   }
   var styles: [TextToken] { [AppTokens.Text.bar] }
-  var motions: [MotionPreset] { [AppMotion.reshape, AppMotion.barLabels, AppMotion.barRange, AppMotion.selectMorph] }
-  func demo(_ transition: String) -> [DemoStep] { control.demo(transition) }
+  var motions: [MotionPreset] { [AppMotion.reshape, AppMotion.barLabels, AppMotion.barRange, AppMotion.selectMorph, AppMotion.hoverFade, AppMotion.pressFade] }
+  func demo(_ transition: String) -> [DemoStep] {
+    fadeDemo(transition, [HitID.periodPrevious, HitID.periodNext, HitID.newInvoice], { [unowned self] in buttons })
+      ?? control.demo(transition)
+  }
   var note: String? { pressedNew ? "Pressed New invoice" : nil }
 
   func set(_ key: String, to value: Double) {
@@ -257,12 +266,12 @@ final class LayoutToggleStory: ComponentStory {
   private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
     if let mode = LayoutMode.allCases.first(where: { HitID.layout($0) == id }) { set("layout", to: Double(mode.rawValue)) }
   }
-  let swaps = Swaps(glass: [.layoutTray, .layoutIndicator])
+  let swaps = Swaps(glass: [.tray, .pill])
 
   init(_ env: StoryEnvironment) {
     self.env = env
     let state = PageState(today: env.days.today)
-    motion = PageMotion(labels: state.labels, widths: PeriodBarWidths(trigger: 0, tray: 0, first: 0, to: 0, last: 0),
+    motion = PageMotion(labels: state.labels, widths: PeriodBarWidths(),
                         layout: mode)
   }
 
@@ -270,16 +279,17 @@ final class LayoutToggleStory: ComponentStory {
     [.choice("layout", "Layout", ["List", "Grid", "Timeline"], mode.rawValue, showsLabel: false, help: "The layout picked.")]
   }
 
-  var tokens: [Token] { AppTokens.LayoutToggle.all }
+  var parts: [String] { ["tray"] }
   var paints: [Paint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.hairline), .strength(P.group),
     ]
   }
-  var motions: [MotionPreset] { [AppMotion.layoutToggle] }
+  var motions: [MotionPreset] { [AppMotion.layoutToggle, AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
-    [(0.0, 0), (350, 2), (1100, 1), (1850, 0)].map { at, mode in
+    if let fades = fadeDemo(transition, LayoutMode.allCases.map(HitID.layout), { [unowned self] in buttons }) { return fades }
+    return [(0.0, 0), (350, 2), (1100, 1), (1850, 0)].map { at, mode in
       DemoStep(at) { [unowned self] in set("layout", to: Double(mode)) }
     }
   }
@@ -303,4 +313,52 @@ final class LayoutToggleStory: ComponentStory {
   }
 
   func advance(dtMs: Double) -> Bool { motion.advance(dtMs: dtMs) }
+}
+
+@MainActor
+final class RailStory: ComponentStory {
+  let info = StoryInfo(id: "rail", name: "Rail", tier: .component,
+                       description: "The app's sections down the window's edge. Click one, or Tab to it and use the arrow keys.",
+                       covers: ["Shell"])
+  private let env: StoryEnvironment
+  private var section = NavItem.invoices
+  private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
+    if let item = NavItem.allCases.first(where: { HitID.nav($0) == id }) { section = item }
+  }
+  let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
+
+  init(_ env: StoryEnvironment) { self.env = env }
+
+  var controls: [StoryControl] {
+    [.slider("section", "Section", Double(section.rawValue), 0...Double(NavItem.allCases.count - 1), help: "The section you're in.") {
+      NavItem(rawValue: Int($0))?.label ?? ""
+    }]
+  }
+
+  var tokens: [Token] { [AppTokens.Page.railRadius] }
+  let states = [AppTokens.States.rail]
+  var stateSources: [ControlStates] { [buttons.states] }
+  var paints: [Paint] { [.color(AppTokens.Palette.ink), .strength(AppTokens.Palette.focusRing)] }
+  var motions: [MotionPreset] { [AppMotion.hoverFade, AppMotion.pressFade] }
+  func demo(_ transition: String) -> [DemoStep] {
+    fadeDemo(transition, [HitID.nav(.home), HitID.nav(.inbox), HitID.nav(.clients)], { [unowned self] in buttons }) ?? []
+  }
+
+  func set(_ key: String, to value: Double) {
+    if key == "section", let item = NavItem(rawValue: Int(value)) { section = item }
+  }
+
+  private func frame(_ item: NavItem, in stage: CGRect) -> CGRect {
+    let size = PageLayout.railItemSize, step = size + PageLayout.railItemGap
+    let top = (stage.midY - (step * CGFloat(NavItem.allCases.count) - PageLayout.railItemGap) / 2).rounded()
+    return CGRect(x: (stage.midX - size / 2).rounded(), y: top + CGFloat(item.rawValue) * step, width: size, height: size)
+  }
+
+  func contentBounds(in stage: CGRect) -> CGRect? {
+    NavItem.allCases.map { frame($0, in: stage) }.reduce(CGRect.null) { $0.union($1) }
+  }
+
+  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
+    ShellScene.rail(ctx, NavItem.allCases.map { (item: $0, frame: frame($0, in: stage)) }, active: section, buttons)
+  }
 }
