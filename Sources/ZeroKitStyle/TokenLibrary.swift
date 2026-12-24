@@ -1,17 +1,17 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
 import os
 import simd
+import ZeroKitCore
 
 /// A named design value a component reads (a size, a gap, a radius), with the constant it falls
-/// back to and the range the component browser offers. Reading `value` goes through
-/// `TokenLibrary.shared`, so a value tuned in the browser (or saved to `component-tokens.json`)
-/// is what the next frame draws.
+/// back to and the range a tuning panel offers: CSS's custom property. Reading `value` goes through
+/// `TokenLibrary.shared`, so a value tuned live, or loaded from the app's file, is what the next
+/// frame draws.
 public struct Token: Hashable, Sendable {
-  /// Stable key in `component-tokens.json`: "docRow.height".
+  /// Stable key in the file: "row.height".
   public let name: String
-  /// Its label in the browser's panel: "Height".
+  /// Its label in a panel: "Height".
   public let label: String
   public let fallback: Double
   public let range: ClosedRange<Double>
@@ -59,8 +59,21 @@ public struct Token: Hashable, Sendable {
   }
 }
 
-/// The app's tuned design values: overrides of each token's fallback, loaded from
-/// `component-tokens.json` and changed live by the component browser. Read from layout and
+/// Where an app keeps its tuned values. The app names it: nothing here knows where that is.
+public struct TokenFile: Sendable {
+  /// Read first, and where Save writes: the file checked in with the sources, say.
+  public let url: URL
+  /// Read when there's nothing at `url`: the copy built into the app.
+  public let bundled: URL?
+
+  public init(_ url: URL, bundled: URL? = nil) {
+    self.url = url
+    self.bundled = bundled
+  }
+}
+
+/// The app's tuned design values: overrides of each token's fallback, loaded from the app's
+/// `TokenFile` and changed live by whatever tunes them. Read from layout and
 /// drawing many times a frame, so a read is an unfair lock and a dictionary lookup, and nothing
 /// when no token is overridden.
 public final class TokenLibrary: Sendable {
@@ -127,10 +140,10 @@ public final class TokenLibrary: Sendable {
     state.withLock { $0.uses[use.name] = name == use.fallback ? nil : name }
   }
 
-  var uses: [String: String] { state.withLock { $0.uses } }
-  var savedUses: [String: String] { state.withLock { $0.savedUses } }
+  public var uses: [String: String] { state.withLock { $0.uses } }
+  public var savedUses: [String: String] { state.withLock { $0.savedUses } }
 
-  func restore(uses: [String: String]) {
+  public func restore(uses: [String: String]) {
     state.withLock { if $0.uses != uses { $0.uses = uses } }
   }
 
@@ -138,7 +151,7 @@ public final class TokenLibrary: Sendable {
     state.withLock { $0.uses[use.name] != $0.savedUses[use.name] }
   }
 
-  func color(_ token: ColorToken) -> SIMD4<Float> {
+  public func color(_ token: ColorToken) -> SIMD4<Float> {
     state.withLock { s in
       if s.values.isEmpty { return token.fallback }
       if let made = s.colors[token.name] { return made }
@@ -151,7 +164,7 @@ public final class TokenLibrary: Sendable {
     }
   }
 
-  func style(_ token: TextToken) -> TextStyle {
+  public func style(_ token: TextToken) -> TextStyle {
     state.withLock { s in
       if s.values.isEmpty { return token.fallback }
       if let made = s.styles[token.name] { return made }
@@ -167,11 +180,11 @@ public final class TokenLibrary: Sendable {
   // MARK: Saved values
 
   /// Every override now, and as last loaded or saved.
-  var values: [String: Double] { state.withLock { $0.values } }
-  var saved: [String: Double] { state.withLock { $0.saved } }
+  public var values: [String: Double] { state.withLock { $0.values } }
+  public var saved: [String: Double] { state.withLock { $0.saved } }
 
-  /// Replaces every override at once (undo, and the browser's look at the saved values).
-  func restore(_ values: [String: Double]) {
+  /// Replaces every override at once (undo, and a look at the saved values).
+  public func restore(_ values: [String: Double]) {
     state.withLock { if $0.values != values { $0.values = values } }
   }
 
@@ -189,19 +202,11 @@ public final class TokenLibrary: Sendable {
     var uses: [String: String]?
   }
 
-  /// The checked-in file, when running from the source tree; Save writes here.
-  public static let sourceURL: URL = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent()
-    .appendingPathComponent("Resources/component-tokens.json"))
-
-  /// The copy bundled with the build, for runs away from the source tree.
-  public static var bundledURL: URL? { Bundle.module.url(forResource: "component-tokens", withExtension: "json") }
-
-  /// Loads the source tree's file if it's there, else the bundled one. Replaces every override.
-  public func loadDefaultFile() {
-    let url = FileManager.default.fileExists(atPath: Self.sourceURL.path) ? Self.sourceURL : Self.bundledURL
-    guard let url, let data = try? Data(contentsOf: url) else { return }
-    try? load(data)
+  /// Loads the file at `url` if it's there, else the bundled one. Replaces every override. With neither,
+  /// nothing changes: an app that has tuned nothing has no file yet.
+  public func load(_ file: TokenFile) throws {
+    let found = FileManager.default.fileExists(atPath: file.url.path) ? file.url : file.bundled
+    if let found { try load(Data(contentsOf: found)) }
   }
 
   public func load(_ data: Data) throws {
@@ -236,7 +241,8 @@ public final class TokenLibrary: Sendable {
     return try encoder.encode(File(tokens: current, uses: uses.isEmpty ? nil : uses))
   }
 
-  public func save(_ tokens: [Token], to url: URL = TokenLibrary.sourceURL) throws {
+  /// Writes every token's value to `url`, which is then what counts as saved.
+  public func save(_ tokens: [Token], to url: URL) throws {
     var data = try encoded(tokens)
     data.append(0x0A)
     try data.write(to: url, options: .atomic)

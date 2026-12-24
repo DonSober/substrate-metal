@@ -4,127 +4,16 @@ import simd
 import SubstrateMotion
 import ZeroKitCore
 
-/// One drop shadow under a piece of glass, as CSS states a `box-shadow`: offset and blur in points,
-/// its colour in OKLCH.
-public struct GlassShadow: Codable, Equatable, Sendable {
-  public var x: Float
-  public var y: Float
-  public var blur: Float
-  public var opacity: Float
-  public var lightness: Float
-  public var chroma: Float
-  public var hue: Float
-  /// The named colour it's cast in ("color.ink"), looked up as it's drawn. The three numbers above
-  /// are its own, used with no name or a name that's gone.
-  public var color: String?
-
-  public init(x: Float = 0, y: Float, blur: Float, opacity: Float, lightness: Float = 0, chroma: Float = 0, hue: Float = 0,
-              color: String? = nil) {
-    self.color = color
-    self.x = x
-    self.y = y
-    self.blur = blur
-    self.opacity = opacity
-    self.lightness = lightness
-    self.chroma = chroma
-    self.hue = hue
-  }
-
-  /// With any linked colour written into its own numbers, and no link.
-  var unlinked: GlassShadow {
-    var shadow = self
-    if let token = AppTokens.color(named: color) {
-      shadow.lightness = Float(token.l.value)
-      shadow.chroma = Float(token.c.value)
-      shadow.hue = Float(token.h.value)
-    }
-    shadow.color = nil
-    return shadow
-  }
-
-  /// As ZeroKit's liquid field takes it, its opacity scaled by `strength`.
-  func field(_ strength: Float) -> LiquidFieldShadow {
-    var color = AppTokens.color(named: self.color)?.value
-      ?? DisplayColor.oklch(Double(lightness), Double(chroma), Double(hue))
-    color.w = opacity * strength
-    return LiquidFieldShadow(color: color, offsetPt: SIMD2(x, y), blurPt: blur)
-  }
+/// Glass linked to one of the app's colours takes it from `AppTokens`.
+extension GlassShadow {
+  var unlinked: GlassShadow { unlinked(AppTokens.color(named:)) }
 }
 
-/// Everything a preset decides about a piece of glass: its material, the shadows it casts and how
-/// near two faces come before they flow together.
-public struct GlassStyle: Codable, Equatable, Sendable {
-  /// What a liquid field draws.
-  public static let maxShadows = 2
-  /// A preset's built-in merge: the pager's buttons, 3 pt apart, lean toward each other without
-  /// merging at rest.
-  public static let defaultMerge: Float = 5
+extension GlassStyle {
+  var resolved: GlassStyle { resolved(AppTokens.color(named:)) }
+  var unlinkedTint: GlassStyle { unlinkedTint(AppTokens.color(named:)) }
 
-  public var material: GlassMaterial
-  public var shadows: [GlassShadow]
-  /// The smooth-minimum radius between faces drawn as one group (pt). Two shapes join once their
-  /// gap is under half of this.
-  public var merge: Float
-  /// The named colour its tint takes ("color.checked"). The tint's strength stays its own, and so do
-  /// its red, green and blue, used with no name or a name that's gone.
-  public var tintColor: String?
-
-  public init(material: GlassMaterial, shadows: [GlassShadow] = [], merge: Float = GlassStyle.defaultMerge,
-              tintColor: String? = nil) {
-    self.tintColor = tintColor
-    self.material = material
-    self.shadows = shadows
-    self.merge = merge
-  }
-
-  /// As it draws: with its linked tint looked up.
-  var resolved: GlassStyle {
-    guard let linked = AppTokens.color(named: tintColor)?.value else { return self }
-    var style = self
-    (style.material.tint.x, style.material.tint.y, style.material.tint.z) = (linked.x, linked.y, linked.z)
-    return style
-  }
-
-  /// Back to its own tint, starting as the colour it was linked to.
-  var unlinkedTint: GlassStyle {
-    var style = resolved
-    style.tintColor = nil
-    return style
-  }
-
-  func fieldShadows(_ strength: Float = 1) -> [LiquidFieldShadow] {
-    shadows.filter { $0.opacity * strength > 0.001 }.prefix(Self.maxShadows).map { $0.field(strength) }
-  }
-
-  /// `a` to `b` at `t`, for a surface that morphs between two presets (a select opening).
-  static func mix(_ a: GlassStyle, _ b: GlassStyle, _ t: Float) -> GlassStyle {
-    if t <= 0 { return a }
-    if t >= 1 { return b }
-    var material = a.material
-    let rows: [WritableKeyPath<GlassMaterial, SIMD4<Float>>] = [
-      \.lens, \.innerRefraction, \.outerRefraction, \.frost, \.blurProfile, \.faceDark, \.faceLight, \.faceLightFill,
-      \.edgeBleed, \.bleedDark, \.bleedLight, \.ringShadow, \.tint, \.tintModel, \.specular, \.diffuse, \.bevel,
-      \.bevelAxis, \.reducedDark, \.reducedLight,
-    ]
-    for row in rows { material[keyPath: row] = simd_mix(a.material[keyPath: row], b.material[keyPath: row], SIMD4(repeating: t)) }
-    if t > 0.5 { material.dispersionStyle = b.material.dispersionStyle }
-    // A shadow only one side has fades in place.
-    func faded(_ s: GlassShadow) -> GlassShadow {
-      var s = s
-      s.opacity = 0
-      return s
-    }
-    let shadows = (0..<max(a.shadows.count, b.shadows.count)).map { i in
-      let from = i < a.shadows.count ? a.shadows[i] : faded(b.shadows[i])
-      let to = i < b.shadows.count ? b.shadows[i] : faded(a.shadows[i])
-      let (start, end) = (from.unlinked, to.unlinked)
-      func lerp(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
-      return GlassShadow(x: lerp(from.x, to.x), y: lerp(from.y, to.y), blur: lerp(from.blur, to.blur),
-                         opacity: lerp(from.opacity, to.opacity), lightness: lerp(start.lightness, end.lightness),
-                         chroma: lerp(start.chroma, end.chroma), hue: lerp(start.hue, end.hue))
-    }
-    return GlassStyle(material: material, shadows: shadows, merge: a.merge + (b.merge - a.merge) * t)
-  }
+  static func mix(_ a: GlassStyle, _ b: GlassStyle, _ t: Float) -> GlassStyle { mix(a, b, t, AppTokens.color(named:)) }
 }
 
 /// A named glass style. Surfaces are drawn in one by assignment (`GlassSurface`).

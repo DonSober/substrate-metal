@@ -537,7 +537,7 @@ public final class Page {
   /// transitions and design values. Call once at launch.
   public static func loadMotionPresets() {
     MotionLibrary.shared.loadDefaultFile()
-    TokenLibrary.shared.loadDefaultFile()
+    try? TokenLibrary.shared.load(AppTokens.file)
     AppTokens.Wrapping.apply()
     GlassPresetLibrary.shared.loadDefaultFile()
   }

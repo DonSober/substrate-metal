@@ -47,10 +47,10 @@ struct PeriodBarScene {
     // The unit's tray is the period select (`PeriodSelectScene`); the bar leaves its room.
     let unit = Box<Tray>(size: PeriodSelectScene.trigger(width: widths[.unit]).size)
     Box(.row, gap: M.groupGap, [unit] + [dates(ctx.atlas), pager].map { Box($0, size: $0.size) }).place(in: bar) { tray, frame in
-      tray.draw(ctx, in: frame, appearance.buttons, controls: controls)
+      tray.draw(ctx, in: frame, appearance.buttons.finish, controls: controls)
     }
 
-    Self.newInvoice.draw(ctx, in: newInvoice, appearance.buttons, controls: controls)
+    Self.newInvoice.draw(ctx, in: newInvoice, appearance.buttons.finish, controls: controls)
   }
 
   /// The old text fades out while the new fades in.

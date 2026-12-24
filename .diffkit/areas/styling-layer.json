@@ -1,0 +1,58 @@
+{
+  "name": "Styling layer",
+  "tagline": "How an app gives its controls their looks",
+  "summary": "The part of the ZeroKit framework an app styles itself with: named values that can be tuned and saved, looks for each state, and trays of buttons. It holds no app's own values.",
+  "paths": [
+    "Sources/ZeroKitStyle/**",
+    "Sources/ZeroKit/**",
+    "Sources/SubstrateCore/Exports.swift"
+  ],
+  "flow": [
+    {
+      "kind": "storage",
+      "label": "Saved values",
+      "note": "The app names its own file of sizes, colours and text styles, loaded at launch."
+    },
+    {
+      "kind": "client",
+      "label": "State",
+      "note": "What a control is doing decides how it looks: resting, under the pointer, pressed, focused, on or dimmed."
+    },
+    {
+      "kind": "component",
+      "label": "Tray",
+      "note": "A row of controls sizes itself to what is in it."
+    },
+    {
+      "kind": "client",
+      "label": "Surfaces",
+      "note": "Trays, pills, glass and labels are drawn in the colours the app hands over."
+    }
+  ],
+  "features": [
+    {
+      "name": "Tunable values",
+      "summary": "Sizes, colours and text styles can change while the app runs, and be saved."
+    },
+    {
+      "name": "Looks per state",
+      "summary": "Each state sets only what it changes, and the rest follows the resting look."
+    },
+    {
+      "name": "Kinds of tray",
+      "summary": "An app declares its own kinds, and one plain kind works before anything is designed."
+    },
+    {
+      "name": "Ready buttons",
+      "summary": "Anything in a tray with a label can be pressed, reached by keyboard and read by VoiceOver."
+    },
+    {
+      "name": "One import",
+      "summary": "Other packages get the whole framework from a single library."
+    }
+  ],
+  "dependsOn": [
+    "metal-renderer"
+  ],
+  "outside": []
+}

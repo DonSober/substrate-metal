@@ -4,7 +4,6 @@
   "summary": "The app's visual language: colours converted from the web's OKLCH palette, the shared chrome surfaces, icons, bundled Geist fonts and painted client avatars.",
   "paths": [
     "Sources/SubstrateCore/Scene/Theme.swift",
-    "Sources/SubstrateCore/Scene/DisplayColor.swift",
     "Sources/SubstrateCore/Scene/Appearance.swift",
     "Sources/SubstrateCore/Scene/Chrome.swift",
     "Sources/SubstrateCore/Scene/Icon.swift",
@@ -21,7 +20,7 @@
     {
       "kind": "client",
       "label": "Chrome surfaces",
-      "note": "Shared tray and pill surfaces draw the controls."
+      "note": "The app's colours and sizes go into the shared tray, pill and glass surfaces."
     },
     {
       "kind": "storage",
@@ -32,7 +31,7 @@
   "features": [
     {
       "name": "Colour palette",
-      "summary": "OKLCH colours converted to sRGB and Display P3."
+      "summary": "The web's colours and ink strengths, as Display P3."
     },
     {
       "name": "Chrome surfaces",
@@ -51,6 +50,8 @@
       "summary": "Gradient avatars painted once per size and kept as textures."
     }
   ],
-  "dependsOn": [],
+  "dependsOn": [
+    "styling-layer"
+  ],
   "outside": []
 }

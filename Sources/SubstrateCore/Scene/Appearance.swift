@@ -4,6 +4,9 @@ public struct Appearance: Equatable, Sendable {
   public enum ButtonSurface: String, CaseIterable, Sendable {
     case web
     case glass
+
+    /// As ZeroKitStyle's trays take it.
+    var finish: Finish { self == .glass ? .glass : .flat }
   }
 
   /// The period trigger, pager buttons, filter and the layout toggle's indicator. Trays, date

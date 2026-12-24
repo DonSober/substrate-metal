@@ -8,7 +8,7 @@ import ZeroKitUIAdapter
 ///
 /// A scene calls these where it has drawn the control. Instances are made once, by id, and kept.
 @MainActor
-final class PageControls {
+final class PageControls: ElementControls {
   let ui: ZeroKitRenderer
   /// What state each control is in. The menus' controls share it.
   let states: ControlStates
@@ -148,7 +148,11 @@ final class PageControls {
 
   // MARK: Buttons
 
-  func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String, clip: CGRect? = nil, z: Int? = nil) {
+  func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String) {
+    button(ctx, id: id, frame: frame, label: label, clip: nil)
+  }
+
+  func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String, clip: CGRect?, z: Int? = nil) {
     let options = ButtonOptions(.run { [weak self] _ in self?.activate(id) }) { $0.label = label }
     let instance: ButtonInstance
     if let found = buttons[id] {
@@ -232,13 +236,5 @@ final class PageControls {
     guard look.showsFocus else { return }
     ctx.addRect(look.frame, radiusPt: Float(radius ?? min(look.frame.width, look.frame.height) / 2), fill: .zero,
                 border: Theme.focusRing, borderWidthPt: Float(AppTokens.Page.focusWidth.value), layer: layer)
-  }
-}
-
-extension StateStyle {
-  /// How a control looks now. Without `controls` it's only part of a picture, at rest.
-  @MainActor
-  func look(_ controls: PageControls?, _ id: String, isOn: Bool = false) -> StateLook {
-    look(controls?.state(self, id, isOn: isOn) ?? PartState(isOn: isOn))
   }
 }

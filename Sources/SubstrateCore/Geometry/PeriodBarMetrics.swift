@@ -2,17 +2,6 @@ import CoreGraphics
 import ZeroKitCore
 import ZeroKitUIAdapter
 
-/// Measures text the way the scene draws it. `GlyphAtlas` is the real one; tests supply their own.
-public protocol TextMeasuring: AnyObject {
-  func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat
-}
-
-extension GlyphAtlas: TextMeasuring {
-  public func width(of text: String, role: FontRole, sizePt: CGFloat, features: TextFeatures) -> CGFloat {
-    measureWidth(text: text, role: role, sizePt: sizePt, features: features)
-  }
-}
-
 /// The web rounds each measured label up to a whole pixel (`pixel.ts` `snap`:
 /// `Math.ceil(width - 0.01)`), so text never wraps or clips on a fractional width.
 public func snapWidth(_ width: CGFloat) -> CGFloat { (width - 0.01).rounded(.up) }

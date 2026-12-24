@@ -56,8 +56,9 @@ import ZeroKitUI
   var restless: Set<PartRef> = []
   /// The parts kept in a state (`hold`).
   var held: [PartRef: PartPhase] = [:]
-  /// Counts frames, and the parts of `amounts` this one has read.
-  var frame = 0
+  /// How many frames have ended.
+  public internal(set) var frame = 0
+  /// How many of `amounts` this frame has read.
   var readCount = 0
   /// How far popups and toasts have appeared, on its way or there, as the last frames read it.
   var eases: [PartRef: Ease] = [:]

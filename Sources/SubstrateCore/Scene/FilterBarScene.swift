@@ -65,7 +65,7 @@ struct FilterBarScene {
   // MARK: Drawing
 
   func draw(in ctx: RenderContext) {
-    Tray.Kind.standard.house(ctx, bar, appearance.buttons, layer: layer)
+    Tray.Kind.standard.house(ctx, bar, appearance.buttons.finish, layer: layer)
     let chips = motion.chipsShown
     if chips < 1 { drawButton(ctx, opacity: 1 - chips) }
     guard chips > 0 else {
@@ -84,7 +84,7 @@ struct FilterBarScene {
     var placed = tray.place(in: CGRect(origin: bar.origin, size: tray.size))
     // The menu opening over it draws its icon.
     for i in placed.indices { placed[i].element.shown = 1 - covered }
-    Tray.draw(ctx, placed, appearance.buttons, opacity: opacity, layer: layer, controls: controls)
+    Tray.draw(ctx, placed, kind: .standard, appearance.buttons.finish, opacity: opacity, layer: layer, controls: controls)
     if motion.statuses.isEmpty { filter(ctx, bar, "Filter by status") }
   }
 
@@ -118,7 +118,7 @@ struct FilterBarScene {
         return placed
       }
     }
-    Tray.draw(ctx, chips + ends, appearance.buttons, opacity: shown, layer: layer, controls: controls)
+    Tray.draw(ctx, chips + ends, kind: .standard, appearance.buttons.finish, opacity: shown, layer: layer, controls: controls)
     if isOn, motion.statuses.count < Doc.Status.filterable.count { filter(ctx, ends.frame(HitID.filter), "Add status filter") }
   }
 }

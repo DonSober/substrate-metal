@@ -85,13 +85,14 @@ public enum Icon: Sendable {
     if case .chevronRight = self { return Self.symbolPrefix + fileName + Self.turnedSuffix }
     return Self.symbolPrefix + fileName
   }
+
+  var symbol: Symbol { Symbol(symbolName, size: size) }
 }
 
 extension RenderContext {
   /// Draws `icon` centred on `center`.
   func draw(_ icon: Icon, center: CGPoint, color: SIMD4<Float>, opacity: Float = 1, clip: CGRect? = nil,
             layer: RenderLayer = .baseChrome) {
-    drawSymbol(icon.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y), pointSize: icon.size,
-               color: color, opacity: opacity, clipPt: clip, layer: layer)
+    draw(icon.symbol, center: center, color: color, opacity: opacity, clip: clip, layer: layer)
   }
 }

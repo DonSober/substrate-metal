@@ -19,10 +19,14 @@ import PackageDescription
 //   ZeroKitUI         Interaction behaviors and primitives, ported from UI SDK (Apache 2.0). Plain
 //                     Swift: no drawing, no AppKit, no Metal. docs/zerokit/UI.md
 //   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore and feeds them input.
+//   ZeroKitStyle      Styling: tuned tokens, colours, text styles, how a control looks in each state,
+//                     and trays of pills. An app names its own values. docs/zerokit/STYLE.md
+//   ZeroKit           All of the above in one import, for other packages: the library product.
 //   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
 let package = Package(
   name: "Substrate",
   platforms: [.macOS(.v14)],
+  products: [.library(name: "ZeroKit", targets: ["ZeroKit"])],
   targets: [
     .target(
       name: "ZeroKitCore",
@@ -44,10 +48,16 @@ let package = Package(
         .linkedFramework("AppKit"), .linkedFramework("Metal"), .linkedFramework("QuartzCore"),
       ]
     ),
+    .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle"),
+    .target(
+      name: "ZeroKit",
+      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle"],
+      path: "Sources/ZeroKit"
+    ),
     .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")]),
     .target(
       name: "SubstrateCore",
-      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "SubstrateMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
                   .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json")]

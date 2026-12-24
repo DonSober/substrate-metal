@@ -14,8 +14,8 @@ public enum StateProperty: Int, CaseIterable, Sendable {
   case opacity
 
   /// Its name in `component-tokens.json`, and in the panel.
-  var key: String { "\(self)" }
-  var label: String {
+  public var key: String { "\(self)" }
+  public var label: String {
     switch self {
     case .white: "White"
     case .shade: "Shade"
@@ -49,7 +49,7 @@ public enum StateProperty: Int, CaseIterable, Sendable {
 
   fileprivate var unit: String { self == .size ? "×" : "" }
   /// Its value where nothing sets one.
-  var plain: Double { self == .size || self == .opacity || self == .ink ? 1 : 0 }
+  public var plain: Double { self == .size || self == .opacity || self == .ink ? 1 : 0 }
 }
 
 /// A control's look in one moment, every property settled.
@@ -59,6 +59,17 @@ public struct StateLook: Equatable, Sendable {
   public var tint: Float = 0
   public var size: Float = 1
   public var opacity: Float = 1
+
+  public init(white: Float = 0, shade: Float = 0, edge: Float = 0, ink: Float = 1, tint: Float = 0, size: Float = 1,
+              opacity: Float = 1) {
+    self.white = white
+    self.shade = shade
+    self.edge = edge
+    self.ink = ink
+    self.tint = tint
+    self.size = size
+    self.opacity = opacity
+  }
 }
 
 /// How one kind of control looks in each of its states: what it is at rest, and only what a state
@@ -66,7 +77,7 @@ public struct StateLook: Equatable, Sendable {
 /// Rest carries through. Which state wins is `PartState.value`'s to say.
 public final class StateStyle: Sendable {
   /// Where a control's ink at rest comes from.
-  enum RestInk: Sendable {
+  public enum RestInk: Sendable {
     /// A strength picked in the component's Ink folder.
     case use(InkUse)
     /// A number of its own.
@@ -80,14 +91,18 @@ public final class StateStyle: Sendable {
   /// The states it has besides Rest, as the panel lists them.
   public let phases: [PartPhase]
   /// What it calls being on: "Open", "Picked".
-  let onName: String
-  let properties: [StateProperty]
-  let restInk: RestInk?
+  public let onName: String
+  public let properties: [StateProperty]
+  public let restInk: RestInk?
   /// Its values at rest that are tuned here. A picked ink isn't one, and neither is full size.
   private let rests: [StateProperty: Token]
   private let overrides: [PartPhase: [StateProperty: Token]]
 
-  init(_ id: String, _ name: String, ink: RestInk? = nil, _ properties: [StateProperty], on onName: String = "On",
+  /// - Parameters:
+  ///   - properties: The ones it can change. Each is a slider in a tuning panel, and a value it saves.
+  ///   - tunesRest: False where something else draws it at rest.
+  ///   - values: What each state sets. One it leaves out follows Rest.
+  public init(_ id: String, _ name: String, ink: RestInk? = nil, _ properties: [StateProperty], on onName: String = "On",
        phases: [PartPhase] = [.hover, .pressed, .focused], tunesRest: Bool = true, _ values: [PartPhase: [StateProperty: Double]]) {
     self.id = id
     self.name = name
@@ -116,7 +131,7 @@ public final class StateStyle: Sendable {
   }
 
   /// The token a state's value is tuned with; nil for one that isn't tuned here.
-  func token(_ property: StateProperty, _ phase: PartPhase) -> Token? {
+  public func token(_ property: StateProperty, _ phase: PartPhase) -> Token? {
     phase == .rest ? rests[property] : overrides[phase]?[property]
   }
 
@@ -126,7 +141,7 @@ public final class StateStyle: Sendable {
   }
 
   /// Which of its states and properties a token is.
-  func place(of name: String) -> (phase: PartPhase, property: StateProperty)? {
+  public func place(of name: String) -> (phase: PartPhase, property: StateProperty)? {
     for phase in [.rest] + phases {
       for property in properties where token(property, phase)?.name == name { return (phase, property) }
     }
@@ -134,12 +149,12 @@ public final class StateStyle: Sendable {
   }
 
   /// "Buttons · Hover · Shade", in the finder and the list of changes.
-  func title(of token: Token) -> String {
+  public func title(of token: Token) -> String {
     [name, place(of: token.name).map { label($0.phase) }, token.label].compactMap { $0 }.joined(separator: " · ")
   }
 
   /// What the panel and the list of changes call a state of it.
-  func label(_ phase: PartPhase) -> String {
+  public func label(_ phase: PartPhase) -> String {
     switch phase {
     case .rest: "Rest"
     case .on: onName
@@ -153,19 +168,19 @@ public final class StateStyle: Sendable {
   // MARK: Looks
 
   /// What Rest has for a property.
-  func rest(_ property: StateProperty) -> Double {
+  public func rest(_ property: StateProperty) -> Double {
     if property == .ink, case .use(let use) = restInk { return Double(use.alpha) }
     return rests[property]?.value ?? property.plain
   }
 
   /// What a state sets a property to, or nil where it leaves it alone.
-  func override(_ property: StateProperty, _ phase: PartPhase) -> Double? {
+  public func override(_ property: StateProperty, _ phase: PartPhase) -> Double? {
     guard let value = overrides[phase]?[property]?.value, value != Token.unset else { return nil }
     return value
   }
 
   /// A property held in one state, and the state that set it: a press comes on top of hovering.
-  func settled(_ property: StateProperty, in phase: PartPhase) -> (value: Double, from: PartPhase) {
+  public func settled(_ property: StateProperty, in phase: PartPhase) -> (value: Double, from: PartPhase) {
     if let value = override(property, phase) { return (value, phase) }
     if phase == .pressed, let value = override(property, .hover) { return (value, .hover) }
     return (rest(property), .rest)
@@ -219,72 +234,5 @@ extension PartPhase {
     case .focused: 4
     case .disabled: 5
     }
-  }
-}
-
-extension AppTokens {
-  /// Every control's look in each of its states. Each style is tuned in the story of the component it's
-  /// part of (`ComponentStory.states`).
-  public enum States {
-    private static let button: [StateProperty] = [.white, .shade, .edge, .ink, .size]
-
-    public static let rail = StateStyle(
-      "rail.item", "Sections", ink: .use(Inks.railIcon), [.shade, .edge, .ink, .size], on: "Current",
-      phases: [.on, .hover, .pressed, .focused],
-      [.on: [.shade: 0.04, .ink: 1], .hover: [.shade: 0.04, .ink: 1], .pressed: [.shade: 0.08, .size: 0.94]])
-
-    public static let selectionButton = StateStyle(
-      "selectionBar.button", "Buttons", ink: .use(Inks.barButton), button,
-      [.hover: [.white: 0.4], .pressed: [.shade: 0.06, .size: 0.97]])
-
-    /// Everything on a pill (`Scene/Tray.swift`): the unit, the arrows, the layout picked, the filter button.
-    public static let pill = StateStyle(
-      "pill.raised", "Pill", ink: .use(Inks.pill), button, [.hover: [.ink: 1], .pressed: [.shade: 0.06, .size: 0.94]])
-    /// An icon in a tray with no pill of its own.
-    public static let quiet = StateStyle(
-      "pill.quiet", "Quiet", ink: .use(Inks.quiet), [.ink, .size], [.hover: [.ink: 1], .pressed: [.size: 0.94]])
-
-    public static let chipRemove = StateStyle(
-      "filterChip.remove", "Remove", ink: .use(Inks.chipRemove), [.ink, .size],
-      [.hover: [.ink: 0.8], .pressed: [.ink: 1, .size: 0.9]])
-    public static let chipClear = StateStyle(
-      "filterChip.clear", "Clear all", ink: .use(Inks.chipClear), [.ink, .tint, .size],
-      [.hover: [.tint: 1], .pressed: [.size: 0.9], .focused: [.tint: 1]])
-
-    /// One fill glides from row to row and one lies under each run of selected ones, on motion of their
-    /// own (`RowHover`, `SelectionFills`). At rest a row has its stripe.
-    public static let row = StateStyle(
-      "docRow.row", "Row", [.shade], on: "Selected", phases: [.on, .hover], tunesRest: false, [.hover: [.shade: 0.04]])
-    public static let rowMenu = StateStyle(
-      "docRow.menu", "Menu button", ink: .use(Inks.rowMore), button, on: "Open", phases: [.on, .hover, .pressed, .focused],
-      [.on: [.white: 0.251, .ink: 0.75], .hover: [.white: 0.251, .ink: 0.75], .pressed: [.shade: 0.06, .size: 0.94]])
-    public static let more = StateStyle(
-      "docTable.more", "Show more", ink: .use(Inks.tableMore), [.white, .shade, .ink],
-      [.hover: [.white: 0.2], .pressed: [.shade: 0.04]])
-    public static let checkbox = StateStyle(
-      "checkbox.box", "Box", [.shade, .size], [.hover: [.shade: 0.06], .pressed: [.shade: 0.12, .size: 0.92]])
-    /// Between them the ink moves as `HeaderMotion` has it.
-    public static let headerLabel = StateStyle(
-      "tableHeader.label", "Names", ink: .value(0.5), [.ink], on: "Sorted", phases: [.on, .hover],
-      [.on: [.ink: 0.8], .hover: [.ink: 1]])
-
-    /// Its hover is the highlight, which the arrow keys move too.
-    public static let menuRow = StateStyle(
-      "menu.row", "Rows", ink: .use(Inks.menuRow), [.shade, .ink, .opacity], phases: [.hover, .pressed, .disabled],
-      [.hover: [.ink: 1], .pressed: [.shade: 0.04], .disabled: [.opacity: 0.4]])
-
-    public static let periodRow = StateStyle(
-      "periodSelect.row", "Rows", ink: .use(Inks.pill), [.shade, .ink], phases: [.hover, .pressed],
-      [.hover: [.ink: 1], .pressed: [.shade: 0.04]])
-    public static let newInvoice = StateStyle(
-      "periodBar.new", "New invoice", [.white, .shade, .edge, .size],
-      [.hover: [.white: 0.1], .pressed: [.white: 0.04, .size: 0.94]])
-    /// Typing in it is its focus, however it got there.
-    public static let searchField = StateStyle(
-      "searchField.field", "Field", [.white, .shade, .edge], phases: [.hover, .focused],
-      [.hover: [.edge: 0.1], .focused: [.edge: 0.24]])
-
-    public static let all = [rail, selectionButton, pill, quiet, chipRemove, chipClear, row, rowMenu, more, checkbox,
-                             headerLabel, menuRow, periodRow, newInvoice, searchField]
   }
 }

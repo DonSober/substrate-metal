@@ -1,7 +1,7 @@
 # Trays and elements
 
-How a row of controls is made, and what making them this way cost. The code is `Scene/Tray.swift` and `Scene/TrayKind.swift`, on `Box` in
-`ZeroKitUIAdapter/Box.swift`. Tune it in the playground under Tray and Pill.
+How a row of controls is made, and what making them this way cost. The code is `Tray.swift` and `TrayKind.swift` in
+`Sources/ZeroKitStyle` ([STYLE.md](zerokit/STYLE.md)), on `Box` in `ZeroKitUIAdapter/Box.swift`. Substrate's own kinds are in `Scene/TrayKind.swift`. Tune it in the playground under Tray and Pill.
 
 ## The rules
 
@@ -9,7 +9,7 @@ How a row of controls is made, and what making them this way cost. The code is `
    keeps them 3 pt from its edge, and fits whatever it's given.
 2. **A box is one of three sizes**: as big as its content, a fixed size, or whatever room is left.
 3. **Each level owns its values**: tokens, then elements, then the tray, then a control. A control that needs a different
-   pill needs a new kind of pill, as the filter chip is, not its own padding. A tray that has to differ is a `Tray.Kind`:
+   pill needs a new kind of pill, as the filter chip is, not its own padding. A tray that has to differ is a `Tray.Kind`, and Substrate has three:
 
    | Kind | Used by | Tray | Pills | From its ends | Between pills |
    | --- | --- | --- | --- | --- | --- |
@@ -26,10 +26,10 @@ How a row of controls is made, and what making them this way cost. The code is `
 Tray([.group([
   .pill(.chevronLeft, id: HitID.periodPrevious, label: "Previous week"),
   .pill(.chevronRight, id: HitID.periodNext, label: "Next week"),
-])]).draw(ctx, in: frame, appearance.buttons, controls: controls)
+])]).draw(ctx, in: frame, appearance.buttons.finish, controls: controls)
 ```
 
-In a tray that isn't `standard`, say so to its elements too (`.pill(.agent, in: .floating)`): they're measured before
+Substrate's shorthands (`Scene/TrayKind.swift`) are for `standard`. In any other tray, say so to its elements too (`.pill(.agent, in: .floating)`): they're measured before
 they're in it.
 
 A `label` makes an element a button. A tray with one button is all that button. A control with parts of its own (the layout toggle, the period select) leaves it out,
@@ -69,11 +69,12 @@ invoice and the search field.
   through weeks doesn't move the pager.
 - **A tray has no states.** The whole search field darkens its edge, not an element in it, so the field lays that over the
   tray itself.
-- **An element has to be told its tray's kind.** Leave out `in: .floating` and it comes out the page's size, with no error.
+- **An element has to be told its tray's kind.** Leave out `in: .floating` and it's measured for the
+  page's, which stops a debug build.
 - **A pill's look isn't its kind's.** The selection bar's buttons brighten on hover and the page's pills darken their icon, so
   the two still have a `StateStyle` each.
 - **A style that didn't mention ink had none**, so its icon vanished on a pill. It's full now, as size and opacity are.
-- **Frames are found by id.** A misspelled id gives an empty frame and no error.
+- **Frames are found by id.** An id that isn't in the tray stops a debug build; a release gives an empty frame.
 
 ### Bloat
 
@@ -91,7 +92,8 @@ invoice and the search field.
 
 - **A tray doesn't animate by itself.** An element swapped in appears at once. To move, a width needs a spring that the
   control keeps (`PeriodBarWidths`, `FilterBarMotion`).
-- `Box` has no wrapping, shrinking, smallest or largest size, or right-to-left. What doesn't fit runs over.
+- `Box` breaks text into lines and keeps to a smallest and largest size, but it doesn't move the end of a row to a second line,
+  shrink anything, or go right to left. What doesn't fit runs over.
 - A sliding pill (`Tray(slide:)`) needs every element in the tray to be a place it can stop.
 - A tray that scales as it comes and goes has to scale its own frames (`SelectionBarScene`). ZeroKit's `withScale` can't scale
   glass that lies on glass.

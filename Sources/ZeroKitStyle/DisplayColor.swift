@@ -8,17 +8,17 @@ import simd
 /// wide colours included, rather than clipped to sRGB.
 ///
 /// Greys need no conversion: sRGB and Display P3 share their white point and transfer curve.
-enum DisplayColor {
+public enum DisplayColor {
   /// `oklch(l c h / alpha)`, `l` from 0 to 1. Colours outside P3 are brought in as CSS Color 4
   /// maps them (`css-color-4` §13.2): chroma reduced at constant lightness and hue until clipping
   /// what's left changes it by less than a just-noticeable difference.
-  static func oklch(_ l: Double, _ c: Double, _ h: Double, alpha: Float = 1) -> SIMD4<Float> {
+  public static func oklch(_ l: Double, _ c: Double, _ h: Double, alpha: Float = 1) -> SIMD4<Float> {
     let p3 = mapToP3(l: l, c: c, h: h)
     return SIMD4(Float(p3.x), Float(p3.y), Float(p3.z), alpha)
   }
 
   /// An sRGB colour, components 0 to 1, as the same colour in Display P3.
-  static func srgb(_ r: Double, _ g: Double, _ b: Double, alpha: Float = 1) -> SIMD4<Float> {
+  public static func srgb(_ r: Double, _ g: Double, _ b: Double, alpha: Float = 1) -> SIMD4<Float> {
     let linear = srgbToP3 * SIMD3(decode(r), decode(g), decode(b))
     return SIMD4(Float(encode(linear.x)), Float(encode(linear.y)), Float(encode(linear.z)), alpha)
   }
@@ -80,7 +80,7 @@ enum DisplayColor {
   }
 
   /// Linear Display P3 to OKLab.
-  static func oklab(_ p3: SIMD3<Double>) -> SIMD3<Double> {
+  public static func oklab(_ p3: SIMD3<Double>) -> SIMD3<Double> {
     let s = p3ToSrgb * p3
     let l = 0.4122214708 * s.x + 0.5363325363 * s.y + 0.0514459929 * s.z
     let m = 0.2119034982 * s.x + 0.6806995451 * s.y + 0.1073969566 * s.z
@@ -121,13 +121,13 @@ enum DisplayColor {
   }
 
   /// The sRGB transfer curve, which Display P3 shares (extended through zero for negatives).
-  static func encode(_ x: Double) -> Double {
+  public static func encode(_ x: Double) -> Double {
     let a = abs(x)
     let v = a <= 0.0031308 ? 12.92 * a : 1.055 * pow(a, 1 / 2.4) - 0.055
     return x < 0 ? -v : v
   }
 
-  static func decode(_ x: Double) -> Double {
+  public static func decode(_ x: Double) -> Double {
     let a = abs(x)
     let v = a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4)
     return x < 0 ? -v : v

@@ -301,3 +301,14 @@ blur on small groups.
 69. **`Box` holds text.** `Box(paragraph, atlas) { … }` is as wide as its longest line and as tall as its width makes
     it; `Box(_:size:fit:)` does the same for anything else. Ask for it `fitted(to:)` a width before its `size`.
     `limited` sets the least and most it may measure. A box is now measured once, when it's made, so depth costs nothing.
+70. **`TextStyle` and `TextMeasuring`** (`ZeroKitCore/Typography/TextStyle.swift`): a weight, size and letter spacing in one
+    value, which measures and places a line. Moved from the app. `Paragraph` takes one: `Paragraph("…", style)`.
+71. **`ZeroKitStyle`**, a module for how an app looks (`docs/zerokit/STYLE.md`), moved out of Substrate. `Token`, `ColorToken`,
+    `TextToken` and `InkUse` are named values that `TokenLibrary` tunes live and saves to the app's `TokenFile`. `StateStyle`
+    is a control's look in each `PartState`. `DisplayColor` makes P3 colours from OKLCH and sRGB.
+72. **`Tray`, `Element` and `Pen`** in it: a row of controls that fits what's in it. `Tray.Kind` is a struct an app makes its
+    own of, and reads its values again each time. `.plain` is one in the palette's colours. A tray gets states and presses from an
+    `ElementControls`; `ElementButtons` is one that makes a ZeroKitUI `button` for each id.
+73. **`Surface`** in it: the flat and glass shapes, state washes and labels that controls are built from, each handed its
+    colours and sizes. `GlassStyle` is a glass material with its shadows, whose colours can follow a named `ColorToken`.
+74. **The `ZeroKit` library** exports every module in one import, with CoreGraphics and Foundation, so other packages can use it.

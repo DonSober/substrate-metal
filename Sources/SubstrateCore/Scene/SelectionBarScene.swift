@@ -17,9 +17,9 @@ struct SelectionBarScene {
 
   func draw(in ctx: RenderContext) {
     guard opacity > 0.002 else { return }
-    let kind = layout.tray.kind, surface = appearance.buttons, bar = moved(layout.bar)
+    let kind = layout.tray.kind, finish = appearance.buttons.finish, bar = moved(layout.bar)
     if !isOnPalette {
-      kind.house(ctx, bar, surface, opacity: opacity, layer: .overlay)
+      kind.house(ctx, bar, finish, opacity: opacity, layer: .overlay)
       ctx.registerHit(HitRegion(id: HitID.selectionBar, rectPt: bar, role: .group, label: "Selection"))
     }
     let placed = layout.placed.map { item in
@@ -28,7 +28,7 @@ struct SelectionBarScene {
       if isOnPalette { item.element.label = nil }
       return item
     }
-    Tray.draw(ctx, placed, kind: kind, surface, opacity: opacity, scale: scale, glass: isOnPalette ? MenuScene.glass : .glassChrome,
+    Tray.draw(ctx, placed, kind: kind, finish, opacity: opacity, scale: scale, glass: isOnPalette ? MenuScene.glass : .glassChrome,
               layer: .overlay, controls: controls)
   }
 

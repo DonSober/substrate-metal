@@ -5,6 +5,11 @@ interaction: keyboard, focus, selection, popups and VoiceOver, ported from UI SD
 looks. You render its parts and draw them; for a plain start, use `ui.drawControl`, `ui.drawPanel` and
 the sizes in `ui.tokens` rather than your own numbers.
 
+`ZeroKitStyle` is how an app gives them its own looks: values you can tune and save, colours, text styles, a look for each
+state, and trays of pills. Use it for any size, colour or state that belongs to a design: `docs/zerokit/STYLE.md`. It holds no
+app's values. Substrate's are in `Sources/SubstrateCore/Tokens` and `Scene/TrayKind.swift`. Other packages `import ZeroKit`,
+which is all of it.
+
 ## Check your work
 
     tools/setup.sh   # once per clone
