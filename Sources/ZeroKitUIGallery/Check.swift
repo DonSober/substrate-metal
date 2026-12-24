@@ -38,6 +38,7 @@ final class CheckRun {
     try frames()
     try checkCanvas()
     try checkControls()
+    try checkKitComponents()
     try checkActions()
     try checkNavigation()
     try checkLists()
