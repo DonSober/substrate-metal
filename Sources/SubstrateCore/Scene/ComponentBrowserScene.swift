@@ -94,7 +94,7 @@ final class ComponentBrowser {
     motion = MotionView(env: env)
     shape = ShapeView(env: env)
     let all: [any ComponentStory] = [
-      IconsStory(), StatusIconStory(), PaidRingStory(),
+      IconsStory(), StatusIconStory(), PaidRingStory(), ParagraphStory(),
     ] + Self.components.map { $0(env) } + [
       motion, material, color, type, shape,
     ]
@@ -162,6 +162,7 @@ final class ComponentBrowser {
     if id == "icons" { return IconsStory() }
     if id == "statusIcon" { return StatusIconStory() }
     if id == "paidRing" { return PaidRingStory() }
+    if id == "paragraph" { return ParagraphStory() }
     return components.lazy.map { $0(env) }.first { $0.info.id == id }
   }
 

@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import SubstrateMotion
 import ZeroKitCore
@@ -135,10 +136,9 @@ final class DialHelp {
                        layer: RenderLayer = .overlay) {
     let size: CGFloat = 13, lineHeight: CGFloat = 17, padX: CGFloat = 9, padY: CGFloat = 7, gap: CGFloat = 6
     let width = panel.width - DialStyle.insetX * 2
-    let lines = Self.wrap(help, width: width - padX * 2) {
-      ctx.atlas.measureWidth(text: $0, role: .systemMedium, sizePt: size)
-    }
-    let height = CGFloat(lines.count) * lineHeight + padY * 2
+    let text = ctx.atlas.layout(Paragraph(help, role: .systemMedium, sizePt: size, wrap: .pretty, lineHeightPt: lineHeight),
+                                widthPt: width - padX * 2)
+    let height = text.size.height + padY * 2
     // Above the control, or below it where there's no room.
     var y = control.minY - gap - height
     if y < panel.minY + 4 { y = control.maxY + gap }
@@ -147,12 +147,11 @@ final class DialHelp {
                       opacity: opacity, layer: layer)
     ctx.addRect(box, radiusPt: DialStyle.radius, fill: DialStyle.glass, border: DialStyle.border, borderWidthPt: 1,
                 opacity: opacity, layer: layer)
-    for (i, line) in lines.enumerated() {
-      let mid = box.minY + padY + lineHeight * (CGFloat(i) + 0.5)
-      _ = ctx.drawText(line, xPt: Float(box.minX + padX),
-                       yPt: DialStyle.top(centringCapsOn: mid, size: size, scale: CGFloat(ctx.scale)),
-                       role: .systemMedium, sizePt: size, color: DialStyle.textPrimary, opacity: opacity, layer: layer)
-    }
+    // Capitals sit on the middle of each line, as in the panel's rows.
+    let ascent = CTFontGetAscent(ctx.atlas.font(role: .systemMedium, sizePt: size))
+    let top = CGFloat(DialStyle.top(centringCapsOn: box.minY + padY + lineHeight / 2, size: size, scale: CGFloat(ctx.scale)))
+    ctx.drawParagraph(text, xPt: Float(box.minX + padX), yPt: Float(top + ascent - text.firstBaselinePt), color: DialStyle.textPrimary,
+                      opacity: opacity, layer: layer)
   }
 
   private func drawFooter(_ ctx: RenderContext, _ panel: CGRect) {
@@ -165,24 +164,6 @@ final class DialHelp {
       ctx.addRect(CGRect(x: area.minX, y: area.minY, width: area.width, height: 1), fill: DialStyle.border, opacity: opacity)
       DialBuilder.keyHint(ctx, x: area.minX + 2, midY: area.minY + Self.footerFull / 2, before: "Hold", key: "H",
                           after: "over a control to see what it does.", opacity: opacity)
-    }
-  }
-
-  /// `text` broken at spaces to fit `width`; its own line breaks are kept.
-  private static func wrap(_ text: String, width: CGFloat, measure: (String) -> CGFloat) -> [String] {
-    text.components(separatedBy: "\n").flatMap { paragraph -> [String] in
-      var lines: [String] = []
-      var line = ""
-      for word in paragraph.split(separator: " ") {
-        let next = line.isEmpty ? String(word) : "\(line) \(word)"
-        if !line.isEmpty, measure(next) > width {
-          lines.append(line)
-          line = String(word)
-        } else {
-          line = next
-        }
-      }
-      return lines + [line]
     }
   }
 }

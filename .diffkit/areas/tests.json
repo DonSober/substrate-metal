@@ -30,6 +30,10 @@
     {
       "name": "Motion parity tests",
       "summary": "Springs, tweens and inertia match recorded Motion samples."
+    },
+    {
+      "name": "Line break tests",
+      "summary": "Paragraphs break where Good Rag, which the search was ported from, breaks them."
     }
   ],
   "dependsOn": [

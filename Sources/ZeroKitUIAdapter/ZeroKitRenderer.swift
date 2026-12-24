@@ -117,42 +117,41 @@ import ZeroKitUI
     _ part: AnyPart, frame: CGRect, clip: CGRect? = nil, z: Int? = nil, scrollsSideways: Bool = false,
     content: (PartVisuals) -> Void = { _ in }
   ) -> Bool {
-    guard let context, let around = open.last else {
+    guard let context, !open.isEmpty else {
       assertionFailure("Render parts between begin and end")
       return false
     }
-    guard part.isPresent else { return false }
-    let id = part.ref.description
-    assert(refs[id] == nil, "\(id) was rendered twice in one frame")
-    refs[id] = part.ref
+    // Only these two: a copy of the whole entry would share its `nodes`, and every part would copy its siblings.
+    let around = (z: open[open.count - 1].z, target: open[open.count - 1].target)
     // Pointer input is measured against this, so under a zoom it's where the part shows on the canvas.
     // At once, so a popup rendered after its trigger is placed against where that is now.
     let onCanvas = context.zoomed(frame)
-    part.frame = onCanvas
+    guard let reading = part.read(at: onCanvas) else { return false }
+    let id = part.ref.description
+    assert(refs[id] == nil, "\(id) was rendered twice in one frame")
+    refs[id] = part.ref
 
     let place = z ?? around.z
-    let semantics = part.semantics
-    let role = part.role
-    let takesInput = part.hasPress || part.hasPointer || part.focusPolicy != .none
+    let takesInput = reading.takesInput
     let isRaised = place > around.z
-    assert(isRaised || (role != .dialog && role != .alertDialog && role != .tooltip),
+    assert(isRaised || (reading.role != .dialog && reading.role != .alertDialog && reading.role != .tooltip),
            "Render \(id) with a higher z than what's around it, or what it covers takes its input")
     var inner = Open(z: place, target: takesInput ? frame : around.target)
 
     func render() {
       if takesInput || isRaised || around.target?.contains(frame) != true {
         context.registerHit(HitRegion(
-          id: id, rectPt: frame, zOrder: place, role: role.map { $0.hitRole(for: semantics) } ?? (part.hasPress ? .button : .group),
-          label: semantics.label ?? "", value: semantics.value, groupID: parents.last,
-          isSelected: semantics.isSelected ?? semantics.isPressed ?? (semantics.checked == .on),
-          isEnabled: !semantics.isDisabled, isInteractive: takesInput || isRaised))
+          id: id, rectPt: frame, zOrder: place, role: reading.role.map { $0.hitRole(for: reading.semantics) } ?? (part.hasPress ? .button : .group),
+          label: reading.semantics.label ?? "", value: reading.semantics.value, groupID: parents.last,
+          isSelected: reading.semantics.isSelected ?? reading.semantics.isPressed ?? (reading.semantics.checked == .on),
+          isEnabled: !reading.semantics.isDisabled, isInteractive: takesInput || isRaised))
       }
-      if scrollsSideways || (part.hasScroll && semantics.orientation == .horizontal) {
+      if scrollsSideways || (part.hasScroll && reading.semantics.orientation == .horizontal) {
         context.registerScrollZone(id: id, rectPt: context.scopedClipPt.map(frame.intersection) ?? frame, isHorizontal: true)
       }
       open.append(inner)
       parents.append(id)
-      content(visuals(of: part, role: role, semantics: semantics, frame: frame))
+      content(visuals(of: part.ref, reading, frame: frame))
       parents.removeLast()
       inner = open.removeLast()
       open[open.count - 1].nodes.append(
@@ -175,12 +174,11 @@ import ZeroKitUI
     settleAmounts()
   }
 
-  private func visuals(of part: AnyPart, role: Role?, semantics: Semantics, frame: CGRect) -> PartVisuals {
-    let ref = part.ref
+  private func visuals(of ref: PartRef, _ reading: PartReading, frame: CGRect) -> PartVisuals {
     let facts = facts(of: ref)
     return PartVisuals(
-      ref: ref, role: role, semantics: semantics, frame: frame, isHovered: facts.isHovered, isPressed: facts.isPressed,
-      isFocused: facts.isFocused, showsFocus: facts.showsFocus, transition: part.transition, renderer: self)
+      ref: ref, role: reading.role, semantics: reading.semantics, frame: frame, isHovered: facts.isHovered, isPressed: facts.isPressed,
+      isFocused: facts.isFocused, showsFocus: facts.showsFocus, transition: reading.transition, renderer: self)
   }
 }
 

@@ -98,6 +98,8 @@ For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, us
 
 A row of controls is a `Tray` of elements that each bring their own spacing: `docs/TRAY.md`. Don't give a control padding of its own.
 
+Text over more than one line is a `Paragraph`, and a `Box` sizes itself to one. Don't break lines yourself.
+
 Shapes, text, glass, shaders, motion and scrolling: the `zerokit` skill in `.claude/skills/zerokit`.
 `docs/PLAN.md` is an old plan. Where it and the code differ, the code is right.
 

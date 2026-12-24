@@ -79,7 +79,27 @@ func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
 
 - Nesting `part` calls nests the tree: events pass outward through it, and VoiceOver reads it.
 - For a row or a column, let a `Box` work the frames out: each thing brings its size and padding, and `place` gives its
-  frame. Swap one and the rest move over.
+  frame. Swap one and the rest move over. A box doesn't shrink its children or wrap a row.
+- Text over several lines is a `Paragraph`. Draw it with `ctx.drawParagraph`, or put it in a `Box`, which then needs a
+  width before it knows its height:
+
+```swift
+let atlas = ctx.atlas
+let card = Box(.column, gap: 4, align: .start, [
+  Box(Paragraph(title, role: .semibold, wrap: .balance), atlas) { .title($0) },
+  Box(Paragraph(help), atlas) { .help($0) },
+]).padding(x: 12, y: 10).limited(maxWidth: 320).fitted(to: available)
+card.place(in: CGRect(origin: origin, size: card.size)) { piece, frame in
+  switch piece {
+  case .title(let lines), .help(let lines):
+    ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), widthPt: frame.width, color: ink)
+  }
+}
+```
+
+`wrap` is `pretty` unless you say. Use `balance` for a heading, and `stable` for text being typed, whose lines above
+the caret then stay put. In a row, let one text `fill`: texts that hug take the room they want in order.
+
 - `clip` applies to a part and everything in it. Render a popup outside the clip, with a higher `z`.
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
 - `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
@@ -394,7 +414,7 @@ swift run ZeroKitUIGallery --check              # input and VoiceOver through a 
 swift run ZeroKitUIGallery --snapshot out.png   # one frame at 2x
 ```
 
-`--page controls|navigation|lists|canvas|popups|menus|actions` picks the page a window or snapshot shows. In a
+`--page controls|navigation|lists|canvas|popups|menus|actions|pickers|text` picks the page a window or snapshot shows. In a
 snapshot, `--open` opens the Controls page's collapsible or the popups that can be open together, and
 `--page popups --dialog` a dialog with a popover and a toast over it. On the Menus page it takes a name:
 `--open menu|context|menubar|select|search|combobox|dialog`.

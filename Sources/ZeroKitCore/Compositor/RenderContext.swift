@@ -2218,7 +2218,6 @@ public final class RenderContext {
         guard !text.isEmpty, opacity > 0.002 else { return 0 }
         // Glyphs are laid out on their bitmap's pixel grid; under a zoom that grid is then scaled.
         let raster = glyphRasterScale(sizePt: sizePt)
-        let k = scale / raster
         let useDirectTruncate = !isRTL && maxWidthPt != nil && !Self.containsRTLScalar(text)
         let shaped: ShapedLine
         var directMaxW: Float? = nil
@@ -2234,48 +2233,10 @@ public final class RenderContext {
             shaped = atlas.shapeLine(text: fitted, role: role, sizePt: sizePt, scale: raster, isRTL: isRTL, features: features)
         }
         let clipPx = toClipPx(clipPt)
-        let morphed = (color: color, vibrancy: vibrancy)
-        let finalColor = SIMD4<Float>(morphed.color.x, morphed.color.y, morphed.color.z, morphed.color.w * opacity)
-        let retroSharp: Float = -Float(sizePt)
-        let yPx = (yPt + shaped.ascentPt) * scale + zoomOriginPx.y
-        let xPx = xPt * scale + zoomOriginPx.x
-        let baselineYPx = zoom == 1 ? floorf(yPx + 0.502) : yPx
-        let originXPx = zoom == 1 ? floorf(xPx + 0.502) : xPx
-        let effVib = morphed.vibrancy
-        let vMode = Float(effVib.rawValue)
-
-        let layerIdx = layer.rawValue
+        let pen = glyphPen(xPt: xPt, baselinePt: yPt + shaped.ascentPt, sizePt: sizePt, raster: raster, color: color, opacity: opacity,
+                           clipPx: clipPx, layer: layer, vibrancy: vibrancy)
         @inline(__always)
-        func emitGlyph(_ g: PositionedGlyph, xOffsetPt: Float) {
-            let e = g.entry
-            let gx = originXPx + k * (floorf((g.xPt + xOffsetPt) * raster + 0.502) + floorf(e.bearingXPt * raster + 0.502))
-            let gy = baselineYPx - k * (floorf(g.yPt * raster + 0.502) + floorf(e.bearingYPt * raster + 0.502) + floorf(e.heightPt * raster + 0.502))
-            let gw = k * (e.widthPt * raster).rounded()
-            let gh = k * (e.heightPt * raster).rounded()
-            let pageIdx = e.pageIndex
-            let inst = GlyphInstanceGPU(
-                rect: SIMD4<Float>(gx, gy, gw, gh),
-                uvRect: SIMD4<Float>(e.u0, e.v0, e.u1, e.v1),
-                color: finalColor,
-                clipRect: clipPx,
-                isColorGlyph: e.isColor ? 1.0 : 0.0,
-                isR8Mono: e.isR8 ? 1.0 : 0.0,
-                vibrancyMode: e.isColor ? 0.0 : vMode,
-                retroSharp: e.isColor ? 0.0 : retroSharp
-            )
-            let effectiveVibrancy: GlyphVibrancy = e.isColor ? .none : effVib
-            switch effectiveVibrancy {
-            case .none:
-                while layerGlyphs[layerIdx].count <= pageIdx { layerGlyphs[layerIdx].append([]) }
-                layerGlyphs[layerIdx][pageIdx].append(inst)
-            case .plusLighter:
-                while layerVibrantLighterGlyphs[layerIdx].count <= pageIdx { layerVibrantLighterGlyphs[layerIdx].append([]) }
-                layerVibrantLighterGlyphs[layerIdx][pageIdx].append(inst)
-            case .plusDarker:
-                while layerVibrantDarkerGlyphs[layerIdx].count <= pageIdx { layerVibrantDarkerGlyphs[layerIdx].append([]) }
-                layerVibrantDarkerGlyphs[layerIdx][pageIdx].append(inst)
-            }
-        }
+        func emitGlyph(_ g: PositionedGlyph, xOffsetPt: Float) { emit(g.entry, xPt: g.xPt + xOffsetPt, yPt: g.yPt, pen) }
 
         if let maxW = directMaxW {
             let ell = atlas.shapeLine(text: "…", role: role, sizePt: sizePt, scale: raster, isRTL: false)
@@ -2297,6 +2258,112 @@ public final class RenderContext {
                 emitGlyph(g, xOffsetPt: 0)
             }
             return shaped.widthPt
+        }
+    }
+
+    /// Draws a paragraph whose lines are known. They're aligned in `widthPt`, which is the widest line unless you say.
+    /// `yPt` is the top of the first line, whose letters stand `layout.firstBaselinePt` below it.
+    public func drawParagraph(
+        _ layout: ParagraphLayout,
+        xPt: Float,
+        yPt: Float,
+        widthPt: CGFloat? = nil,
+        color: SIMD4<Float>,
+        opacity: Float = 1.0,
+        clipPt: CGRect? = nil,
+        layer: RenderLayer = .baseChrome,
+        vibrancy: GlyphVibrancy = .none
+    ) {
+        guard opacity > 0.002 else { return }
+        let raster = glyphRasterScale(sizePt: layout.sizePt), width = widthPt ?? layout.size.width, clipPx = toClipPx(clipPt)
+        let lineHeight = Float(layout.lineHeightPt), firstBaseline = yPt + Float(layout.firstBaselinePt)
+        // Lines far outside the clip are left out. A clip's height is kept around it, for what's then scaled into view.
+        let isClipped = clipPx != .zero, top = clipPx.y - clipPx.w, bottom = clipPx.y + 2 * clipPx.w
+        for (i, line) in layout.lines.enumerated() {
+            let baseline = firstBaseline + Float(i) * lineHeight
+            if isClipped {
+                let y = baseline * scale + zoomOriginPx.y
+                if y + 2 * lineHeight * scale < top { continue }
+                if y - 2 * lineHeight * scale > bottom { break }
+            }
+            let start = xPt + Float(layout.xPt(of: line, in: width))
+            func draw(_ glyphs: GlyphRun, _ range: Range<Int>, _ from: ParagraphLine, at x: Float) {
+                let pen = glyphPen(xPt: x, baselinePt: baseline, sizePt: layout.sizePt, raster: raster, color: color, opacity: opacity,
+                                   clipPx: clipPx, layer: layer, vibrancy: vibrancy)
+                glyphs.place(range, line: from, atlas: atlas, scale: raster) { emit($0, xPt: $1, yPt: $2, pen) }
+            }
+            draw(line.glyphs, line.glyphRange, line, at: start + Float(line.insetPt))
+            if let x = line.ellipsisXPt, let ellipsis = layout.ellipsis {
+                let whole = ParagraphLine(utf16Range: 0..<1, visibleUTF16Range: 0..<1, widthPt: 0, glyphs: ellipsis, glyphRange: 0..<ellipsis.glyphs.count)
+                draw(ellipsis, whole.glyphRange, whole, at: start + Float(x))
+            }
+        }
+    }
+
+    /// Draws `paragraph` broken for `widthPt`, and returns the size it took.
+    @discardableResult
+    public func drawParagraph(
+        _ paragraph: Paragraph,
+        xPt: Float,
+        yPt: Float,
+        widthPt: CGFloat,
+        color: SIMD4<Float>,
+        opacity: Float = 1.0,
+        clipPt: CGRect? = nil,
+        layer: RenderLayer = .baseChrome,
+        vibrancy: GlyphVibrancy = .none
+    ) -> CGSize {
+        let layout = atlas.layout(paragraph, widthPt: widthPt)
+        drawParagraph(layout, xPt: xPt, yPt: yPt, widthPt: widthPt, color: color, opacity: opacity, clipPt: clipPt, layer: layer, vibrancy: vibrancy)
+        return layout.size
+    }
+
+    /// What every glyph of a line is drawn with.
+    private struct GlyphPen {
+        var originPx: SIMD2<Float>
+        var raster: Float
+        /// From the bitmaps' pixels to the canvas's.
+        var k: Float
+        var color: SIMD4<Float>
+        var clipPx: SIMD4<Float>
+        var sharpness: Float
+        var layer: Int
+        var vibrancy: GlyphVibrancy
+    }
+
+    private func glyphPen(xPt: Float, baselinePt: Float, sizePt: CGFloat, raster: Float, color: SIMD4<Float>, opacity: Float, clipPx: SIMD4<Float>,
+                          layer: RenderLayer, vibrancy: GlyphVibrancy) -> GlyphPen {
+        let xPx = xPt * scale + zoomOriginPx.x, yPx = baselinePt * scale + zoomOriginPx.y
+        return GlyphPen(originPx: zoom == 1 ? SIMD2(floorf(xPx + 0.502), floorf(yPx + 0.502)) : SIMD2(xPx, yPx), raster: raster, k: scale / raster,
+                        color: SIMD4(color.x, color.y, color.z, color.w * opacity), clipPx: clipPx, sharpness: -Float(sizePt), layer: layer.rawValue, vibrancy: vibrancy)
+    }
+
+    @inline(__always)
+    private func emit(_ e: GlyphEntry, xPt: Float, yPt: Float, _ pen: GlyphPen) {
+        let k = pen.k, raster = pen.raster
+        let gx = pen.originPx.x + k * (floorf(xPt * raster + 0.502) + floorf(e.bearingXPt * raster + 0.502))
+        let gy = pen.originPx.y - k * (floorf(yPt * raster + 0.502) + floorf(e.bearingYPt * raster + 0.502) + floorf(e.heightPt * raster + 0.502))
+        let page = e.pageIndex, layer = pen.layer
+        let inst = GlyphInstanceGPU(
+            rect: SIMD4<Float>(gx, gy, k * (e.widthPt * raster).rounded(), k * (e.heightPt * raster).rounded()),
+            uvRect: SIMD4<Float>(e.u0, e.v0, e.u1, e.v1),
+            color: pen.color,
+            clipRect: pen.clipPx,
+            isColorGlyph: e.isColor ? 1.0 : 0.0,
+            isR8Mono: e.isR8 ? 1.0 : 0.0,
+            vibrancyMode: e.isColor ? 0.0 : Float(pen.vibrancy.rawValue),
+            retroSharp: e.isColor ? 0.0 : pen.sharpness
+        )
+        switch e.isColor ? .none : pen.vibrancy {
+        case .none:
+            while layerGlyphs[layer].count <= page { layerGlyphs[layer].append([]) }
+            layerGlyphs[layer][page].append(inst)
+        case .plusLighter:
+            while layerVibrantLighterGlyphs[layer].count <= page { layerVibrantLighterGlyphs[layer].append([]) }
+            layerVibrantLighterGlyphs[layer][page].append(inst)
+        case .plusDarker:
+            while layerVibrantDarkerGlyphs[layer].count <= page { layerVibrantDarkerGlyphs[layer].append([]) }
+            layerVibrantDarkerGlyphs[layer][page].append(inst)
         }
     }
 

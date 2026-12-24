@@ -2,6 +2,7 @@ import AppKit
 import ZeroKitCore
 import ZeroKitMac
 import ZeroKitUI
+import ZeroKitUIAdapter
 
 /// The adapter and the canvas together, whatever the component.
 extension CheckRun {
@@ -58,6 +59,32 @@ extension CheckRun {
       "plain", "details/trigger", "sync/root", "toppings/parent",
     ])
     equal("focus shown by VoiceOver is the same", focusedID(), focused)
+  }
+
+  /// A part costs the same however many are beside it. If it stops doing so nothing breaks, it's only slow.
+  /// This compares growth and not time, so a slow or busy Mac passes: linear is 4, and
+  /// copying the siblings for every part made it 11.
+  func checkGrowth() {
+    about("growth")
+    let context = RenderContext(atlas: canvas.compositor.atlas)
+    func frame(of count: Int) -> () -> Double {
+      let ui = ZeroKitRenderer()
+      let buttons = (0..<count).map { button.make(id: "b\($0)", host: ui.runtime, options: ButtonOptions(.run { _ in })) }
+      return {
+        context.beginFrame(viewportPt: GalleryPage.size, scale: 1, isLightMode: true, time: 0)
+        let start = CACurrentMediaTime()
+        ui.begin(context)
+        for button in buttons { ui.part(button.part(\.root), frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        ui.end()
+        return CACurrentMediaTime() - start
+      }
+    }
+    // Taken in turn, so what else the Mac is doing slows both.
+    let few = frame(of: 1000), many = frame(of: 4000)
+    var best = (few: Double.infinity, many: Double.infinity)
+    for _ in 0..<8 { best = (min(best.few, few()), min(best.many, many())) }
+    let growth = best.many / best.few
+    expect("4 times the parts take under 8 times as long", growth < 8, "\(growth) times")
   }
 
   /// A pending timer wakes the canvas when it's due, and nothing renders until then.

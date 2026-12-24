@@ -66,32 +66,6 @@ public typealias SymbolRasterizer = (
     _ scale: CGFloat
 ) -> CGImage?
 
-public enum LineJoinSeparator: Equatable, Sendable {
-    case newline
-    case empty
-    case text(String)
-
-    public static let space: LineJoinSeparator = .text(" ")
-
-    public var separatorString: String {
-        switch self {
-        case .newline: return "\n"
-        case .empty: return ""
-        case .text(let s): return s
-        }
-    }
-}
-
-public struct WrappedLine: Equatable, Sendable {
-    public let text: String
-    public let trailingJoin: LineJoinSeparator
-
-    public init(text: String, trailingJoin: LineJoinSeparator = .newline) {
-        self.text = text
-        self.trailingJoin = trailingJoin
-    }
-}
-
 public struct GlyphEntry: Sendable {
     public let pageIndex: Int
     public let u0: Float
@@ -172,7 +146,7 @@ internal struct UTF16ExactStringKey: Hashable {
 ///   SF Symbol pages (up to 8 pages, `softMaxPages = 4`) with `0.35s` cross-canvas GPU-safe
 ///   page retirement (zero mid-frame atlas reset stalls).
 /// - Full multilingual shaping via CoreText (Latin, CJK, Arabic RTL, Devanagari, Thai, Color Emoji).
-/// - O(1) width / wrap / truncate caches with 4pt width bucketing for silky-smooth live resize.
+/// - O(1) width and truncate caches, and paragraphs shaped once for every width (`layout`).
 public final class GlyphAtlas {
     /// Rasterize with Apple's font smoothing (stem darkening). Off: plain greyscale antialiasing,
     /// as CSS `-webkit-font-smoothing: antialiased`. Set before any glyph is drawn.
@@ -230,13 +204,6 @@ public final class GlyphAtlas {
         let sizeTenths: Int
         let features: TextFeatures
     }
-    private struct WrapKey: Hashable {
-        let text: UTF16ExactStringKey
-        let role: FontRole
-        let sizeTenths: Int
-        let widthBucket: Int
-        let maxLines: Int
-    }
     private struct TruncateKey: Hashable {
         let text: UTF16ExactStringKey
         let role: FontRole
@@ -244,7 +211,7 @@ public final class GlyphAtlas {
         let widthBucket: Int
     }
 
-    private struct FontMeta {
+    struct FontMeta {
         let fontID: UInt32
         let isColor: Bool
         let sizeTenths: Int
@@ -280,9 +247,12 @@ public final class GlyphAtlas {
     private var shapedLineCachePrev: [LineKey: ShapedLine] = [:]
     private var fullWidthCache: [WidthKey: CGFloat] = [:]
     private var fullWidthCachePrev: [WidthKey: CGFloat] = [:]
-    private var wrapCache: [WrapKey: [WrappedLine]] = [:]
     private var truncateCache: [TruncateKey: String] = [:]
     private var truncateCachePrev: [TruncateKey: String] = [:]
+    /// Paragraphs shaped once, whatever width they're then set at (`layout`).
+    var paragraphs = ParagraphCache()
+    let lineBreaker = LineBreaker()
+    let lineSearch = LineSearch()
 
     private let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
 
@@ -339,6 +309,7 @@ public final class GlyphAtlas {
         if pendingRecycle {
             recycleAllPages(now: now)
         }
+        paragraphs.beginFrame()
     }
 
     private func appendNewPage(isR8: Bool) {
@@ -435,7 +406,7 @@ public final class GlyphAtlas {
     }
 
     /// The attributes CoreText lays a run out with: its font and, when set, its tracking.
-    private func lineAttributes(role: FontRole, sizePt: CGFloat, features: TextFeatures) -> [NSAttributedString.Key: Any] {
+    func lineAttributes(role: FontRole, sizePt: CGFloat, features: TextFeatures) -> [NSAttributedString.Key: Any] {
         var attrs: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font(role: role, sizePt: sizePt, tabularFigures: features.tabularFigures)
         ]
@@ -635,98 +606,6 @@ public final class GlyphAtlas {
         return result
     }
 
-    /// Wraps text preserving explicit line breaks and recording join separators for clean copy-paste.
-    public func wrapLines(
-        text: String,
-        role: FontRole,
-        sizePt: CGFloat,
-        maxWidthPt: CGFloat,
-        maxLines: Int = 0
-    ) -> [WrappedLine] {
-        guard !text.isEmpty else { return [WrappedLine(text: "", trailingJoin: .newline)] }
-        let safeMaxW = max(16.0, maxWidthPt)
-        if !text.contains("\n"), measureWidth(text: text, role: role, sizePt: sizePt) <= safeMaxW {
-            return [WrappedLine(text: text, trailingJoin: .newline)]
-        }
-
-        let scaledSize = max(6.0, sizePt * systemTextScale)
-        let bucket = max(1, Int((safeMaxW / 4.0).rounded(.down)))
-        let key = WrapKey(
-            text: UTF16ExactStringKey(text),
-            role: role,
-            sizeTenths: Int((scaledSize * 10).rounded()),
-            widthBucket: bucket,
-            maxLines: maxLines
-        )
-        if let cached = wrapCache[key] { return cached }
-
-        let ctFont = font(role: role, sizePt: sizePt)
-        var out: [WrappedLine] = []
-        let paragraphs = text.split(separator: "\n", omittingEmptySubsequences: false)
-
-        outer: for (pIdx, paraSub) in paragraphs.enumerated() {
-            let para = String(paraSub)
-            if para.isEmpty {
-                out.append(WrappedLine(text: "", trailingJoin: .newline))
-                if maxLines > 0, out.count >= maxLines { break outer }
-                continue
-            }
-            let attr = NSAttributedString(string: para, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont])
-            let typesetter = CTTypesetterCreateWithAttributedString(attr)
-            let ns = para as NSString
-            var start = 0
-            while start < ns.length {
-                if maxLines > 0, out.count == maxLines - 1 {
-                    let rem = ns.substring(from: start)
-                    let fitted = truncateSingleLine(text: rem, role: role, sizePt: sizePt, maxWidthPt: safeMaxW)
-                    out.append(WrappedLine(text: fitted, trailingJoin: .newline))
-                    break outer
-                }
-                var count = CTTypesetterSuggestLineBreak(typesetter, start, Double(safeMaxW))
-                if count <= 0 { count = 1 }
-                let end = min(ns.length, start + count)
-                let raw = ns.substring(with: NSRange(location: start, length: end - start))
-                let isLastInPara = (end >= ns.length)
-                let trimmed = isLastInPara ? raw : raw.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-                let join: LineJoinSeparator = isLastInPara ? .newline : (trimmed.count < raw.count ? .space : .empty)
-                out.append(WrappedLine(text: trimmed, trailingJoin: join))
-                start = end
-            }
-            if pIdx < paragraphs.count - 1, maxLines > 0, out.count >= maxLines { break }
-        }
-
-        if wrapCache.count > 1600 { wrapCache.removeAll(keepingCapacity: true) }
-        wrapCache[key] = out
-        return out
-    }
-
-    /// Exact UTF-16 line-break ranges for a single paragraph (no newline inside `paraText`).
-    /// Preserves exact UTF-16 source indices even across multiple trailing spaces or tabs.
-    public func wrapParagraphRanges(
-        paraText: String,
-        role: FontRole,
-        sizePt: CGFloat,
-        maxWidthPt: CGFloat
-    ) -> [(text: String, localUTF16Range: Range<Int>)] {
-        let ns = paraText as NSString
-        guard ns.length > 0 else { return [("", 0..<0)] }
-        let safeMaxW = max(16.0, maxWidthPt)
-        let ctFont = font(role: role, sizePt: sizePt)
-        let attr = NSAttributedString(string: paraText, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): ctFont])
-        let typesetter = CTTypesetterCreateWithAttributedString(attr)
-        var out: [(text: String, localUTF16Range: Range<Int>)] = []
-        var start = 0
-        while start < ns.length {
-            var count = CTTypesetterSuggestLineBreak(typesetter, start, Double(safeMaxW))
-            if count <= 0 { count = 1 }
-            let end = min(ns.length, start + count)
-            let raw = ns.substring(with: NSRange(location: start, length: end - start))
-            out.append((raw, start..<end))
-            start = end
-        }
-        return out
-    }
-
     /// Shapes a single line into cached atlas glyph quads (Retina 1x/2x, full multilingual + Emoji).
     public func shapeLine(
         text: String,
@@ -841,7 +720,7 @@ public final class GlyphAtlas {
         return shaped
     }
 
-    private func fontMeta(for ctFont: CTFont) -> FontMeta {
+    func fontMeta(for ctFont: CTFont) -> FontMeta {
         let oid = ObjectIdentifier(ctFont)
         if let cached = fontMetaByObjectID[oid] {
             return cached
@@ -869,7 +748,7 @@ public final class GlyphAtlas {
         return meta
     }
 
-    private func rasterizeGlyphIfNeeded(
+    func rasterizeGlyphIfNeeded(
         glyph: CGGlyph,
         ctFont: CTFont,
         meta: FontMeta,

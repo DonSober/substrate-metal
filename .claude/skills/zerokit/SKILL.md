@@ -33,6 +33,9 @@ Read the source; it is the documentation.
 - All MSL: `Sources/ZeroKitCore/Shaders/ZeroKitShaders.swift`; its precompiled form: `ZeroKitCompiledShaders.swift`
 - Glyph and SF Symbol atlas, `FontRole`: `Sources/ZeroKitCore/Typography/GlyphAtlas.swift`; Geist (static
   faces plus the variable face for in-between weights such as `.book` = 450): `GeistFonts.swift`
+- Text over several lines, `Paragraph` and `TextWrap`, drawn with `ctx.drawParagraph`: `Sources/ZeroKitCore/Typography/Paragraph.swift`.
+  How `pretty` picks its lines, and the settings to tune: `LineSearch.swift` there. Never wrap text yourself. One line is `drawText`
+- Rows and columns that fit what's in them, text included: `Box` in `Sources/ZeroKitUIAdapter/Box.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`
 - Controls: `Sources/ZeroKitUI/Primitives`, listed in `AGENTS.md`; the renderer that draws their parts: `Sources/ZeroKitUIAdapter`
 - Older controls drawn in one call, without the keyboard, focus and state ZeroKitUI gives (`button`, `mac…`):

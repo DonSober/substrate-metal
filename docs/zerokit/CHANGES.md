@@ -289,3 +289,15 @@ blur on small groups.
     `step`, not as they're drawn.
 66. **`Box`** (`ZeroKitUIAdapter/Box.swift`): a row or column that fits what's in it, with padding, a gap and three
     sizes (`hug`, `fill`, `fixed`). It gives each thing's frame, for `ui.part` or for drawing.
+67. **`Paragraph`** (`ZeroKitCore/Typography/Paragraph.swift`): text over several lines, set the same way everywhere.
+    `atlas.layout(_:widthPt:)` gives its lines and size, `ctx.drawParagraph` draws it. `TextWrap` is `nowrap`, `wrap`,
+    `balance`, `pretty` (the default) or `stable`; `maxLines` ends the text in an ellipsis. The text is shaped once,
+    then cut for any width, and both are kept while they're used. Lines break where the system says they may, so
+    Thai, Chinese and Japanese work, and right-to-left text sits on the right. It replaces `wrapLines`,
+    `wrapParagraphRanges` and the tooltips' own wrapping, which are gone; `textEditor` uses `stable`.
+68. **`pretty` breaks lines the way Good Rag does.** `LineSearch.swift` and `LineBonds.swift` are ported from Good Rag
+    (MIT, Copyright (c) 2026 Jean Chen; `LICENSE-GOOD-RAG`), without its hyphenation. What each flaw costs is in
+    `RagSettings.standard`, which can change while the app runs. `LineSearchTests` holds the search to Good Rag's answers.
+69. **`Box` holds text.** `Box(paragraph, atlas) { … }` is as wide as its longest line and as tall as its width makes
+    it; `Box(_:size:fit:)` does the same for anything else. Ask for it `fitted(to:)` a width before its `size`.
+    `limited` sets the least and most it may measure. A box is now measured once, when it's made, so depth costs nothing.
