@@ -6,151 +6,7 @@ import simd
 ///
 /// Every primitive emits **GPU geometry + hit region + focus ring + Accessibility node** in one call,
 /// guaranteeing visuals, clicks, keyboard focus, and VoiceOver can never drift out of sync.
-public enum ButtonStyle: Sendable {
-    case primary
-    case subtle
-    case glass
-    case pill
-    case accent
-}
-
 public extension RenderContext {
-    /// Unified 1-call button: draws fill/Liquid Glass + optional SF Symbol + label + focus ring + registers HitRegion & AX node.
-    @discardableResult
-    func button(
-        id: String,
-        rect: CGRect,
-        label: String,
-        symbol: String? = nil,
-        style: ButtonStyle = .subtle,
-        isSelected: Bool = false,
-        isHovered: Bool = false,
-        isFocused: Bool = false,
-        isEnabled: Bool = true,
-        role: AXRole = .button,
-        accessibilityLabel: String? = nil,
-        groupID: String? = nil,
-        fontSizePt: CGFloat = 12.5,
-        radiusPt: Float? = nil,
-        glass: GlassMaterial = .liquidField(frost: 1, tint: SIMD4<Float>(1, 1, 1, 0.08)),
-        isNestedGlass: Bool = false,
-        clipPt: CGRect? = nil,
-        layer: RenderLayer = .baseChrome,
-        zOrder: Int = 10
-    ) -> CGRect {
-        let radius = radiusPt ?? (style == .pill || style == .glass ? Float(rect.height * 0.5) : 8.0)
-        let focusRing = SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.92)
-        let borderW: Float = isFocused ? 2.0 : 0.75
-
-        let textColor: SIMD4<Float>
-        var textVibrancy: GlyphVibrancy = .none
-        let textRole: FontRole = (style == .glass) ? .semibold : .medium
-        switch style {
-        case .primary:
-            let effLight = palette.isLight
-            let base = effLight ? SIMD4<Float>(0.09, 0.10, 0.12, 0.96) : SIMD4<Float>(0.96, 0.97, 0.99, 0.96)
-            let fill = isHovered ? ZeroKitPalette.shiftOKLabLightness(base, deltaL: effLight ? 0.06 : -0.06) : base
-            addRect(rect, radiusPt: radius, fill: fill, border: isFocused ? focusRing : .zero, borderWidthPt: isFocused ? 2.0 : 0, opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
-            textColor = effLight ? SIMD4<Float>(0.98, 0.98, 0.99, 1) : SIMD4<Float>(0.05, 0.06, 0.08, 1)
-            
-
-        case .accent:
-            let fill = isHovered ? ZeroKitPalette.shiftOKLabLightness(palette.accent, deltaL: 0.05) : palette.accent
-            addRect(rect, radiusPt: radius, fill: fill, border: isFocused ? SIMD4<Float>(1, 1, 1, 0.9) : .zero, borderWidthPt: isFocused ? 2.0 : 0, opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
-            textColor = SIMD4<Float>(1, 1, 1, 0.98)
-            
-
-        case .glass:
-            var material = glass
-            if isSelected {
-                material.tint = SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, isLightMode ? 0.24 : 0.30)
-            } else if isHovered {
-                material.tint = SIMD4<Float>(1, 1, 1, max(material.tint.w, isLightMode ? 0.20 : 0.14))
-            }
-            addLiquidGlass(rect, radiusPt: radius, material: material, raised: isNestedGlass,
-                           opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
-            if isFocused {
-                addRect(rect, radiusPt: radius, fill: .zero, border: focusRing, borderWidthPt: 2,
-                        opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
-            }
-            if isSelected {
-                textColor = isLightMode ? SIMD4<Float>(0.0, 0.0, 0.0, 0.92) : SIMD4<Float>(1.0, 1.0, 1.0, 1.0)
-            } else {
-                let vp = GlyphVibrancy.glassPrimary(isLightMode: isLightMode)
-                textColor = vp.color
-                textVibrancy = vp.vibrancy
-            }
-
-        case .pill, .subtle:
-            let baseFill: SIMD4<Float>
-            if isSelected {
-                baseFill = palette.accentSoft
-            } else if isHovered {
-                baseFill = isLightMode ? SIMD4<Float>(0.06, 0.07, 0.10, 0.10) : SIMD4<Float>(1, 1, 1, 0.12)
-            } else {
-                baseFill = palette.surfaceSubtle
-            }
-            let border = isFocused ? focusRing : (isSelected ? SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.55) : palette.border)
-            addRect(rect, radiusPt: radius, fill: baseFill, border: border, borderWidthPt: borderW, opacity: isEnabled ? 1 : 0.45, clipPt: clipPt, layer: layer)
-            textColor = isSelected ? palette.accent : palette.textPrimary
-            
-        }
-
-        // Measure icon + label for crisp horizontal centering
-        let iconW: Float = symbol != nil ? Float(fontSizePt + 3) : 0
-        let iconGap: Float = (symbol != nil && !label.isEmpty) ? 5.0 : 0
-        let maxTextW = CGFloat(max(8, Float(rect.width) - 16 - iconW - iconGap))
-        let fitted = label.isEmpty ? "" : atlas.truncateSingleLine(text: label, role: textRole, sizePt: fontSizePt, maxWidthPt: maxTextW)
-        let textW = Float(atlas.measureWidth(text: fitted, role: textRole, sizePt: fontSizePt))
-        let totalW = iconW + iconGap + textW
-        let startX = Float(rect.minX) + (Float(rect.width) - totalW) * 0.5
-        let midY = Float(rect.midY)
-
-        if let sym = symbol {
-            drawSymbol(
-                sym,
-                centerXPt: startX + iconW * 0.5,
-                centerYPt: midY,
-                pointSize: fontSizePt,
-                role: textRole,
-                color: textColor,
-                opacity: isEnabled ? 1 : 0.5,
-                clipPt: clipPt,
-                layer: layer,
-                vibrancy: textVibrancy
-            )
-        }
-        if !fitted.isEmpty {
-            let textY = midY - Float(fontSizePt * 0.62)
-            drawText(
-                fitted,
-                xPt: startX + iconW + iconGap,
-                yPt: textY,
-                role: textRole,
-                sizePt: fontSizePt,
-                color: textColor,
-                opacity: isEnabled ? 1 : 0.5,
-                clipPt: clipPt,
-                layer: layer,
-                vibrancy: textVibrancy
-            )
-        }
-
-        registerHit(HitRegion(
-            id: id,
-            rectPt: rect,
-            clipRectPt: clipPt,
-            zOrder: zOrder,
-            role: role,
-            label: accessibilityLabel ?? (label.isEmpty ? (symbol ?? id) : label),
-            value: isSelected ? "selected" : nil,
-            groupID: groupID,
-            isSelected: isSelected,
-            isEnabled: isEnabled
-        ))
-        return rect
-    }
-
     /// The text selection highlight: the system accent, translucent.
     func textSelectionStyle(isOverlay: Bool = false) -> (fill: SIMD4<Float>, radiusPt: Float, invertSelectedText: Bool) {
         (SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, isLightMode ? 0.24 : 0.34), 3.0, false)
@@ -369,7 +225,7 @@ public extension RenderContext {
         // 5. Draggable macOS-style overlay scrollbar knob when multiline content overflows
         if multiline && layout.totalHeightPt > Float(innerRect.height) + 4 {
             let track = CGRect(x: rect.maxX - 11, y: rect.minY + 6, width: 7, height: max(20, rect.height - 12))
-            scrollbar(
+            drawEditorScrollbar(
                 id: "sb_\(id)",
                 trackRect: track,
                 contentExtent: layout.totalHeightPt,
@@ -396,82 +252,8 @@ public extension RenderContext {
         return layout
     }
 
-    /// Compact pill badge (for status indicators, 0Hz idle, GPU ms, etc.)
-    @discardableResult
-    func badge(
-        text: String,
-        xPt: Float,
-        yPt: Float,
-        color: SIMD4<Float>,
-        bgAlpha: Float = 0.16,
-        fontSizePt: CGFloat = 11,
-        clipPt: CGRect? = nil,
-        layer: RenderLayer = .baseChrome
-    ) -> Float {
-        let tw = Float(atlas.measureWidth(text: text, role: .semibold, sizePt: fontSizePt))
-        let w = tw + 14
-        let h: Float = Float(fontSizePt) + 9
-        let rect = CGRect(x: CGFloat(xPt), y: CGFloat(yPt), width: CGFloat(w), height: CGFloat(h))
-        addRect(
-            rect,
-            radiusPt: h * 0.5,
-            fill: SIMD4<Float>(color.x, color.y, color.z, bgAlpha),
-            border: SIMD4<Float>(color.x, color.y, color.z, 0.35),
-            borderWidthPt: 0.6,
-            clipPt: clipPt,
-            layer: layer
-        )
-        drawText(text, xPt: xPt + 7, yPt: yPt + 3.5, role: .semibold, sizePt: fontSizePt, color: color, clipPt: clipPt, layer: layer)
-        return w
-    }
-
-    /// Renders a live frame-time sparkline bar chart directly on GPU (for Metal vs SwiftUI benchmarks).
-    func sparkline(
-        rect: CGRect,
-        samplesMs: [Double],
-        budgetMs: Double = 8.33,
-        maxScaleMs: Double = 24.0,
-        accent: SIMD4<Float>,
-        clipPt: CGRect? = nil,
-        layer: RenderLayer = .baseChrome
-    ) {
-        addRect(rect, radiusPt: 8, fill: palette.surfaceSubtle, border: palette.border, borderWidthPt: 0.75, clipPt: clipPt, layer: layer)
-        let pad: CGFloat = 6
-        let inner = rect.insetBy(dx: pad, dy: pad)
-        guard inner.width > 8, inner.height > 8 else { return }
-
-        // 120Hz (8.33ms) reference line
-        let budgetFrac = CGFloat(min(1.0, budgetMs / max(1.0, maxScaleMs)))
-        let budgetY = inner.maxY - inner.height * budgetFrac
-        addRect(
-            CGRect(x: inner.minX, y: budgetY, width: inner.width, height: 1),
-            fill: SIMD4<Float>(palette.good.x, palette.good.y, palette.good.z, 0.45),
-            clipPt: clipPt,
-            layer: layer
-        )
-
-        guard !samplesMs.isEmpty else { return }
-        let count = samplesMs.count
-        let barW = max(1.5, (inner.width - CGFloat(count - 1)) / CGFloat(count))
-        for (i, ms) in samplesMs.enumerated() {
-            let frac = CGFloat(min(1.0, max(0.03, ms / max(1.0, maxScaleMs))))
-            let h = inner.height * frac
-            let x = inner.minX + CGFloat(i) * (barW + 1.0)
-            let y = inner.maxY - h
-            let barCol = ms > 16.67 ? palette.danger : (ms > budgetMs ? palette.warn : accent)
-            addRect(
-                CGRect(x: x, y: y, width: barW, height: h),
-                radiusPt: 1.0,
-                fill: barCol,
-                clipPt: clipPt,
-                layer: layer
-            )
-        }
-    }
-
-    /// Draggable macOS-style overlay scrollbar knob handle rendered directly on GPU.
-    /// When `id` is supplied, registers `ScrollbarGeometry` on `RenderScene.scrollbars` for 1:1 drag scrubbing.
-    func scrollbar(
+    /// Draggable macOS-style overlay scrollbar knob for `textEditor`.
+    private func drawEditorScrollbar(
         id: String? = nil,
         trackRect: CGRect,
         contentExtent: Float,
