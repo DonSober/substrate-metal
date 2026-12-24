@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// What a table's rows show of the hover and the selection, from the page's motion.
 @MainActor
@@ -50,8 +51,6 @@ struct DocTableScene {
   let more: MoreButtons
   /// A batch of rows coming or going.
   let batch: RowBatch?
-  /// How far a button is into its hover, by hit id.
-  let buttonHover: (String) -> Float
   let days: Days
   let avatars: Avatars
   let hover: RowHover
@@ -176,7 +175,9 @@ struct DocTableScene {
                               isLast: Bool) {
     let label = column.title
     let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
-    let ink = Theme.ink(header.labelInk(column))
+    let ink = Theme.ink(controls?.states.held[AppTokens.States.headerLabel.id].map {
+      Float(AppTokens.States.headerLabel.settled(.ink, in: $0).value)
+    } ?? header.labelInk(column))
     let pad = M.headerPadding(column)
     let labelX: CGFloat
     let glyphX: CGFloat
@@ -334,10 +335,9 @@ struct DocTableScene {
     // keeps the pressed look.
     let menu = Self.menuButton(in: row)
     let menuID = HitID.rowMenu(group.slot, doc.id)
-    let lit = buttonHover(menuID), face = rowStates.menuOpen == doc.id ? 1 : lit
-    if face > 0 { ctx.addRect(menu, radiusPt: Float(AppTokens.DocRow.menuRadius.value), fill: Theme.rowButton, opacity: face, clipPt: clip) }
-    ctx.draw(.more, center: CGPoint(x: menu.midX, y: menu.midY), color: Theme.ink,
-             opacity: AppTokens.Inks.rowMore.alpha(hover: lit, by: AppTokens.DocRow.moreHoverInk), clip: clip)
+    let look = AppTokens.States.rowMenu.look(controls, menuID, isOn: rowStates.menuOpen == doc.id)
+    Chrome.wash(ctx, menu, radius: AppTokens.DocRow.menuRadius.cg, look, clip: clip)
+    Chrome.icon(ctx, .more, in: menu, look, clip: clip)
     controls?.rowMenu(ctx, slot: group.slot, doc: doc.id, frame: menu, label: "More actions for \(doc.name)", clip: clip)
   }
 
@@ -364,6 +364,7 @@ struct DocTableScene {
     for fill in rowStates.fills {
       let rect = CGRect(x: first.minX, y: first.minY + fill.y, width: first.width, height: fill.height)
       ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.selectedTint, clipPt: clip)
+      Chrome.wash(ctx, rect, radius: M.rowRadius, AppTokens.States.row.look(PartState(isOn: true)), clip: clip)
     }
   }
 
@@ -375,7 +376,8 @@ struct DocTableScene {
     let isChecked = rowStates.selected.contains(doc.id)
     controls?.checkbox(ctx, id: HitID.check(group.slot, doc.id), frame: box, label: "Select \(doc.name), \(doc.number)",
                        isChecked: isChecked, clip: clip)
-    RowParts.checkbox(ctx, box, isChecked: isChecked, fill: rowStates.checked(doc.id), opacity: opacity, clip: clip)
+    RowParts.checkbox(ctx, box, isChecked: isChecked, fill: rowStates.checked(doc.id),
+                      AppTokens.States.checkbox.look(controls, HitID.check(group.slot, doc.id)), opacity: opacity, clip: clip)
   }
 
   /// A morphing cell (`letter-morph.ts`): the still start, the old rest leaving upward, the new
@@ -427,21 +429,25 @@ struct DocTableScene {
   private func drawMore(_ ctx: RenderContext, _ bar: CGRect) {
     for button in more.boxes(in: bar, slot: group.slot) {
       let box = button.box
-      // `.doc-more:hover`: a 20% white wash inside a hairline, over 120 ms.
-      let lit = buttonHover(button.id)
-      if lit > 0 {
-        ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.moreHover, border: Theme.hairline,
-                    borderWidthPt: Theme.hairlineWidth, opacity: lit, clipPt: clip)
+      // `.doc-more:hover`: a white wash inside a hairline.
+      let style = AppTokens.States.more, state = controls?.state(style, button.id) ?? .rest, look = style.look(state)
+      if look.white > 0 || state.hover > 0 {
+        var edge = Theme.hairline
+        edge.w *= max(state.hover, state.press)
+        ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.white(look.white), border: edge,
+                    borderWidthPt: Theme.hairlineWidth, clipPt: clip)
       }
+      if look.shade > 0 { ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.ink(look.shade), clipPt: clip) }
       let textWidth = M.more.width(button.label, ctx.atlas)
       let labelBox = textWidth + 2 * M.moreLabelPadding
       let start = box.midX - (labelBox + M.moreChevron) / 2
-      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: AppTokens.Inks.tableMore.color)
+      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.ink(look.ink))
       // "Show less" points up (`scaleY(-1)`).
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),
                      pointSize: Icon.chevronDownSmall.size, color: Theme.ink,
-                     opacity: AppTokens.Inks.moreChevron.alpha, clipPt: clip)
+                     // As much darker than its own ink as the label is.
+                     opacity: min(1, max(0, AppTokens.Inks.moreChevron.alpha + look.ink - Float(style.rest(.ink)))), clipPt: clip)
       controls?.button(ctx, id: button.id, frame: box, label: button.label, clip: clip)
     }
   }

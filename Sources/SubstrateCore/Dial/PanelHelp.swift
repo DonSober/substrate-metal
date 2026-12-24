@@ -44,7 +44,10 @@ enum PanelHelp {
   }
 
   /// The rows every component story shares; its own controls and tokens carry their help.
-  static func browser(_ id: String) -> String? { browser[id] ?? changes(id) }
+  static func browser(_ id: String) -> String? {
+    if id.hasPrefix("cb.state.reset.") { return "Stops setting this here, so it follows the state before it again." }
+    return browser[id] ?? changes(id)
+  }
 
   private static let glass: [String: String] = [
     "gl.copy": "Copies the presets as JSON.",
@@ -125,6 +128,10 @@ enum PanelHelp {
   private static let browser: [String: String] = [
     "cb.copy": "Copies this component's tokens as JSON.",
     "cb.folder.content": "What the canvas shows, and in what state. Nothing here is saved.",
+    "cb.folder.states": "How it looks in each of its states. A state sets only what it changes, and follows Rest for the rest.",
+    "cb.state.part": "Which of its controls to tune.",
+    "cb.state.phase": "Live answers to the pointer. Any other holds the control in that state on the canvas, and tunes it.",
+    "cb.state.phase2": "Holds the control in this state on the canvas, and tunes it.",
     "cb.folder.tokens": "The component's design values. Changes reach the whole app at once.",
     "cb.folder.colour": "The colours the component is drawn in. Most are shared, so a change shows everywhere the colour is used.",
     "cb.folder.text": "The component's text styles: weight, size and letter spacing.",

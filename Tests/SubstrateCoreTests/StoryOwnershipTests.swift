@@ -29,14 +29,14 @@ final class StoryOwnershipTests: XCTestCase {
   }
 
   /// The plan's "Every component's panel" table: the values each panel edits. What components share and the page's
-  /// two gaps, between tables and under the selection bar, are Shape and space's. Icons' inks and hover steps, and the amounts
+  /// two gaps, between tables and under the selection bar, are Shape and space's. Icons' inks, and the amounts
   /// things move by, which the plan makes tunable later (phase 6), are each counted with their component.
   func testEveryComponentPanelEditsOnlyItsOwn() {
     let expected = [
-      "icons": 0, "statusIcon": 4, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 15, "selectionBar": 14,
-      "searchField": 5, "periodSelect": 10, "periodBar": 13, "layoutToggle": 5, "sectionHeader": 6, "tableHeader": 8,
-      "timelineScrubber": 9, "filterMenu": 16, "filterChip": 14, "rowMenu": 2, "commands": 5, "heatmap": 11,
-      "docTable": 15, "morphingTable": 0, "scrollTable": 0,
+      "icons": 0, "statusIcon": 4, "paidRing": 1, "clientAvatar": 1, "checkbox": 2, "docRow": 14, "selectionBar": 11,
+      "searchField": 2, "tray": 12, "periodSelect": 7, "periodBar": 1, "layoutToggle": 0, "sectionHeader": 6, "tableHeader": 8,
+      "timelineScrubber": 9, "filterMenu": 14, "filterChip": 7, "rowMenu": 1, "commands": 5, "heatmap": 11,
+      "docTable": 15, "morphingTable": 0, "scrollTable": 0, "rail": 2,
     ]
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
     for (id, count) in expected {
@@ -45,6 +45,18 @@ final class StoryOwnershipTests: XCTestCase {
         continue
       }
       XCTAssertEqual(story.tokens.count + story.ownGlass { all[$0] }.count + story.swaps.inks.count, count, id)
+    }
+  }
+
+  /// A style no story lists has no State picker, and one two stories list would be two sets of sliders for
+  /// the same values. Without a source, picking a state would hold nothing.
+  func testEveryStateIsTunedInOneStory() {
+    let stories = stories
+    for style in AppTokens.States.all {
+      XCTAssertEqual(stories.filter { $0.states.contains { $0 === style } }.count, 1, "\(style.id) should be in one story's states")
+    }
+    for story in stories where !story.states.isEmpty {
+      XCTAssertFalse(story.stateSources.isEmpty, "\(story.info.id) has no controls to hold in a state")
     }
   }
 

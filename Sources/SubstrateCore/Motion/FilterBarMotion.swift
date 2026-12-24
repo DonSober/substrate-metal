@@ -5,10 +5,6 @@ import ZeroKitCore
 /// The filter button turning into a row of chips and back (`.filter-chips`): the bar's width
 /// springs, chips fade in at their place and out of it, and the rest slide along to close the gap.
 struct FilterBarMotion {
-  typealias T = AppTokens.FilterChip
-  static let addWidth: CGFloat = 26
-  static let inset = PeriodBarMetrics.inset
-
   struct Chip {
     let status: Doc.Status
     var width: CGFloat
@@ -30,19 +26,17 @@ struct FilterBarMotion {
   var chipsShown: Float { Float(turn.value) }
   var addShown: Float { Float(add.value) }
 
-  static func chipWidth(_ status: Doc.Status, _ measurer: TextMeasuring) -> CGFloat {
-    snapWidth(AppTokens.Text.chip.value.width(status.filterLabel, measurer)) + 2 * T.padding.cg + T.remove.cg + 2 * T.labelInset.cg
-  }
-
   /// Points the bar at the filters on. `still`: jump there (reduced motion, a tuned token).
   mutating func update(_ next: [Doc.Status], measurer: TextMeasuring, still: Bool) {
     guard next != statuses || still else { return }
     statuses = next
     let move = still ? MotionTransition.instant : AppMotion.filterReshape.transition
     let fade = still ? MotionTransition.instant : AppMotion.filterFade.transition
-    var x = Self.inset + T.clear.cg + 1
+    let hasAdd = next.count < Doc.Status.filterable.count
+    let tray = next.isEmpty ? FilterBarScene.button : FilterBarScene.chips(next, hasAdd: hasAdd, measurer)
+    let placed = tray.place(in: CGRect(origin: .zero, size: tray.size))
     for status in next {
-      let width = Self.chipWidth(status, measurer)
+      let chip = placed.frame(FilterBarScene.chipID(status)), x = chip.minX, width = chip.width
       if let i = chips.firstIndex(where: { $0.status == status }) {
         chips[i].width = width
         chips[i].isLeaving = false
@@ -53,17 +47,13 @@ struct FilterBarMotion {
         chip.fade.animate(to: 1, with: fade, holdsFirstFrame: false)
         chips.append(chip)
       }
-      x += width + T.gap.cg
     }
     for i in chips.indices where !next.contains(chips[i].status) {
       chips[i].isLeaving = true
       chips[i].fade.animate(to: 0, with: fade, holdsFirstFrame: false)
     }
     if still { chips.removeAll(where: \.isLeaving) }
-    let hasAdd = next.count < Doc.Status.filterable.count
-    let target = next.isEmpty ? PageLayout.filterButtonWidth
-      : x - T.gap.cg + (hasAdd ? Self.addWidth : 0) + Self.inset
-    widthValue.animate(to: Double(target), with: move, holdsFirstFrame: false)
+    widthValue.animate(to: Double(tray.size.width), with: move, holdsFirstFrame: false)
     turn.animate(to: next.isEmpty ? 0 : 1, with: fade, holdsFirstFrame: false)
     add.animate(to: !next.isEmpty && hasAdd ? 1 : 0, with: fade, holdsFirstFrame: false)
   }

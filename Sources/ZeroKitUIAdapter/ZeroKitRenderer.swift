@@ -45,8 +45,22 @@ import ZeroKitUI
   public var tokens = LookTokens()
   /// How fast parts ease into hover, press and focus.
   public var motion = MotionTimings()
-  /// The values on their way, or there, that the last frames read.
-  var eases: [EaseKey: Ease] = [:]
+  /// Moves a part's hover, press and focus the page's own way, from the value given; by default they
+  /// glide over `motion`. Set it before the first frame.
+  public var animation: ((PartAmount, Double) -> any PartAnimation)?
+  /// How fast a part's hover, press and focus ease, as a share of normal: a playground's slow motion.
+  public var pace: ((PartRef) -> Double)?
+  /// Hover, press and focus, eased, of the parts that read them.
+  var amounts: [PartRef: Amounts] = [:]
+  /// Those of `amounts` that are lit or moving.
+  var restless: Set<PartRef> = []
+  /// The parts kept in a state (`hold`).
+  var held: [PartRef: PartPhase] = [:]
+  /// Counts frames, and the parts of `amounts` this one has read.
+  var frame = 0
+  var readCount = 0
+  /// How far popups and toasts have appeared, on its way or there, as the last frames read it.
+  var eases: [PartRef: Ease] = [:]
   /// Ends the frame callback that keeps frames coming while one is on its way.
   var easing: Cleanup?
   struct TextDrag {
@@ -158,16 +172,15 @@ import ZeroKitUI
     editors = editors.filter { refs[$0.key] != nil }
     hoverIsStale = true
     keepEasing()
+    settleAmounts()
   }
 
   private func visuals(of part: AnyPart, role: Role?, semantics: Semantics, frame: CGRect) -> PartVisuals {
     let ref = part.ref
-    let isHovered = runtime.hovered.contains(ref)
-    let isFocused = runtime.focused == ref
+    let facts = facts(of: ref)
     return PartVisuals(
-      ref: ref, role: role, semantics: semantics, frame: frame, isHovered: isHovered,
-      isPressed: runtime.captured == ref || (runtime.pressed == ref && isHovered),
-      isFocused: isFocused, showsFocus: isFocused && runtime.showsFocus, transition: part.transition, renderer: self)
+      ref: ref, role: role, semantics: semantics, frame: frame, isHovered: facts.isHovered, isPressed: facts.isPressed,
+      isFocused: facts.isFocused, showsFocus: facts.showsFocus, transition: part.transition, renderer: self)
   }
 }
 

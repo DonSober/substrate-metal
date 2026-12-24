@@ -16,7 +16,7 @@ final class LinkTests: XCTestCase {
 
   override func tearDown() async throws { tuning.apply() }
 
-  private var tint: SIMD4<Float> { GlassSurface.searchField.style.material.tint }
+  private var tint: SIMD4<Float> { GlassSurface.tray.style.material.tint }
 
   func testALinkedTintFollowsItsColour() {
     let own = tint

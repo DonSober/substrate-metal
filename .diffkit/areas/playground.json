@@ -42,8 +42,16 @@
       "summary": "Each component is shown alone with its own controls."
     },
     {
+      "name": "Tray and Pill",
+      "summary": "What every tray and pill shares is tuned in one place, on a tray whose elements can be swapped."
+    },
+    {
       "name": "Design tokens",
       "summary": "Sizes, colours and text styles are tuned and saved."
+    },
+    {
+      "name": "States",
+      "summary": "Each control can be held at rest, hovered, pressed, focused, on or dimmed, and its look tuned for that state."
     },
     {
       "name": "Motion",

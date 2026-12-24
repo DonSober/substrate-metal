@@ -1,51 +1,60 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// The selection bar at rest (`.selection-dock`, `.selection-bar*` in styles.css): "N selected",
-/// then Actions, the agent and clear, in a pill floating 16 pt above the panel's bottom edge and
-/// centred on it. Points.
+/// then Actions, the agent and clear, in a floating tray above the panel's bottom edge and centred
+/// on it. Points.
 public struct SelectionBarLayout {
-  /// `.selection-bar-count`, `.selection-bar-actions-button`: 500 12px, 0.12 px tracking; the
-  /// count with tabular figures.
-  public static var count: TextStyle { AppTokens.Text.count.value }
-  public static var label: TextStyle { AppTokens.Text.action.value }
-  /// `.selection-bar-key`: the ⌘ at 14 pt (the web asks for Inter, which falls back to the
-  /// system font).
-  public static let keySize: CGFloat = 14
-  /// Its baseline below the button's middle.
-  public static let keyBaseline: CGFloat = 5
-
-  public static var padding: CGFloat { AppTokens.SelectionBar.padding.cg }
-  public static var countPadding: CGFloat { AppTokens.SelectionBar.countPadding.cg }
   public static var height: CGFloat { AppTokens.SelectionBar.height.cg }
   public static var bottomInset: CGFloat { AppTokens.SelectionBar.bottomInset.cg }
-  public static var buttonHeight: CGFloat { AppTokens.SelectionBar.buttonHeight.cg }
-  public static var actionsWidth: CGFloat { AppTokens.SelectionBar.actionsWidth.cg }
-  public static var iconButton: CGFloat { AppTokens.SelectionBar.iconButton.cg }
-  public static var gap: CGFloat { AppTokens.SelectionBar.gap.cg }
-  public static let keyGap: CGFloat = 4
   /// While the bar is up the panel scrolls far enough for its last row to clear it: the bar's
   /// 46, 16 below it and 24 above (`.panel-frame[data-docked] > .panel`).
   public static var dockedPanelPadding: CGFloat { height + bottomInset + 24 }
 
   public let bar: CGRect
-  /// Where the count's text starts.
-  public let countX: CGFloat
-  public let actions: CGRect
-  public let agent: CGRect
-  public let clear: CGRect
+  let tray: Tray
+  let placed: [Tray.Placed]
 
   public init(count text: String, panel: CGRect, measurer: TextMeasuring) {
-    let M = Self.self
-    let countWidth = snapWidth(M.count.width(text, measurer)) + 2 * M.countPadding
-    let width = 2 * M.padding + countWidth + M.actionsWidth + 2 * (M.gap + M.iconButton)
-    bar = CGRect(x: snapX(panel.midX - width / 2), y: panel.maxY - M.bottomInset - M.height, width: width, height: M.height)
-    countX = bar.minX + M.padding + M.countPadding
-    let top = bar.minY + (M.height - M.buttonHeight) / 2
-    actions = CGRect(x: bar.minX + M.padding + countWidth, y: top, width: M.actionsWidth, height: M.buttonHeight)
-    agent = CGRect(x: actions.maxX + M.gap, y: top, width: M.iconButton, height: M.buttonHeight)
-    clear = CGRect(x: agent.maxX + M.gap, y: top, width: M.iconButton, height: M.buttonHeight)
+    let style = AppTokens.States.selectionButton
+    tray = Tray([
+      Self.count(text, measurer),
+      .group([
+        Self.actions(measurer),
+        .slot(id: HitID.selectionAgent, label: "Ask the agent", style: style, isRaised: true, in: .floating) { $0.icon(.agent) },
+        .slot(id: HitID.selectionClear, label: "Clear selection", style: style, isRaised: true, in: .floating) { $0.icon(.closeSmall) },
+      ], in: .floating),
+    ], kind: .floating)
+    let size = tray.size
+    bar = CGRect(x: snapX(panel.midX - size.width / 2), y: panel.maxY - Self.bottomInset - size.height, width: size.width, height: size.height)
+    placed = tray.place(in: bar)
   }
 
   public static func countText(_ count: Int) -> String { "\(count) selected" }
+
+  /// Where a button is, by `HitID`.
+  func frame(_ id: String) -> CGRect { placed.frame(id) }
+
+  // MARK: Elements
+
+  private static func count(_ text: String, _ measurer: TextMeasuring) -> Box<Element> {
+    let style = AppTokens.Text.count.value, padding = AppTokens.SelectionBar.countPadding.cg
+    return Box(Element { $0.text(text, style, x: $0.frame.minX + padding, ink: AppTokens.Inks.barCount.alpha) },
+               size: CGSize(width: style.width(text, measurer).rounded(), height: 0))
+      .padding(x: padding).sized(height: .fixed(Tray.Kind.floating.pillHeight))
+  }
+
+  /// ⌘ is 14 pt and in the system font, as Geist has none (the web asks for Inter, which falls back to it).
+  private static func actions(_ measurer: TextMeasuring) -> Box<Element> {
+    let name = "Actions", style = AppTokens.Text.action.value, key = "⌘", keyStyle = TextStyle(.medium, 14), gap: CGFloat = 4
+    let keyWidth = keyStyle.width(key, measurer), width = keyWidth + gap + style.width(name, measurer)
+    return .pill(inner: width.rounded(), id: HitID.selectionActions, label: name, style: AppTokens.States.selectionButton, in: .floating) { pen in
+      let x = pen.frame.midX - width / 2
+      // Its baseline is 5 pt below the button's middle; `drawText` takes the top of a Geist line above it.
+      pen.ctx.drawText(key, xPt: Float(x), yPt: Float(pen.frame.midY + 5 - keyStyle.size * TextStyle.ascent), role: keyStyle.role,
+                       sizePt: keyStyle.size, color: Theme.ink(pen.look.ink), opacity: pen.opacity, layer: pen.layer)
+      pen.text(name, style, x: x + keyWidth + gap, ink: pen.look.ink)
+    }
+  }
 }

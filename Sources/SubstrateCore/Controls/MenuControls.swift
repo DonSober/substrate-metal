@@ -40,8 +40,12 @@ final class MenuControls {
   private lazy var sheet: SheetInstance = dialog.make(id: prefix + "menu.commands", host: ui.runtime, options: sheetOptions())
   private lazy var palette: PaletteInstance = command.make(id: prefix + "menu.palette", host: ui.runtime, options: paletteOptions())
 
-  init(ui: ZeroKitRenderer, prefix: String = "", isModal: Bool = true, owner: Owner) {
+  /// What state each row is in.
+  let states: ControlStates
+
+  init(ui: ZeroKitRenderer, prefix: String = "", isModal: Bool = true, states: ControlStates, owner: Owner) {
     self.ui = ui
+    self.states = states
     self.prefix = prefix
     self.isModal = isModal
     self.owner = owner
@@ -171,6 +175,12 @@ final class MenuControls {
     } else {
       ui.part((menu == .filter ? filter : row).part(\.item, id), frame: frame, clip: clip, z: z)
     }
+  }
+
+  /// A row's state. `hover` is how far the highlight has come to it.
+  func state(_ menu: OpenMenu, _ id: String, isEnabled: Bool, hover: Float) -> PartState {
+    let instance = menu == .commands ? "menu.palette" : menu == .filter ? "menu.filter" : "menu.row"
+    return states.state(AppTokens.States.menuRow, PartRef(prefix + instance, "item", id), isDisabled: !isEnabled, hover: hover)
   }
 
   /// `draw`, inside the palette while it's open.

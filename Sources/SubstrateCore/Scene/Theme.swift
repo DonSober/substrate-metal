@@ -21,6 +21,7 @@ public enum Theme {
   private static func ink(_ strength: Token) -> SIMD4<Float> { ink(Float(strength.value)) }
   /// White at a tuned strength.
   static func white(_ strength: Token) -> SIMD4<Float> { SIMD4(1, 1, 1, Float(strength.value)) }
+  static func white(_ alpha: Float) -> SIMD4<Float> { SIMD4(1, 1, 1, alpha) }
   /// `from` to `to` at `t`, as premultiplied colours mix (a CSS colour transition, in sRGB).
   public static func mix(_ from: SIMD4<Float>, _ to: SIMD4<Float>, _ t: Float) -> SIMD4<Float> {
     let alpha = from.w + (to.w - from.w) * t
@@ -34,8 +35,8 @@ public enum Theme {
   /// `--hairline`: ink at 12%.
   public static var hairline: SIMD4<Float> { ink(AppTokens.Palette.hairline) }
   public static var hairlineWidth: Float { Float(AppTokens.Page.hairline.value) }
-  /// `--wash`: ink at 4%, the rail's hover and current-page fill.
-  public static var wash: SIMD4<Float> { ink(AppTokens.Palette.railHover) }
+  /// The ring round the control the keyboard is on.
+  static var focusRing: SIMD4<Float> { ink(AppTokens.Palette.focusRing) }
   /// `.avatar`: `linear-gradient(45deg, …)` from `oklch(63.41% 0.2016 281.22)` at the bottom-left
   /// to `oklch(70.942% 0.15754 284.099)` at the top-right.
   public static var avatarStart: SIMD4<Float> { AppTokens.Palette.avatarStart.value }
@@ -60,11 +61,8 @@ public enum Theme {
     let ink = self.ink
     return SIMD4(ink.x * 0.75, ink.y * 0.75, ink.z * 0.75, 1)
   }
-  /// `.new-invoice-face`: white at 5%.
-  public static let newInvoiceFace = SIMD4<Float>(1, 1, 1, 0.05)
-
-  /// `.search-field:focus-within`'s edge: ink at 24%.
-  public static var searchEdge: SIMD4<Float> { ink(AppTokens.Palette.searchEdge) }
+  /// The pill on it, `.new-invoice-face`: white at 5%.
+  public static let darkPill = SIMD4<Float>(1, 1, 1, 0.05)
 
   // MARK: Tables
 
@@ -72,16 +70,11 @@ public enum Theme {
   public static var tray: SIMD4<Float> { ink(AppTokens.Palette.tray) }
   /// `.doc-table-body`: the card, white at 20%.
   public static var card: SIMD4<Float> { white(AppTokens.Palette.card) }
-  /// White washes under the pointer: a selection bar button (40%), a row's menu button (25%) and
-  /// Show more (20%).
-  public static var buttonHover: SIMD4<Float> { white(AppTokens.Palette.buttonHover) }
-  public static var rowButton: SIMD4<Float> { white(AppTokens.Palette.rowButton) }
-  public static var moreHover: SIMD4<Float> { white(AppTokens.Palette.moreHover) }
   /// Every second row while nothing is selected: ink at 2%.
   public static var stripe: SIMD4<Float> { ink(AppTokens.Palette.stripe) }
   /// `.doc-row-hover`: ink at 4% and its inset hairline. (The web blends both with hard light,
   /// which only darkens evenly for a grey ink; laid on plainly, they follow any ink.)
-  public static var rowHover: SIMD4<Float> { ink(AppTokens.Palette.rowHover) }
+  public static var rowHover: SIMD4<Float> { ink(Float(AppTokens.States.row.settled(.shade, in: .hover).value)) }
   public static var rowHoverEdge: SIMD4<Float> { ink(AppTokens.Palette.hairline) }
   /// The header tab's fill, from 10% white at rest (0) to 2% ink under the pointer (1). Motion
   /// hands `oklch()` colours to the browser, which mixes them in Oklab, premultiplied.

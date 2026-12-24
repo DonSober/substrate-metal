@@ -19,11 +19,38 @@ code, with its design values and transitions tunable. Reference: the SolidJS pla
    A size is in exactly one story's `tokens`: the component that owns it. A story with components
    inside it lists their stories in `parts`, which its panel shows as links under Made of. Renders of the app before and after
    must be pixel-identical (`tools/glass-baseline.py`).
-4. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`. If it plays
+   What every tray and pill shares, their heights too, is Tray and Pill's (`docs/TRAY.md`).
+4. Give each control in it a `StateStyle` (States, below), and list the ones it's home to in `states`.
+5. List it in `ComponentBrowser.init`, and any other scene it shows in its info's `covers`. If it plays
    transitions, add it to `ComponentBrowser.playerOrder` too: when several play one, Motion takes the first there.
 
 A component that isn't in the app yet starts here, as a Prototype, and moves into the app once its
 look is settled. Ask which reference to follow (SolidJS or AppKit) before building one.
+
+## States
+
+A control looks different at rest, under the pointer, pressed, with the keyboard on it, when it's on, and when it's
+dimmed. ZeroKitUI says which of those it is (`PartState`: facts, eased, with no looks). The app says what each looks
+like (`StateStyle`, in `Tokens/StateStyles.swift`).
+
+- A style has values at Rest, and for each state only the ones that state changes: White, Shade and Edge laid over it,
+  Ink, Color, Size and Opacity. One that isn't set follows the state before it, so tuning Rest carries through. Pressed
+  comes on top of Hover. `PartState.value` holds these rules; a scene never works out its own.
+- A scene asks for the look and draws it: `AppTokens.States.rowMenu.look(controls, id)`, then `Chrome.wash` and
+  `Chrome.icon`. It's cheap enough to ask every frame.
+- The values are ordinary tokens (`docRow.menu.hover.ink`). One that isn't set isn't saved, and one the app is built with
+  that you reset is saved as `null`.
+- **The States folder** in a component's panel picks a control, then a state, which holds it there on the canvas and
+  puts its sliders below. Live lets go. A dim slider says where its value comes from ("From Rest"); moving it sets it
+  here, and the arrow beside a set one stops setting it. The finder, Changes and undo know these values too, and undo goes
+  back to the state the change was made in.
+- To add one: a `StateStyle` in `AppTokens.States` and its `all`, then the owning story's `states` and `stateSources`, and
+  `prepare(for:)` if the control has to be brought into view. Ink at rest is an `InkUse`, picked in the Ink folder, or a
+  number of its own.
+- Hover and press fade on `hover.fade` and `press.fade`; focus is there at once. With Reduce Motion on they all are.
+- Some keep motion of their own: the row's hover, which glides from row to row, a menu's highlight, the column headers,
+  and the heat map and timeline. The first three take only their values from here, and the last two have their own tokens.
+- Glass doesn't change with the state: the buttons in a tray are one piece of liquid glass. A preset for each state would come here.
 
 ## System views
 
@@ -41,20 +68,18 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
 - Shape and space lists every size in points: Radii, Heights and widths, Gaps and insets (`ShapeKind` sorts them
   by name). A component's sizes stay in its own panel too, the same value in both. The view's own `tokens`
-  are the sizes no component owns: the controls' height and radius, their pills' height, the page panel's radius,
-  the hairline's width (`AppTokens.Page`), the gap between tables and the one under the selection bar. The rail
-  has no story, so its radius is there too. Put a size that several components share there. Read them each time
+  are the sizes no component owns: the page panel's radius,
+  the hairline's and the focus ring's widths (`AppTokens.Page`), the gap between tables and the one under the selection bar. Put a size that several components share there. Read them each time
   they're drawn (`PeriodBarMetrics`, `Theme.hairlineWidth`), and centre a pill with `PeriodBarMetrics.pillTop`,
   not the 3 pt inset. Picking a size opens the menu, or turns on the toggle, that shows it;
   one that no toggle shows (a filter chip's, the row menu's offset, the heat map's tooltip, the rail) brings its
   component on alone. Spacing guides draw the tables' and the bar's gaps, and dragging one tunes it, one step
   to undo. Nested corners marks a radius that no longer follows the one around it. Tune together moves the
   sizes of the same kind that are exactly as big.
-- Color edits the 17 colours and the 30 strengths of ink and white. Which strength a text or icon takes is an `InkUse`
+- Color edits the 17 colours and the 24 strengths of ink and white. Which strength a text or icon takes is an `InkUse`
   (`AppTokens.Inks`): a component lists its own in `swaps.inks`, draws with `use.color`, and only the name is
-  saved, under `uses` in `component-tokens.json`. How much an icon darkens under the pointer is a token of
-  its component (`docRow.moreHoverInk`), drawn with `use.alpha(hover:by:)`; the story has a Hovered control so
-  the slider shows. The rail has no story, so its icons' ink is picked by ⌘-clicking the rail in Color.
+  saved, under `uses` in `component-tokens.json`. That's its ink at rest; what hover and the rest change it to is in
+  the component's States.
 - A preset's tint (`tintColor`) and each shadow (`color`) can name one of the colours, looked up as the glass
   is drawn. Color tries a colour on glass without touching the app until Use in House, Floating or Pill.
 - A control that would change nothing is left out (`MaterialKnob.changes`): the dark appearance's, and an
@@ -75,13 +100,12 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   Away size in SelectionBar, Hidden row size and Folded size in DocTable, Swap size in StatusIcon, Row delay and
   Stagger in PeriodSelect, Letter stagger and spread in DocRow (headings use them too). Play them from the same
   panel: Next invoice in DocRow, Play swap in StatusIcon.
-- The fade behind every small hover (`HoverFades`) is the transition `hover.fade`, apart from Row hover's Fade.
 - The finder (⌘K) lists values under the components, by home: "hairline" opens Color with it picked and something
   that uses it on the canvas; a size opens its component with its slider focused. A story lists what it's home to
   in `values`, and a view opens one in `open(value:)` (`Dial/ValueFind.swift`). Views build theirs from
   `AppTokens` and `AppMotion`, and a component's come from its `tokens`, so a new value needs nothing more.
   Shape and space lists the sizes components share; a component's own are found in the component. Which ink a
-  text or an icon takes is listed under its component (the rail's, under Color), and opens with its choices
+  text or an icon takes is listed under its component, and opens with its choices
   showing. Which preset a piece of glass takes isn't listed.
 - Six toggles and eight pieces at most, and every `GlassSurface` is on Material's canvas
   (`StoryOwnershipTests`).

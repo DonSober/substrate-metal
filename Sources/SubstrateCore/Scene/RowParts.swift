@@ -9,12 +9,20 @@ enum RowParts {
 
   /// `.card-check`'s box. `fill`: 0 … 1 as its colour fades to the checked one
   /// (`background-color 120ms`); the border and the tick change at once.
-  static func checkbox(_ ctx: RenderContext, _ box: CGRect, isChecked: Bool, fill: Float, opacity: Float = 1,
+  static func checkbox(_ ctx: RenderContext, _ box: CGRect, isChecked: Bool, fill: Float, _ look: StateLook = StateLook(), opacity: Float = 1,
                        clip: CGRect? = nil) {
     guard opacity > 0 else { return }
+    ctx.withScale(look.size, pivotPt: CGPoint(x: box.midX, y: box.midY)) {
+      drawCheckbox(ctx, box, isChecked: isChecked, fill: fill, look, opacity: opacity, clip: clip)
+    }
+  }
+
+  private static func drawCheckbox(_ ctx: RenderContext, _ box: CGRect, isChecked: Bool, fill: Float, _ look: StateLook,
+                                   opacity: Float, clip: CGRect?) {
     ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: Theme.mix(Theme.unchecked, Theme.checked, fill),
                 border: isChecked ? Theme.checkedBorder : Theme.checkBorder, borderWidthPt: 1, opacity: opacity,
                 clipPt: clip)
+    Chrome.wash(ctx, box, radius: M.checkboxRadius, look, opacity: opacity, clip: clip)
     // The inset hairline sits inside the border.
     ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.hairline,
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)

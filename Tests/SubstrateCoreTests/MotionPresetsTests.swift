@@ -39,6 +39,8 @@ final class ComponentTokensTests: XCTestCase {
 
   func testFallbacksSitInsideTheirRanges() {
     for token in AppTokens.all {
+      // A state that leaves a property alone has no value to be in range.
+      if token.isOverride, token.fallback == Token.unset { continue }
       XCTAssertTrue(token.range.contains(token.fallback), token.name)
     }
   }

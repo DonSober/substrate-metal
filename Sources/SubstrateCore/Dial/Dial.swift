@@ -199,8 +199,11 @@ final class DialBuilder {
 
   /// `.dialkit-slider`: a fill bar behind the label, the value at its right. Pressing anywhere
   /// on it sets the value at the pointer; clicking the value types one.
+  ///
+  /// `source`: where the value comes from while it isn't set here, which dims it. `reset`: a button
+  /// that stops setting it, and what VoiceOver calls that.
   func slider(_ id: String, _ label: String, value: Double, range: ClosedRange<Double>, step: Double,
-              format: (Double) -> String) {
+              source: String? = nil, reset: (id: String, label: String)? = nil, format: (Double) -> String) {
     let row = CGRect(x: x, y: y, width: width, height: DialStyle.rowHeight)
     let isActive = isActive(id)
     let isHover = hovered == id
@@ -216,7 +219,7 @@ final class DialBuilder {
       if fillW > 0.5 {
         // `.dialkit-slider-fill` sits inside the rounded track (`overflow: hidden`).
         ctx.addRect(row, radiusPt: DialStyle.radius, fill: isActive ? DialStyle.borderHover : DialStyle.surfaceActive,
-                    clipPt: CGRect(x: row.minX, y: row.minY, width: fillW, height: row.height).intersection(clip), layer: layer)
+                    opacity: source == nil ? 1 : 0.4, clipPt: CGRect(x: row.minX, y: row.minY, width: fillW, height: row.height).intersection(clip), layer: layer)
       }
       if (isActive || isHover) && !isTyping {
         // `.dialkit-slider-handle`: 3 × 20, just inside the fill's edge.
@@ -224,11 +227,16 @@ final class DialBuilder {
         ctx.addRect(CGRect(x: hx, y: row.midY - 10, width: 3, height: 20), radiusPt: 1.5,
                     fill: DialStyle.textPrimary, opacity: isActive ? 0.9 : 0.5, clipPt: clip, layer: layer)
       }
-      text(label, x: row.minX + 10, midY: row.midY - 0.5, color: DialStyle.textLabel, maxWidth: row.width - vw - 40)
+      text(label, x: row.minX + 10, midY: row.midY - 0.5, color: source == nil ? DialStyle.textLabel : DialStyle.textTertiary,
+           maxWidth: row.width - vw - 40)
+      if let source, !isTyping {
+        text(source, x: row.maxX - 22 - vw - measure(source, size: 11), midY: row.midY, size: 11, color: DialStyle.textTertiary)
+      }
       if isTyping {
         entry?.draw(ctx, in: row, clip: clip)
       } else {
-        text(shown, x: row.maxX - 12 - vw, midY: row.midY, color: isActive ? DialStyle.focus : DialStyle.textLabel)
+        text(shown, x: row.maxX - 12 - vw, midY: row.midY,
+             color: isActive ? DialStyle.focus : source == nil ? DialStyle.textLabel : DialStyle.textTertiary)
         if entry != nil, isHover, !isActive, DialEntry.isValue(shown), entry?.pointer.map(number.contains) == true {
           // As DialKit marks a value that can be typed: underlined.
           ctx.addRect(CGRect(x: row.maxX - 12 - vw, y: row.midY + 8, width: vw, height: 1), fill: DialStyle.textSecondary,
@@ -241,8 +249,20 @@ final class DialBuilder {
     if isVisible(row) {
       let fill = (row.width * CGFloat(max(0, min(1, (value - range.lowerBound) / max(1e-9, range.upperBound - range.lowerBound))))).rounded()
       let handle = CGRect(x: min(row.maxX - 8, max(row.minX + 5, row.minX + fill - 6)), y: row.midY - 10, width: 3, height: 20)
-      panel.slider(ctx, id, label: label, value: value, range: range, step: step, row: row, handle: handle,
+      panel.slider(ctx, id, label: source.map { "\(label), \($0)" } ?? label, value: value, range: range, step: step, row: row, handle: handle,
                    number: typesValues && entry?.id != id && entry != nil && DialEntry.isValue(shown) ? number : nil, clip: clip)
+    }
+    if let reset, entry?.id != id {
+      let button = CGRect(x: row.maxX - 18 - vw - 24, y: row.midY - 11, width: 22, height: 22)
+      explain(reset.id, button)
+      register(reset.id, button, .button)
+      if isVisible(button) {
+        let isHover = hovered == reset.id
+        if isHover { ctx.addRect(button, radiusPt: 6, fill: DialStyle.surfaceHover, clipPt: clip, layer: layer) }
+        _ = ctx.drawSymbol("arrow.uturn.backward", centerXPt: Float(button.midX), centerYPt: Float(button.midY), pointSize: 10,
+                           role: .semibold, color: isHover ? DialStyle.textPrimary : DialStyle.textSecondary, clipPt: clip, layer: layer)
+        panel.button(ctx, reset.id, label: reset.label, frame: button, clip: clip, z: 14, radius: 6)
+      }
     }
     y = row.maxY + DialStyle.gap
   }

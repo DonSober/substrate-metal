@@ -1,5 +1,6 @@
 import CoreGraphics
 import SubstrateMotion
+import ZeroKitUIAdapter
 
 /// One table's column header in motion (`doc-table.tsx` "Sort headers", `SortHeader`): the tab,
 /// each label's ink, the dividers the tab takes away, and each sortable column's glyph.
@@ -86,7 +87,8 @@ struct HeaderMotion {
     }
   }
 
-  func labelInk(_ column: DocColumn) -> Float { Float(labelInk[column]?.value ?? 0.5) }
+  func labelInk(_ column: DocColumn) -> Float { Float(labelInk[column]?.value ?? Self.ink(.rest)) }
+  private static func ink(_ phase: PartPhase) -> Double { AppTokens.States.headerLabel.settled(.ink, in: phase).value }
   func dividerOpacity(_ column: DocColumn) -> Float { Float(dividers[column]?.value ?? 1) }
   func glyph(_ key: SortKey) -> GlyphMotion { glyphs[key] ?? GlyphMotion() }
   /// The clearing line's opacity on top of its fade: none once it has turned to dust.
@@ -113,10 +115,10 @@ struct HeaderMotion {
     for column in columns {
       let ink: Double
       if let sortKey = column.sortKey {
-        ink = input.isLive(sortKey) ? 1 : input.sort?.key == sortKey ? 0.8 : 0.5
+        ink = Self.ink(input.isLive(sortKey) ? .hover : input.sort?.key == sortKey ? .on : .rest)
       } else {
         // Status doesn't sort, but its label darkens under the tab like a pointed one.
-        ink = tab.isPlaced && tab.key == column ? 1 : 0.5
+        ink = Self.ink(tab.isPlaced && tab.key == column ? .hover : .rest)
       }
       Self.set(&labelInk[column, default: MotionValue(ink)], ink, Self.quick, snap: snap || reduceMotion)
     }

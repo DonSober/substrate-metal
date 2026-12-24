@@ -283,3 +283,9 @@ blur on small groups.
     a glass field can follow a preset that has them.
 64. **`RenderLayer.popover`**, above `overlay`, for a panel that opens over menus and tooltips. Each layer
     draws its text over its own shapes, so on their layer their text shows through the panel.
+65. **`PartState` in ZeroKitUI's parts** (`ZeroKitUIAdapter/ZeroKitRenderer+State.swift`): what a part is doing as one
+    value, with one set of rules for which state wins. `ui.state(of:)` gives it before the part is rendered, `ui.hold`
+    keeps a part in a state, and `ui.animation` and `ui.pace` let the page time the eased values. They now move in
+    `step`, not as they're drawn.
+66. **`Box`** (`ZeroKitUIAdapter/Box.swift`): a row or column that fits what's in it, with padding, a gap and three
+    sizes (`hug`, `fill`, `fixed`). It gives each thing's frame, for `ui.part` or for drawing.

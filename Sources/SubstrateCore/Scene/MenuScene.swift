@@ -1,5 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// Draws a menu (`MenuPanel`) as the period select is drawn: a glass house of rows with one pill
 /// in it. It floats over the whole page, toolbar text included, so its glass goes on
@@ -104,7 +105,7 @@ struct MenuScene {
           ctx.addRect(CGRect(x: shell.minX, y: rect.maxY + 1, width: shell.width, height: Theme.hairlineLength), fill: Theme.hairline,
                       opacity: shown, layer: Self.content)
         }
-        ctx.withClip(list(in: shell)) { drawRows(ctx, shell, opacity: opacity) }
+        ctx.withClip(list(in: shell)) { drawRows(ctx, shell, opacity: opacity, controls, menu) }
       }
     }
   }
@@ -142,12 +143,12 @@ struct MenuScene {
     let to = CGPoint(x: topLeft.x + MenuLayout.inset + 19, y: topLeft.y + header.midY)
     let t = CGFloat(open)
     ctx.draw(trigger.icon, center: CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), color: Theme.ink,
-             opacity: AppTokens.Inks.menuButtonIcon.alpha * opacity, layer: Self.content)
+             opacity: AppTokens.Inks.pill.alpha * opacity, layer: Self.content)
     text(ctx, trigger.title, MenuLayout.text, x: row.minX + Self.triggerTextX, midY: row.midY, color: AppTokens.Inks.menuButton.color,
          opacity: max(0, open * 2 - 1))
   }
 
-  private func drawRows(_ ctx: RenderContext, _ shell: CGRect, opacity: Float) {
+  private func drawRows(_ ctx: RenderContext, _ shell: CGRect, opacity: Float, _ controls: MenuControls?, _ menu: OpenMenu) {
     let area = list(in: shell)
     for heading in layout.headings {
       let rect = heading.rect.offsetBy(dx: shell.minX, dy: area.minY - panel.scroll)
@@ -163,9 +164,13 @@ struct MenuScene {
       let rect = row(i, in: shell), shown = panel.rowOpacity(i)
       guard shown > 0.002, rect.maxY > area.minY, rect.minY < area.maxY else { continue }
       let y = rect.midY - T.drift.cg * CGFloat(1 - shown)
-      let strength = opacity * shown * (item.isEnabled ? 1 : Float(T.disabled.value))
+      let look = AppTokens.States.menuRow.look(
+        controls?.state(menu, item.id, isEnabled: item.isEnabled, hover: panel.ink(item))
+          ?? PartState(hover: panel.ink(item), isDisabled: !item.isEnabled))
+      let strength = opacity * shown * look.opacity
+      Chrome.wash(ctx, rect, radius: rect.height / 2, look, opacity: opacity * shown, layer: Self.content)
       text(ctx, item.title, MenuLayout.text, x: rect.minX + T.rowPadding.cg, midY: y,
-           color: Theme.mix(AppTokens.Inks.menuRow.color, Theme.ink, panel.ink(item)), opacity: strength)
+           color: Theme.ink(look.ink), opacity: strength)
       if let detail = item.detail {
         let width = MenuLayout.detail.width(detail, ctx.atlas)
         // Where it ends up from the start: the growing panel uncovers it.

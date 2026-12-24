@@ -20,11 +20,17 @@ public struct Token: Hashable, Sendable {
   public let unit: String
   /// The only values it can take, shown side by side instead of as a slider. Empty: any in `range`.
   public let choices: [Double]
+  /// It may be left unset, for what's under it to show through: a control's look in one state
+  /// (`StateStyle`). Its value is then `unset`.
+  public let isOverride: Bool
   /// What it changes, for the panel's help mode and VoiceOver.
   public let help: String
 
+  /// Below every range, so no slider lands on it. The file has `null` for it.
+  public static let unset = -1.0
+
   public init(_ name: String, _ label: String, _ fallback: Double, _ range: ClosedRange<Double>, step: Double = 1,
-              unit: String = "pt", choices: [Double] = [], help: String) {
+              unit: String = "pt", choices: [Double] = [], isOverride: Bool = false, help: String) {
     self.name = name
     self.label = label
     self.fallback = fallback
@@ -32,6 +38,7 @@ public struct Token: Hashable, Sendable {
     self.step = step
     self.unit = unit
     self.choices = choices
+    self.isOverride = isOverride
     self.help = help
   }
 
@@ -46,6 +53,7 @@ public struct Token: Hashable, Sendable {
 
   /// A value as the panel shows it, to the step's own precision: "52 pt", "0.12", "240°".
   public func formatted(_ v: Double) -> String {
+    if isOverride, v == Self.unset { return "Not set" }
     let digits = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3
     return String(format: "%.\(digits)f", v) + (unit.isEmpty ? "" : unit == "°" ? unit : " \(unit)")
   }
@@ -175,8 +183,9 @@ public final class TokenLibrary: Sendable {
   // MARK: The tokens file
 
   /// `{"tokens": {"docRow.height": 52, …}, "uses": {"sectionHeader.subtitle": "color.secondary"}}`
+  /// `null` is a state's value taken away where the app is built with one.
   private struct File: Codable {
-    var tokens: [String: Double]
+    var tokens: [String: Double?]
     var uses: [String: String]?
   }
 
@@ -197,19 +206,30 @@ public final class TokenLibrary: Sendable {
 
   public func load(_ data: Data) throws {
     let file = try JSONDecoder().decode(File.self, from: data)
+    let tokens = file.tokens.mapValues { $0 ?? Token.unset }
     state.withLock {
-      $0.values = file.tokens
-      $0.saved = file.tokens
+      $0.values = tokens
+      $0.saved = tokens
       $0.uses = file.uses ?? [:]
       $0.savedUses = file.uses ?? [:]
     }
   }
 
   /// Every token's current value, as the file stores them (sorted, readable). Overrides of names
-  /// no token declares are kept.
+  /// no token declares are kept. A state's value that nothing sets isn't written: a number in its place
+  /// would stop following Rest.
   public func encoded(_ tokens: [Token]) throws -> Data {
-    var current = state.withLock { $0.values }
-    for token in tokens where current[token.name] == nil { current[token.name] = token.fallback }
+    var current: [String: Double?] = state.withLock { $0.values }
+    for token in tokens {
+      let value = value(token)
+      if value != Token.unset || !token.isOverride {
+        current[token.name] = value
+      } else if token.fallback == Token.unset {
+        current.removeValue(forKey: token.name)
+      } else {
+        current[token.name] = .some(nil)
+      }
+    }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let uses = self.uses

@@ -4,7 +4,7 @@ import Foundation
 struct FoundValue {
   /// The name it's stored by ("color.hairline"), or its panel row's id if it has none of its own.
   let name: String
-  let label: String
+  var label: String
   /// Its row in the home's panel, and the folder holding that.
   let row: String
   var folder: String?
@@ -33,13 +33,24 @@ extension FoundValue {
 }
 
 extension ComponentStory {
-  /// A component's own sizes, and the inks it picks. A view lists its family instead.
+  /// A component's own sizes, its states' values and the inks it picks. A view lists its family instead.
   var values: [FoundValue] {
     tokens.map { FoundValue($0, row: "cb.token.", folder: "cb.folder.tokens") } + swaps.inks.map { FoundValue($0, row: "cb.open.ink.", folder: "cb.folder.ink") }
+      + states.flatMap { style in
+        style.tokens.map { token in
+          var value = FoundValue(token, row: "cb.token.", folder: "cb.folder.states")
+          value.label = style.title(of: token)
+          value.words = "state"
+          return value
+        }
+      }
   }
 
-  /// A size's slider is already there; an ink opens into its choices.
+  /// A size's slider is already there; an ink opens into its choices, and a state's value takes its state.
   func open(value name: String, usedBy story: String?, _ host: StoryHost) {
+    for style in states {
+      if let place = style.place(of: name) { pick(StatePick(style: style.id, phase: place.phase), host) }
+    }
     if swaps.inks.contains(where: { FoundValue.name(of: $0) == name }) { host.openRows.insert(name) }
   }
 }

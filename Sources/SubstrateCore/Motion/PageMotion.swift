@@ -28,7 +28,7 @@ struct PageMotion {
   // MARK: Reading
 
   var periodBarWidths: PeriodBarWidths {
-    var result = PeriodBarWidths(trigger: 0, tray: 0, first: 0, to: 0, last: 0)
+    var result = PeriodBarWidths()
     for (part, value) in widths { result[part] = CGFloat(value.value) }
     return result
   }

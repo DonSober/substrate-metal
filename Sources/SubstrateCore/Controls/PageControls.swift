@@ -10,6 +10,8 @@ import ZeroKitUIAdapter
 @MainActor
 final class PageControls {
   let ui: ZeroKitRenderer
+  /// What state each control is in. The menus' controls share it.
+  let states: ControlStates
   /// Keeps a component browser story's controls apart from the page's and each other's.
   private let prefix: String
   /// The page's menus, whose triggers are drawn where their buttons are.
@@ -27,6 +29,7 @@ final class PageControls {
 
   init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "", isModal: Bool = true) {
     self.ui = ui
+    states = ControlStates(ui: ui)
     self.prefix = prefix
     self.isModal = isModal
   }
@@ -104,6 +107,44 @@ final class PageControls {
     if region.hasSuffix("/root") { return String(region.dropLast("/root".count)) }
     return region.replacingOccurrences(of: "/item:", with: ".")
   }
+
+  // MARK: States
+
+  /// Each control's part, by its `HitID`.
+  private var refs: [String: PartRef] = [:]
+
+  private func ref(_ id: String) -> PartRef {
+    if let ref = refs[id] { return ref }
+    let ref = makeRef(id)
+    refs[id] = ref
+    return ref
+  }
+
+  /// `control(_:)` the other way.
+  private func makeRef(_ id: String) -> PartRef {
+    if id == HitID.filter { return PartRef(prefix + "menu.filter", "trigger") }
+    if id == HitID.periodTrigger { return PartRef(prefix + "period", "trigger") }
+    for group in [Self.railID, Self.layoutID] where id.hasPrefix("\(group).") {
+      return PartRef(prefix + group, "item", String(id.dropFirst(group.count + 1)))
+    }
+    if let row = id.wholeMatch(of: /table\.(\d+)\.menu\.(.+)/) {
+      return PartRef(prefix + "menu.row", "trigger", "\(row.1).\(row.2)")
+    }
+    return PartRef(prefix + id, "root")
+  }
+
+  /// What a control is doing, by its `HitID`, before or after it's rendered.
+  func state(_ style: StateStyle, _ id: String, isOn: Bool = false) -> PartState {
+    states.state(style, ref(id), isOn: isOn)
+  }
+
+  /// One of the period select's rows, whose highlight the select moves itself.
+  func periodRow(_ kind: PeriodKind, hover: Float) -> PartState {
+    states.state(AppTokens.States.periodRow, PartRef(prefix + "period", "item", "\(kind.rawValue)"), hover: hover)
+  }
+
+  /// Puts a stand-in pointer on a control, or presses it, for a transition's run.
+  func point(at id: String?, _ phase: PartPhase = .hover) { states.point(at: id.map(ref), phase) }
 
   // MARK: Buttons
 
@@ -190,6 +231,14 @@ final class PageControls {
   private func ring(_ ctx: RenderContext, _ look: PartVisuals, radius: CGFloat? = nil, layer: RenderLayer = .overlay) {
     guard look.showsFocus else { return }
     ctx.addRect(look.frame, radiusPt: Float(radius ?? min(look.frame.width, look.frame.height) / 2), fill: .zero,
-                border: Theme.ink(0.5), borderWidthPt: 1.5, layer: layer)
+                border: Theme.focusRing, borderWidthPt: Float(AppTokens.Page.focusWidth.value), layer: layer)
+  }
+}
+
+extension StateStyle {
+  /// How a control looks now. Without `controls` it's only part of a picture, at rest.
+  @MainActor
+  func look(_ controls: PageControls?, _ id: String, isOn: Bool = false) -> StateLook {
+    look(controls?.state(self, id, isOn: isOn) ?? PartState(isOn: isOn))
   }
 }

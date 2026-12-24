@@ -48,6 +48,7 @@ final class TuningHistory {
   struct Place {
     let story: String
     var selection: String? = nil
+    var state: StatePick? = nil
   }
 
   private struct Step {

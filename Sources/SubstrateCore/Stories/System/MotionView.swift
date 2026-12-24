@@ -56,7 +56,7 @@ final class MotionView: SystemView {
   private var byJob = false
   private var tied = true
   private var held: [MotionPreset]?
-  private var speed: Double = 1
+  private(set) var speed: Double = 1
   private var staggerEachMs: Double = 40
   private var staggerFrom = 0
   private var status: String?

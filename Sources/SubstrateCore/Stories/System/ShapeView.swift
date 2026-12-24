@@ -56,7 +56,7 @@ final class ShapeView: SystemView {
   let info = ShapeView.listing
 
   /// The sizes no component owns, which are tuned only here. A size several components share goes here.
-  let tokens: [Token] = AppTokens.Page.all + [AppTokens.DocTable.gapBelow, AppTokens.SelectionBar.bottomInset]
+  let tokens: [Token] = AppTokens.Page.all.filter { $0 != AppTokens.Page.railRadius && !TrayStory.shared.contains($0) } + [AppTokens.DocTable.gapBelow, AppTokens.SelectionBar.bottomInset]
 
   /// Every size the view lists, its own first.
   private(set) lazy var listed: [Token] = tokens + AppTokens.sizes.filter { ShapeKind($0) != nil && !tokens.contains($0) }
@@ -157,15 +157,14 @@ final class ShapeView: SystemView {
   private static let tip = [AppTokens.Heatmap.tipRadius, AppTokens.Heatmap.tipWidth]
 
   /// What a tray with pills in it is drawn with.
-  private static let control = [AppTokens.Page.controlHeight, AppTokens.Page.pillHeight, AppTokens.Page.controlRadius]
+  private static let control = TrayStory.shared + AppTokens.Tray.all + AppTokens.Pill.all
 
   /// The sizes a piece is drawn with, whichever toggles are on.
   private func sizes(of item: CanvasItem) -> [Token] {
     let own = item.story.tokens
     let sizes: [Token] = switch item.id {
     case "periodBar": own + AppTokens.PeriodSelect.all + Self.control
-    case "layoutToggle", "filterMenu", "filterChip", "periodSelect": own + Self.control
-    case "searchField": own + [AppTokens.Page.controlHeight, AppTokens.Page.controlRadius]
+    case "layoutToggle", "filterMenu", "filterChip", "periodSelect", "searchField": own + Self.control
     // The gap under it needs a page's end.
     case "commands": own + AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset }
     case "heatmap": own.filter { !Self.tip.contains($0) } + AppTokens.Timeline.all + [AppTokens.Page.hairline]
@@ -212,8 +211,6 @@ final class ShapeView: SystemView {
         let toggle = item === tables ? "table" : item === heat ? "heat" : item === corners ? "nested" : "controls"
         if !strip.state.isOn(toggle) { strip.state.flip(toggle) }
         if !item.isShown { item.isShown = true }
-      } else if token == AppTokens.Page.railRadius {
-        invite { RailPiece($0) }
       } else if Self.tip.contains(token) {
         invite { TooltipPiece($0) }
       } else if let story = owner(token)?.id {
