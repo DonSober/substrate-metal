@@ -320,3 +320,5 @@ blur on small groups.
     button variants and metrics, and `ZeroKit` exports the new module too.
 
 76. **`badge`** in ZeroKitUI: a small non-interactive label with a role and text. `ZeroKitComponents` adds `tabs`, `radioGroup`, `toggle` and `badge` on top of the primitives, and the gallery's More page checks them.
+
+77. **Removed the old one-call controls** from ZeroKitCore/Primitives: the `mac*` controls, `ctx.button`, `badge`, `sparkline` and the public `scrollbar` helper (its drawing stays private for `textEditor`, which remains).
