@@ -1,3 +1,5 @@
+import ZeroKitCore
+
 /// Every design value a component reads by name, grouped by the component that owns it. Each
 /// falls back to the value the web reference uses (`styles.css`); `component-tokens.json`
 /// (written by the component browser's Save) overrides it.
@@ -444,6 +446,40 @@ public enum AppTokens {
                       tipTitle, tipLabel, tipValue]
   }
 
+  /// What good wrapping (`TextWrap.pretty`) weighs when it breaks a paragraph into lines: how far its spacing may give, then
+  /// what each thing worth avoiding costs. The built-in values are ZeroKit's (`RagSettings`).
+  public enum Wrapping {
+    static let all = settings.map(\.token)
+
+    /// Hands them to ZeroKit, which breaks its paragraphs again if one has changed.
+    static func apply() {
+      RagSettings.standard = RagSettings { for (token, path) in settings { $0[keyPath: path] = token.value } }
+    }
+
+    private static let settings = [
+      setting("tracking", "Letter spacing", \.trackingLimit, 0...0.03, step: 0.001, unit: "em",
+              "The furthest a line's letters move apart or together for it to end in a better place."),
+      setting("wordSpacing", "Word spacing", \.wordSpacingLimit, 0...0.3, step: 0.01, unit: "×",
+              "The most its spaces grow or shrink, as a share of a space."),
+      setting("spacing", "Natural spacing", \.spacing, 0...200, "How much to avoid changing the spacing at all."),
+      setting("jump", "Even spacing", \.jump, 0...400, "How much to avoid spacing a line differently from the next."),
+      setting("dent", "Full lines", \.dent, 0...40, "How much to avoid a line that ends well before the column does."),
+      setting("narrow", "Full width", \.narrow, 0...16, step: 0.5, "How much to avoid setting the whole paragraph narrower than its column."),
+      setting("article", "Articles", \.article, 0...1000, step: 10,
+              "How much to avoid ending a line on “a”, “the” or “Dr.”, or on a number before what it counts."),
+      setting("preposition", "Prepositions", \.preposition, 0...60, "How much to avoid ending a line on a word like “of” or “their”."),
+      setting("medium", "Joining words", \.medium, 0...30, "How much to avoid ending a line on a word like “and” or “is”."),
+      setting("name", "Names", \.name, 0...60, "How much to avoid splitting a name, like “Penn Avenue”, over two lines."),
+    ]
+
+    private typealias Path = WritableKeyPath<RagSettings, Double> & Sendable
+
+    private static func setting(_ name: String, _ label: String, _ path: Path, _ range: ClosedRange<Double>, step: Double = 1,
+                                unit: String = "", _ help: String) -> (token: Token, path: Path) {
+      (Token("wrap.\(name)", label, RagSettings()[keyPath: path], range, step: step, unit: unit, help: help), path)
+    }
+  }
+
   /// The inks a piece of text or an icon can be drawn in, and which each takes. A swap stores the
   /// strength's name.
   public enum Inks {
@@ -502,7 +538,7 @@ public enum AppTokens {
   private static let colors: [Token] = (Palette.colors + HeatPalette.colors).flatMap(\.parts)
     + Palette.strengths + HeatPalette.strengths
 
-  public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts) + States.all.flatMap(\.tokens)
+  public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts) + Wrapping.all + States.all.flatMap(\.tokens)
 
   /// The named colours and the strengths of ink and white, which Color edits.
   static let namedColors = Palette.colors + HeatPalette.colors

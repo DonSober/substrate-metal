@@ -66,6 +66,8 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   each panel's count.
 - Type edits the text styles. Its specimen has one line for each different weight, size and tracking. Tune
   together, on by default, moves every style that matches the picked one; nothing about the group is saved.
+- Paragraph, among the primitives, sets a text beside the same text wrapped plainly. It's the home of what the wrapping
+  weighs (`AppTokens.Wrapping`, which hands its values to ZeroKit's `RagSettings`), for every paragraph in the app.
 - Shape and space lists every size in points: Radii, Heights and widths, Gaps and insets (`ShapeKind` sorts them
   by name). A component's sizes stay in its own panel too, the same value in both. The view's own `tokens`
   are the sizes no component owns: the page panel's radius,

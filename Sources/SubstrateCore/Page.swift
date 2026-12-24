@@ -538,6 +538,7 @@ public final class Page {
   public static func loadMotionPresets() {
     MotionLibrary.shared.loadDefaultFile()
     TokenLibrary.shared.loadDefaultFile()
+    AppTokens.Wrapping.apply()
     GlassPresetLibrary.shared.loadDefaultFile()
   }
 
@@ -850,6 +851,7 @@ public final class Page {
     if tokenRevision != TokenLibrary.shared.revision {
       // A tuned design value: everything laid out from the old ones lays out again.
       tokenRevision = TokenLibrary.shared.revision
+      AppTokens.Wrapping.apply()
       remeasure()
       refreshTables(resized: true)
       refreshHeaders()
