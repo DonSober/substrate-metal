@@ -54,6 +54,7 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Pick a number or range by dragging | `slider` | Controls/Slider | ControlsPage |
 | Pick a score | `rating` | Controls/Rating | ControlsPage |
 | Label a control, with help and errors | `field` | Controls/Field | ControlsPage |
+| Label a status or count | `badge` | Controls/Badge | MoreComponentsPage |
 | Show how far a task has come | `progress` | Controls/Gauge | ControlsPage |
 | Show a reading between bounds | `meter` | Controls/Gauge | ControlsPage |
 | Switch between panels | `Tabs.primitive` | Navigation/Tabs | GalleryPage |

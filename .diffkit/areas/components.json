@@ -41,8 +41,8 @@
       "summary": "A theme changes a whole window's controls, and a variant or instance overrides one."
     },
     {
-      "name": "Thirteen controls",
-      "summary": "Button, segmented control, checkbox, switch, slider, scroll area, text field, select, menu, popover, tooltip, dialog and toast."
+      "name": "Seventeen controls",
+      "summary": "Button, segmented control, checkbox, switch, slider, scroll area, text field, select, menu, popover, tooltip, dialog, toast, tabs, radio group, toggle and badge."
     }
   ],
   "dependsOn": [

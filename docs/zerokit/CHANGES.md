@@ -318,3 +318,5 @@ blur on small groups.
     `button`, `segmented`, `checkbox`, `switchControl`, `slider`, `scrollArea`, `textField`, `select`, `menu`, `popover`,
     `tooltip`, `dialog` (with `confirm`) and `toast`, each taking a `Control` or `Control(model, \.path)`. `Theme` holds
     button variants and metrics, and `ZeroKit` exports the new module too.
+
+76. **`badge`** in ZeroKitUI: a small non-interactive label with a role and text. `ZeroKitComponents` adds `tabs`, `radioGroup`, `toggle` and `badge` on top of the primitives, and the gallery's More page checks them.

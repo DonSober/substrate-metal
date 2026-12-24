@@ -75,6 +75,10 @@ struct PopupDraw {
   var popovers: [String: SlotBox<PopoverSlot>] = [:]
   var tooltips: [String: SlotBox<TooltipSlot>] = [:]
   var dialogs: [String: SlotBox<DialogSlot>] = [:]
+  var tabs: [String: SlotBox<TabsSlot>] = [:]
+  var radios: [String: SlotBox<RadioSlot>] = [:]
+  var toggles: [String: SlotBox<ToggleSlot>] = [:]
+  var badges: [String: SlotBox<BadgeSlot>] = [:]
 
   public init(ui: ZeroKitRenderer = ZeroKitRenderer(), theme: Theme = Theme(), toaster: Toaster = Toaster()) {
     self.ui = ui
@@ -120,6 +124,10 @@ struct PopupDraw {
     sweep(&popovers)
     sweep(&tooltips)
     sweep(&dialogs)
+    sweep(&tabs)
+    sweep(&radios)
+    sweep(&toggles)
+    sweep(&badges)
     if let toastRegion, toastRegion.lastSeen != frameIndex, !toastRegion.keepsState { toastRegion.destroy(toastRegion.value); self.toastRegion = nil }
   }
 
