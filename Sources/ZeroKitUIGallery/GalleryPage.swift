@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 @MainActor
 final class GalleryPage: ZeroKitUIPage {
   static let size = CGSize(width: 700, height: 520)
-  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions", "pickers"]
+  static let names = ["controls", "navigation", "lists", "canvas", "popups", "menus", "actions", "pickers", "text"]
   let ui = ZeroKitRenderer()
   let pages: Tabs.Instance
   let controls: ControlsPage
@@ -20,6 +20,7 @@ final class GalleryPage: ZeroKitUIPage {
   let menus: MenusPage
   let actions: ActionsPage
   let pickers: PickersPage
+  let text: TextPage
   private let area: Area
 
   init() {
@@ -36,6 +37,7 @@ final class GalleryPage: ZeroKitUIPage {
     menus = MenusPage(ui: ui)
     actions = ActionsPage(ui: ui)
     pickers = PickersPage(ui: ui)
+    text = TextPage(ui: ui)
   }
 
   // MARK: Rendering
@@ -46,11 +48,15 @@ final class GalleryPage: ZeroKitUIPage {
     let draw = Draw(ctx: ctx, ui: ui, area: area)
     ui.begin(ctx, pointer: pointerPt)
     ui.part(pages.part(\.list), frame: CGRect(24, 16, 644, 28)) { _ in
-      let gap: CGFloat = 4, width = (644 - gap * CGFloat(Self.names.count - 1)) / CGFloat(Self.names.count)
-      for (index, name) in Self.names.enumerated() {
-        ui.part(pages.part(\.tab, name), frame: CGRect(24 + CGFloat(index) * (width + gap), 16, width, 28)) {
-          draw.box($0, name.capitalized, on: pages.state.value == name, inset: 8)
+      // Each as wide as its label and an even share of what's left.
+      let gap: CGFloat = 4, widths = Self.names.map { draw.width($0.capitalized, size: ui.tokens.textSize) }
+      let room = (644 - gap * CGFloat(widths.count - 1) - widths.reduce(0, +)) / CGFloat(widths.count)
+      var x: CGFloat = 24
+      for (name, width) in zip(Self.names, widths) {
+        ui.part(pages.part(\.tab, name), frame: CGRect(x, 16, width + room, 28)) {
+          draw.box($0, name.capitalized, on: pages.state.value == name, inset: room / 2 - 1)
         }
+        x += width + room + gap
       }
     }
     for name in Self.names {
@@ -65,6 +71,7 @@ final class GalleryPage: ZeroKitUIPage {
         case "menus": menus.render(draw)
         case "actions": actions.render(draw)
         case "pickers": pickers.render(draw)
+        case "text": text.render(draw)
         default:
           controls.renderPlain(draw, isHovered: hoveredID == "plain", isFocused: focusedID == "plain")
           popups.render(draw)

@@ -118,11 +118,15 @@ public struct TextEditorLayout: Equatable, Sendable {
                 lines.append(TextEditorVisualLine(text: "", utf16Range: paraStart..<paraStart, yPt: y, heightPt: lineHeightPt))
                 y += lineHeightPt
             } else {
-                // Exact CoreText CTTypesetter UTF-16 ranges — immune to multi-space or tab drift
-                let wrapped = atlas.wrapParagraphRanges(paraText: paraText, role: role, sizePt: fontSizePt, maxWidthPt: CGFloat(safeW))
-                for w in wrapped {
-                    let absRange = (paraStart + w.localUTF16Range.lowerBound)..<(paraStart + w.localUTF16Range.upperBound)
-                    lines.append(TextEditorVisualLine(text: w.text, utf16Range: absRange, yPt: y, heightPt: lineHeightPt))
+                let paragraph = Paragraph(paraText, role: role, sizePt: fontSizePt, wrap: .stable)
+                let para = paraText as NSString
+                // A return that isn't a "\n" and ends the text doesn't start a line of its own.
+                for line in atlas.layout(paragraph, widthPt: CGFloat(safeW)).lines where !line.utf16Range.isEmpty {
+                    let range = line.utf16Range
+                    lines.append(TextEditorVisualLine(
+                        text: para.substring(with: NSRange(location: range.lowerBound, length: range.count)),
+                        utf16Range: (paraStart + range.lowerBound)..<(paraStart + range.upperBound), yPt: y, heightPt: lineHeightPt
+                    ))
                     y += lineHeightPt
                 }
             }

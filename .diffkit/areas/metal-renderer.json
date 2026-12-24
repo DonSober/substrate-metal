@@ -38,6 +38,10 @@
       "summary": "Geist and Geist Mono text measured and rasterized for Metal."
     },
     {
+      "name": "Paragraphs",
+      "summary": "Text over several lines, broken where it reads best, evened out for headings, or cut short."
+    },
+    {
       "name": "Compositor",
       "summary": "Layer ordering, blur pyramid and the drawable presentation."
     },
