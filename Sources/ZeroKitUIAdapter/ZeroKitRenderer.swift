@@ -29,7 +29,7 @@ import ZeroKitUI
   public let runtime: UIRuntime
 
   /// The last frame's context. Its hit regions stay valid until the next frame begins.
-  var context: RenderContext?
+  public internal(set) var context: RenderContext?
   /// The parts on screen by the ID of their hit region.
   var refs: [String: PartRef] = [:]
   /// The pointer, or nil while it's off the canvas.

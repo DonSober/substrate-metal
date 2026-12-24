@@ -53,7 +53,8 @@
             "motion-engine",
             "metal-renderer",
             "styling-layer",
-            "theme-assets"
+            "theme-assets",
+            "components"
           ]
         },
         {

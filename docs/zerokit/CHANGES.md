@@ -312,3 +312,9 @@ blur on small groups.
 73. **`Surface`** in it: the flat and glass shapes, state washes and labels that controls are built from, each handed its
     colours and sizes. `GlassStyle` is a glass material with its shadows, whose colours can follow a named `ColorToken`.
 74. **The `ZeroKit` library** exports every module in one import, with CoreGraphics and Foundation, so other packages can use it.
+
+75. **`ZeroKitComponents`**, a module of ready-made controls on `ZeroKitStyle` (`docs/zerokit/STYLE.md`). `Kit` keeps
+    one primitive per id, uses the newest closure, releases controls no longer drawn, and draws popups last. It offers
+    `button`, `segmented`, `checkbox`, `switchControl`, `slider`, `scrollArea`, `textField`, `select`, `menu`, `popover`,
+    `tooltip`, `dialog` (with `confirm`) and `toast`, each taking a `Control` or `Control(model, \.path)`. `Theme` holds
+    button variants and metrics, and `ZeroKit` exports the new module too.

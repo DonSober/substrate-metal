@@ -1,0 +1,53 @@
+{
+  "name": "Components",
+  "tagline": "Ready-made controls built on ZeroKitStyle",
+  "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look, and one kit per window keeps controls, closures and popups in order.",
+  "paths": [
+    "Sources/ZeroKitComponents/**"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Kit",
+      "note": "The page calls one function per control with an id, and gets back a box to place."
+    },
+    {
+      "kind": "component",
+      "label": "Primitive",
+      "note": "The kit keeps one ZeroKitUI primitive per id and updates it only when its shape changes."
+    },
+    {
+      "kind": "client",
+      "label": "Theme",
+      "note": "Styles and variants give each control its face, ink and motion."
+    },
+    {
+      "kind": "component",
+      "label": "Popups",
+      "note": "Menus, selects, popovers, tooltips, dialogs and toasts are drawn last, in their own layers."
+    }
+  ],
+  "features": [
+    {
+      "name": "One call per control",
+      "summary": "A button, field or menu is one call, and its box fits into any layout."
+    },
+    {
+      "name": "State kept per id",
+      "summary": "Controls keep their primitive and state while drawn, and are released when they leave."
+    },
+    {
+      "name": "Styles and variants",
+      "summary": "A theme changes a whole window's controls, and a variant or instance overrides one."
+    },
+    {
+      "name": "Thirteen controls",
+      "summary": "Button, segmented control, checkbox, switch, slider, scroll area, text field, select, menu, popover, tooltip, dialog and toast."
+    }
+  ],
+  "dependsOn": [
+    "styling-layer",
+    "metal-renderer"
+  ],
+  "outside": []
+}

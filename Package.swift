@@ -52,8 +52,14 @@ let package = Package(
     ),
     .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle", swiftSettings: quickRelease),
     .target(
+      name: "ZeroKitComponents",
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle"],
+      path: "Sources/ZeroKitComponents",
+      swiftSettings: quickRelease
+    ),
+    .target(
       name: "ZeroKit",
-      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle"],
+      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents"],
       path: "Sources/ZeroKit"
     ),
     .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")], swiftSettings: quickRelease),
@@ -74,7 +80,7 @@ let package = Package(
     ),
     .executableTarget(
       name: "ZeroKitUIGallery",
-      dependencies: ["ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitCore", "ZeroKitMac"],
+      dependencies: ["ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitCore", "ZeroKitMac", "ZeroKitStyle", "ZeroKitComponents"],
       path: "Sources/ZeroKitUIGallery"
     ),
     .testTarget(
