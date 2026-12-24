@@ -77,6 +77,15 @@ import Foundation
   }
 }
 
+/// What an adapter needs of a part to render it.
+package struct PartReading {
+  package var role: Role?
+  package var semantics: Semantics
+  package var transition: Transition?
+  /// Presses, the pointer or focus can come to it.
+  package var takesInput: Bool
+}
+
 /// One rendered part with its types erased, as adapters and hosts see it.
 @MainActor open class AnyPart {
   public let ref: PartRef
@@ -94,6 +103,9 @@ import Foundation
   public var hasPress: Bool { false }
   public var hasPointer: Bool { false }
   public var hasScroll: Bool { false }
+  /// Places the part and reads it, or returns nil if it isn't present. One call, because asking for each
+  /// property by itself makes the slot's context again every time.
+  package func read(at frame: CGRect) -> PartReading? { nil }
   /// Returns false when the part has no `press` or is disabled.
   @discardableResult public func press(_ event: InputEvent? = nil) -> Bool { false }
   public func key(_ input: KeyPress) -> Bool { false }
@@ -141,6 +153,14 @@ import Foundation
   public override var hasPress: Bool { slot.press != nil }
   public override var hasPointer: Bool { slot.onPointer != nil }
   public override var hasScroll: Bool { slot.onScroll != nil }
+  package override func read(at frame: CGRect) -> PartReading? {
+    let context = context
+    guard slot.present(context) else { return nil }
+    self.frame = frame
+    return PartReading(
+      role: slot.role(context), semantics: slot.semantics(context), transition: slot.transition?(context),
+      takesInput: hasPress || hasPointer || slot.focus(context) != .none)
+  }
 
   @discardableResult public override func press(_ event: InputEvent? = nil) -> Bool {
     refresh()

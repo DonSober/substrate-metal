@@ -147,11 +147,17 @@ extension ZeroKitRenderer {
 
   /// One asked for the first time is already where the part's state has it.
   func amount(_ amount: PartAmount, of ref: PartRef) -> Float {
-    if amounts[ref]?.lastRead != frame {
-      amounts[ref, default: Amounts()].lastRead = frame
+    // Found once: every part drawn asks for all three, every frame.
+    if let index = amounts.index(forKey: ref) {
+      if amounts.values[index].lastRead != frame {
+        amounts.values[index].lastRead = frame
+        readCount += 1
+      }
+      if let value = amounts.values[index].values[amount] { return Float(min(1, max(0, value.animation.value))) }
+    } else {
+      amounts[ref] = Amounts(lastRead: frame)
       readCount += 1
     }
-    if let value = amounts[ref]?.values[amount] { return Float(min(1, max(0, value.animation.value))) }
     let target = target(amount, of: ref)
     amounts[ref]?.values[amount] = Amounts.Value(
       target: target, animation: animation?(amount, target) ?? Glide(target, duration: motion[amount]))

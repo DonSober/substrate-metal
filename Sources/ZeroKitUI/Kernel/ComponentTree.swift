@@ -27,31 +27,34 @@ import Foundation
 /// accessibility, so the three can't disagree.
 @MainActor public struct ComponentTree {
   public private(set) var roots: [ComponentNode]
-  private var parents: [PartRef: PartRef] = [:]
-  private var found: [PartRef: ComponentNode] = [:]
+  /// Where each part is in `ordered`, and the one around it.
+  private var found: [PartRef: (index: Int, parent: PartRef?)] = [:]
   /// Depth first, as rendered.
   public private(set) var ordered: [ComponentNode] = []
 
-  public init(roots: [ComponentNode] = []) {
+  public init(roots: [ComponentNode] = []) { self.init(roots: roots, expecting: 0) }
+  /// `expecting` is about how many parts there are, to make room for them at once.
+  init(roots: [ComponentNode], expecting count: Int) {
     self.roots = roots
+    ordered.reserveCapacity(count)
+    found.reserveCapacity(count)
     func visit(_ node: ComponentNode, _ parent: PartRef?) {
+      found[node.ref] = (ordered.count, parent)
       ordered.append(node)
-      found[node.ref] = node
-      parents[node.ref] = parent
       for child in node.children { visit(child, node.ref) }
     }
     for root in roots { visit(root, nil) }
   }
 
-  public subscript(ref: PartRef) -> ComponentNode? { found[ref] }
-  public func parent(of ref: PartRef) -> PartRef? { parents[ref] }
+  public subscript(ref: PartRef) -> ComponentNode? { found[ref].map { ordered[$0.index] } }
+  public func parent(of ref: PartRef) -> PartRef? { found[ref]?.parent }
   /// The part, then each one around it.
   public func path(from ref: PartRef) -> [PartRef] {
     var path: [PartRef] = []
-    var current: PartRef? = found[ref] == nil ? nil : ref
-    while let next = current {
+    var current: PartRef? = ref
+    while let next = current, let entry = found[next] {
       path.append(next)
-      current = parents[next]
+      current = entry.parent
     }
     return path
   }

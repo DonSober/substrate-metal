@@ -51,7 +51,7 @@ import Foundation
   /// focus is still `focused` while it unbinds, so focus can be moved on from it.
   public func commit(_ roots: [ComponentNode]) {
     let old = tree
-    tree = ComponentTree(roots: roots)
+    tree = ComponentTree(roots: roots, expecting: old.ordered.count)
     for (index, node) in tree.ordered.enumerated() {
       node.part.frame = node.frame
       node.part.order = index
@@ -61,7 +61,10 @@ import Foundation
       self.captured = nil
       _ = old[captured]?.part.pointer(PointerInput(.cancel, at: pointerLocation, time: now))
     }
-    for node in old.ordered where tree[node.ref]?.part !== node.part { node.part.unbind() }
+    // Every part on screen was just given its place, so one that isn't at its own has left.
+    for node in old.ordered where !tree.ordered.indices.contains(node.part.order) || tree.ordered[node.part.order].part !== node.part {
+      node.part.unbind()
+    }
     for node in tree.ordered { node.part.bind() }
     if let pressed, tree[pressed] == nil { self.pressed = nil }
     hovered.removeAll { tree[$0] == nil }
