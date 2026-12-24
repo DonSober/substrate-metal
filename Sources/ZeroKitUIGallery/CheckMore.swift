@@ -35,5 +35,90 @@ extension CheckRun {
     about("kit badge")
     equal("a badge reads its text", value("m-badge-draft/root"), "Draft")
     equal("and another too", value("m-badge-paid/root"), "Paid")
+
+    try checkNewestValues(model)
+    try checkNestedPopups(model)
+  }
+
+  /// A control is asked for afresh each frame, so what it was told first must never be what it does.
+  private func checkNewestValues(_ model: MoreComponentsPage.Model) throws {
+    about("kit newest values")
+    equal("a checkbox given a plain value starts with it", value("m-plain/root"), "0")
+    model.plain = true
+    try frames()
+    equal("and follows it when the owner changes it", value("m-plain/root"), "1")
+    try click("m-plain/root")
+    equal("a click still reaches the owner", model.plain, false)
+    model.version = 7
+    try frames()
+    try click("m-newest/trigger")
+    try frames(0.3)
+    try click("m-newest/item:run")
+    equal("a menu runs the newest action", model.ran, 7)
+    try frames(0.3)
+    model.fine = 0.5
+    try click("m-fine/thumb")
+    model.fine = 0.5
+    try frames()
+    try press(.right)
+    equal("a slider steps by its fraction", (model.fine * 100).rounded(), 55)
+  }
+
+  private func checkNestedPopups(_ model: MoreComponentsPage.Model) throws {
+    about("kit nested popups")
+    try click("m-nest/trigger")
+    try frames(0.4)
+    try checkNested("a menu in a popover", model, trigger: "m-nest-menu/trigger", item: "m-nest-menu/item:second")
+    equal("and runs", model.nestedRan, "second")
+    expect("the popover stays open", element("m-nest/content") != nil)
+    try checkNested("a select in a popover", model, trigger: "m-nest-select/trigger", item: "m-nest-select/item:two")
+    equal("and chooses", model.nested, "two")
+    try press(.escape)
+    try frames(0.4)
+    expect("Escape closes the popover", element("m-nest/content") == nil)
+
+    try click("m-ask/root")
+    try frames(0.4)
+    try checkNested("a select in a dialog", model, trigger: "m-ask-select/trigger", item: "m-ask-select/item:three")
+    equal("and chooses", model.nested, "three")
+    expect("the dialog stays open", element("m-ask-dialog/content") != nil)
+    try press(.escape)
+    try frames(0.4)
+    expect("Escape closes the dialog", element("m-ask-dialog/content") == nil)
+  }
+
+  /// Opens a popup from inside another and presses an item. What's under it changes meanwhile, and mustn't show through.
+  private func checkNested(_ name: String, _ model: MoreComponentsPage.Model, trigger: String, item: String) throws {
+    try click(trigger)
+    try frames(0.4)
+    try move(CGPoint(x: 4, y: 4))
+    try frames(0.3)
+    let area = frame(item)
+    expect("\(name) opens", !area.isEmpty)
+    let before = try pixels(in: area)
+    model.under = "WWWWWWWWWWWWWWWWWWWW"
+    try frames()
+    let change = try difference(before, pixels(in: area))
+    expect("\(name) is drawn above it", !before.isEmpty && change <= 2, change)
+    model.under = MoreComponentsPage.Model.under
+    try frames()
+    try click(item)
+    try frames(0.4)
+  }
+
+  private func pixels(in area: CGRect) throws -> [UInt8] {
+    let image = try canvas.captureHeadlessSnapshot(scaleOverride: 1).image, area = area.insetBy(dx: 2, dy: 2).integral
+    let width = Int(area.width), height = Int(area.height)
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    guard let part = image.cropping(to: area),
+          let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+    context.draw(part, in: CGRect(x: 0, y: 0, width: width, height: height))
+    return bytes
+  }
+
+  /// The most any one colour value differs.
+  private func difference(_ a: [UInt8], _ b: [UInt8]) -> Int {
+    a.count == b.count ? zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) } : 255
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "Components",
   "tagline": "Ready-made controls built on ZeroKitStyle",
-  "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look, and one kit per window keeps controls, closures and popups in order.",
+  "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look. The behaviour and the menu motion under them are usable alone, and Substrate draws its own controls on those.",
   "paths": [
     "Sources/ZeroKitComponents/**"
   ],
@@ -14,7 +14,7 @@
     {
       "kind": "component",
       "label": "Primitive",
-      "note": "The kit keeps one ZeroKitUI primitive per id and updates it only when its shape changes."
+      "note": "A keeper holds one ZeroKitUI primitive per id and always gives it the newest values and actions."
     },
     {
       "kind": "client",
@@ -24,7 +24,7 @@
     {
       "kind": "component",
       "label": "Popups",
-      "note": "Menus, selects, popovers, tooltips, dialogs and toasts are drawn last, in their own layers."
+      "note": "Menus, selects, popovers, tooltips, dialogs and toasts are drawn last. One opened from inside another lies above it."
     }
   ],
   "features": [
@@ -37,6 +37,14 @@
       "summary": "Controls keep their primitive and state while drawn, and are released when they leave."
     },
     {
+      "name": "Behaviour without looks",
+      "summary": "An app with its own design asks the keeper for a control and draws it itself."
+    },
+    {
+      "name": "Menu panels",
+      "summary": "Rows in a panel that grows out of its button, with one highlight that slides between them."
+    },
+    {
       "name": "Styles and variants",
       "summary": "A theme changes a whole window's controls, and a variant or instance overrides one."
     },
@@ -47,7 +55,8 @@
   ],
   "dependsOn": [
     "styling-layer",
-    "metal-renderer"
+    "metal-renderer",
+    "motion-engine"
   ],
   "outside": []
 }

@@ -1,5 +1,6 @@
 import CoreGraphics
 import SubstrateMotion
+import ZeroKitComponents
 import ZeroKitCore
 
 /// A menu story's state and motion: the app's own `PageState` and `Menus`, so presses and keys mean
@@ -463,8 +464,7 @@ final class MenuPiece: ComponentStory {
 
   func contentBounds(in stage: CGRect) -> CGRect? {
     guard let doc else { return nil }
-    let layout = MenuLayout(MenuItems.row(doc, works: DocAction.built), header: .none, trigger: nil,
-                            maxHeight: .infinity, measurer: env.measurer)
+    let layout = PanelLayout(MenuItems.row(doc, works: DocAction.built).map(\.row), style: MenuScene.style, measurer: env.measurer)
     return CGRect(x: (stage.midX - layout.width / 2).rounded(), y: (stage.midY - layout.height / 2).rounded(),
                   width: layout.width, height: layout.height)
   }

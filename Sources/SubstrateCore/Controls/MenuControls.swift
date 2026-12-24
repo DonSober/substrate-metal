@@ -1,4 +1,5 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -163,13 +164,26 @@ final class MenuControls {
     if !ui.part(instance.part(\.content), frame: shell, z: z, content: { _ in draw() }) { draw() }
   }
 
+  /// What a panel's rows and header are, for the menu it shows.
+  struct Parts: PanelParts {
+    let controls: MenuControls
+    let menu: OpenMenu
+
+    func trigger(frame: CGRect, label: String, z: Int) { controls.filterTrigger(frame: frame, label: label, z: z) }
+    func list(frame: CGRect, _ draw: () -> Void) { controls.inList(menu, frame: frame, draw) }
+    func row(_ row: PanelRow, frame: CGRect, clip: CGRect, z: Int) { controls.item(menu, row.id, frame: frame, clip: clip, z: z) }
+    func state(_ row: PanelRow, hover: Float) -> PartState { controls.state(menu, row.id, isEnabled: row.isEnabled, hover: hover) }
+  }
+
+  func parts(of menu: OpenMenu) -> Parts { Parts(controls: self, menu: menu) }
+
   /// The palette's rows are in its list; a menu's are straight in its content.
-  func inList(_ menu: OpenMenu, frame: CGRect, _ draw: () -> Void) {
+  private func inList(_ menu: OpenMenu, frame: CGRect, _ draw: () -> Void) {
     guard menu == .commands else { return draw() }
     ui.part(palette.part(\.list), frame: frame) { _ in draw() }
   }
 
-  func item(_ menu: OpenMenu, _ id: String, frame: CGRect, clip: CGRect, z: Int) {
+  private func item(_ menu: OpenMenu, _ id: String, frame: CGRect, clip: CGRect, z: Int) {
     if menu == .commands {
       ui.part(palette.part(\.item, id), frame: frame, clip: clip, z: z)
     } else {
@@ -178,7 +192,7 @@ final class MenuControls {
   }
 
   /// A row's state. `hover` is how far the highlight has come to it.
-  func state(_ menu: OpenMenu, _ id: String, isEnabled: Bool, hover: Float) -> PartState {
+  private func state(_ menu: OpenMenu, _ id: String, isEnabled: Bool, hover: Float) -> PartState {
     let instance = menu == .commands ? "menu.palette" : menu == .filter ? "menu.filter" : "menu.row"
     return states.state(AppTokens.States.menuRow, PartRef(prefix + instance, "item", id), isDisabled: !isEnabled, hover: hover)
   }

@@ -6,9 +6,8 @@
   "paths": [
     "Sources/SubstrateCore/Controls/MenuControls.swift",
     "Sources/SubstrateCore/Menus.swift",
-    "Sources/SubstrateCore/Geometry/MenuLayout.swift",
     "Sources/SubstrateCore/Model/{MenuItems,Invoices,InvoicePDF}.swift",
-    "Sources/SubstrateCore/Motion/{MenuPanel,FilterBarMotion}.swift",
+    "Sources/SubstrateCore/Motion/FilterBarMotion.swift",
     "Sources/SubstrateCore/Scene/{MenuScene,FilterBarScene}.swift"
   ],
   "flow": [
@@ -20,7 +19,7 @@
     {
       "kind": "component",
       "label": "Menu panel",
-      "note": "A glass panel grows out of the trigger with one highlight."
+      "note": "A glass panel grows out of the trigger with one highlight, on the shared panel motion in Components."
     },
     {
       "kind": "client",
@@ -50,7 +49,8 @@
     "page-model",
     "motion-engine",
     "selection",
-    "toolbar-search"
+    "toolbar-search",
+    "components"
   ],
   "outside": []
 }

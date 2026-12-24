@@ -1,4 +1,5 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -8,22 +9,15 @@ import ZeroKitUIAdapter
 final class ToggleStrip {
   static let height: CGFloat = 30
   private static let cardWidth: CGFloat = 292
-  private typealias Popover = PrimitiveInstance<PopupOptions, PopupState, PopoverApi, PopoverSlots>
 
   let toggles: [CanvasToggle]
   var state: ToggleState
   let ui: ZeroKitRenderer
+  /// Never swept: the strip has the same few for as long as it's there.
+  let keeper: ControlKeeper
   private let prefix: String
-  private lazy var group = ToggleGroup.primitive.make(
-    id: "\(prefix).toggles", host: ui.runtime,
-    options: ToggleGroup.Options(
-      items: toggles.map { NavigationItem($0.id, label: "\($0.name): \($0.help)") },
-      value: Control(get: { [unowned self] in toggles.map(\.id).filter(state.isOn) },
-                     set: { [unowned self] on, _ in state.set(Set(on)) }),
-      allowsMultiple: true))
   /// The view's setups; its id is this strip's prefix.
   private(set) lazy var setups = SetupMenu(strip: self, view: prefix)
-  private var popovers: [String: Popover] = [:]
   /// Each chip as last drawn, for Option-click.
   private var chips: [String: CGRect] = [:]
   /// Where the chips end, from the last draw.
@@ -39,17 +33,20 @@ final class ToggleStrip {
 
   init(ui: ZeroKitRenderer, prefix: String, toggles: [CanvasToggle]) {
     self.ui = ui
+    keeper = ControlKeeper(ui)
     self.prefix = prefix
     self.toggles = toggles
     state = ToggleState(toggles)
   }
 
-  private func popover(_ id: String) -> Popover {
-    if let made = popovers[id] { return made }
-    let made = ZeroKitUI.popover.make(id: "\(prefix).settings.\(id)", host: ui.runtime,
-                                      options: .init(placement: PopupPlacement(side: .bottom, align: .start, sideOffset: 8)))
-    popovers[id] = made
-    return made
+  private func group() -> ToggleGroup.Instance {
+    keeper.toggleGroup("\(prefix).toggles", toggles.map { NavigationItem($0.id, label: "\($0.name): \($0.help)") },
+                       Control(get: { [unowned self] in toggles.map(\.id).filter(state.isOn) },
+                               set: { [unowned self] on, _ in state.set(Set(on)) }))
+  }
+
+  private func popover(_ id: String) -> ControlKeeper.PopoverInstance {
+    keeper.popover("\(prefix).settings.\(id)", PopupOptions(placement: PopupPlacement(side: .bottom, align: .start, sideOffset: 8)))
   }
 
   static func helpID(_ toggle: String) -> String { "cv.toggle.\(toggle)" }
@@ -61,7 +58,10 @@ final class ToggleStrip {
 
   func closeSettings() {
     setups.close()
-    for popover in popovers.values where popover.api.popup.isOpen { popover.api.popup.close() }
+    for toggle in toggles where toggle.hasSettings {
+      let popup = popover(toggle.id).api.popup
+      if popup.isOpen { popup.close() }
+    }
   }
 
   /// The chips, from `origin`, numbered as their keys are.
@@ -86,6 +86,7 @@ final class ToggleStrip {
     end = x
     chipControls = frames.map { DialControl(id: Self.helpID($0.0.id), rect: $0.chip, help: $0.0.help) }
     let row = CGRect(x: origin.x, y: origin.y, width: x - origin.x, height: Self.height)
+    let group = group()
     ui.part(group.part(\.root), frame: row) { _ in
       for (i, (toggle, frame, _)) in frames.enumerated() {
         ui.part(group.part(\.item, toggle.id), frame: frame, z: 10) { look in
@@ -106,9 +107,9 @@ final class ToggleStrip {
     }
     for (toggle, _, frame) in frames {
       guard let frame else { continue }
-      let trigger = popover(toggle.id).part(\.trigger, "", .init(label: "\(toggle.name) settings"))
-      ui.part(trigger, frame: frame, z: 10) { look in
-        if look.isHovered || popover(toggle.id).api.popup.isOpen {
+      let popover = popover(toggle.id)
+      ui.part(popover.part(\.trigger, "", .init(label: "\(toggle.name) settings")), frame: frame, z: 10) { look in
+        if look.isHovered || popover.api.popup.isOpen {
           ctx.addRect(frame, radiusPt: 8, fill: DialStyle.surface)
         }
         _ = ctx.drawSymbol("chevron.down", centerXPt: Float(frame.midX), centerYPt: Float(frame.midY), pointSize: 10,

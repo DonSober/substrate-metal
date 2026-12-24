@@ -133,12 +133,12 @@ import ZeroKitUIAdapter
     _ = kit.dialog("c-dialog", isOpen: Control(model, \.dialogOpen), title: "Delete invoice?",
                    message: "You can't undo this.", actions: [.cancel, .danger("Delete") { model.dialogPresses += 1 }])
 
-    heading("Scroll area", 300, 356, draw)
+    heading("Scroll area", 340, 356, draw)
     let scroll = kit.scrollArea("c-scroll", height: 140, width: 260, label: "Rows") {
       Box(.column, gap: 2, align: .start, (0..<12).map { index in
         self.kit.label("Row \(index + 1)", width: 220, height: 24)
       })
     }
-    place(scroll, 300, 372, draw)
+    place(scroll, 340, 372, draw)
   }
 }

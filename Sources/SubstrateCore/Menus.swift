@@ -1,5 +1,6 @@
 import CoreGraphics
 import SubstrateMotion
+import ZeroKitComponents
 import ZeroKitCore
 
 /// The page's menus and filter bar: what they list, their motion, where they open, and their
@@ -32,9 +33,9 @@ final class Menus {
   var works = DocAction.built
 
   private(set) var filterBar = FilterBarMotion()
-  private var filter = MenuPanel(.trigger)
-  private var row = MenuPanel(.none)
-  private var commands = MenuPanel(.field)
+  private var filter = PanelMotion(.trigger, style: MenuScene.style)
+  private var row = PanelMotion(.none, style: MenuScene.style)
+  private var commands = PanelMotion(.field, style: MenuScene.style)
   private(set) var items: [MenuItem] = []
   /// Kept while the menu closes, when its row may have gone.
   private var rowOrigin: CGRect = .zero
@@ -70,20 +71,20 @@ final class Menus {
     let still = reduceMotion()
     filterBar.update(state.statuses, measurer: measurer, still: still && state.statuses != filterBar.statuses)
     items = items(state)
-    let id = state.menuHighlight
+    let id = state.menuHighlight, rows = items.map(\.row)
     let isRow = if case .row = state.menu { true } else { false }
-    filter.update(open: state.menu == .filter, items: items, highlighted: id, layout: layout(.trigger), reduceMotion: still)
-    row.update(open: isRow, items: items, highlighted: id, layout: layout(.none), reduceMotion: still)
-    commands.update(open: state.menu == .commands, items: items, highlighted: id, layout: layout(.field), reduceMotion: still)
+    filter.update(open: state.menu == .filter, items: rows, highlighted: id, layout: layout(.trigger), reduceMotion: still)
+    row.update(open: isRow, items: rows, highlighted: id, layout: layout(.none), reduceMotion: still)
+    commands.update(open: state.menu == .commands, items: rows, highlighted: id, layout: layout(.field), reduceMotion: still)
     controls?.sync(items)
   }
 
   /// The arrow keys moved the highlight: the palette scrolls to it.
   func reveal() { commands.reveal(reduceMotion: reduceMotion()) }
 
-  private func layout(_ header: MenuLayout.Header) -> MenuLayout {
+  private func layout(_ header: PanelLayout.Header) -> PanelLayout {
     let room = header == .field ? places.area.height - 2 * Self.margin : .infinity
-    return MenuLayout(items, header: header, trigger: header == .trigger ? Self.filterTitle : nil,
+    return PanelLayout(items.map(\.row), header: header, style: MenuScene.style, trigger: header == .trigger ? Self.filterTitle : nil,
                       maxHeight: room > 0 ? room : .infinity, measurer: measurer)
   }
 
@@ -120,18 +121,26 @@ final class Menus {
   /// 0 … 1 as the filter menu covers the button that opened it.
   var filterCovered: Float { filter.opacity }
 
-  private var filterScene: MenuScene? {
+  private func scene(_ panel: PanelMotion, _ layout: PanelLayout, from origin: CGRect, at topLeft: CGPoint,
+                     outOf surface: GlassSurface? = nil) -> PanelScene {
+    PanelScene(panel, layout: layout, look: MenuScene.look(appearance, outOf: surface), origin: origin, topLeft: topLeft, z: MenuScene.zOrder)
+  }
+
+  private var filterScene: PanelScene? {
     guard !filter.isAtRest, let layout = filter.layout else { return nil }
     let filtering = filterBar.chipsShown > 0.5
     let origin = FilterBarScene.menuOrigin(places.filter, filtering: filtering)
     let x = min(origin.minX, places.area.maxX - 8 - layout.width)
-    return MenuScene(panel: filter, layout: layout, origin: origin, topLeft: CGPoint(x: x, y: origin.minY + PeriodBarMetrics.pillLead),
-                     closedPill: origin.width - 2 * MenuLayout.inset, closedRadius: PeriodBarMetrics.trayRadius, appearance: appearance,
-                     trigger: .init(icon: filtering ? .plus : .filter,
-                                    iconCentre: CGPoint(x: origin.width / 2, y: origin.height / 2), title: Self.filterTitle))
+    var scene = scene(filter, layout, from: origin, at: CGPoint(x: x, y: origin.minY + PeriodBarMetrics.pillLead))
+    scene.closedPill = origin.width - 2 * MenuScene.inset
+    scene.closedRadius = PeriodBarMetrics.trayRadius
+    scene.trigger = .init(icon: (filtering ? Icon.plus : .filter).symbol, iconCentre: CGPoint(x: origin.width / 2, y: origin.height / 2),
+                          iconColor: Theme.ink, iconOpacity: AppTokens.Inks.pill.alpha, title: Self.filterTitle,
+                          color: AppTokens.Inks.menuButton.color)
+    return scene
   }
 
-  private var rowScene: MenuScene? {
+  private var rowScene: PanelScene? {
     guard !row.isAtRest, let layout = row.layout else { return nil }
     let gap = AppTokens.Menu.offset.cg, area = places.area
     // Under its button, its right edge on the button's; above it when there's more room there.
@@ -147,30 +156,30 @@ final class Menus {
         y = max(area.minY + 8, area.maxY - places.bottomInset - layout.height)
       }
     }
-    return MenuScene(panel: row, layout: layout, origin: rowOrigin,
-                     topLeft: CGPoint(x: max(area.minX + 8, x).rounded(), y: y.rounded()), appearance: appearance)
+    return scene(row, layout, from: rowOrigin, at: CGPoint(x: max(area.minX + 8, x).rounded(), y: y.rounded()))
   }
 
-  private var commandScene: MenuScene? {
+  private var commandScene: PanelScene? {
     guard !commands.isAtRest, let layout = commands.layout else { return nil }
     let area = places.area, height = commands.openHeight
     // Its foot where the selection bar's is; a shorter list pulls the foot up, not the field down.
     let foot = barShown?.bar.maxY ?? area.maxY - SelectionBarLayout.bottomInset
     let topLeft = CGPoint(x: snapX(area.midX - layout.width / 2), y: max(area.minY + 8, foot - height).rounded())
     if let bar = barShown?.bar {
-      return MenuScene(panel: commands, layout: layout, origin: bar, topLeft: topLeft,
-                       closedSurface: .selectionBar, isHouseShown: true, appearance: appearance)
+      var scene = scene(commands, layout, from: bar, at: topLeft, outOf: .selectionBar)
+      scene.isHouseShown = true
+      return scene
     }
     // No bar to open from: it comes in low and small, as the bar itself does.
     let full = CGRect(origin: topLeft, size: CGSize(width: layout.width, height: commands.height))
     let scale = CGFloat(SelectionBarMotion.awayScale)
     let away = CGRect(x: full.midX - full.width * scale / 2, y: full.maxY - full.height * scale + CGFloat(SelectionBarMotion.awayY),
                       width: full.width * scale, height: full.height * scale)
-    return MenuScene(panel: commands, layout: layout, origin: away, topLeft: topLeft, appearance: appearance)
+    return scene(commands, layout, from: away, at: topLeft)
   }
 
   /// The filter or row menu, inside its primitive's content.
-  private func draw(_ scene: MenuScene?, _ menu: OpenMenu?, in ctx: RenderContext, clip: CGRect) {
+  private func draw(_ scene: PanelScene?, _ menu: OpenMenu?, in ctx: RenderContext, clip: CGRect) {
     let menu = menu.flatMap { $0 == .commands ? nil : $0 } ?? .row(0, "")
     let kind: OpenMenu = scene?.panel.header == .trigger ? .filter : menu
     guard let controls else {
@@ -178,13 +187,13 @@ final class Menus {
       return
     }
     guard let scene else { return }
-    controls.inMenu(kind, shell: scene.shell, z: MenuScene.zOrder) { scene.draw(in: ctx, clip: clip, controls: controls, menu: kind) }
+    controls.inMenu(kind, shell: scene.shell, z: MenuScene.zOrder) { scene.draw(in: ctx, clip: clip, parts: controls.parts(of: kind)) }
   }
 
   /// Whether the filter menu is open, and so draws the filter button as its first row.
   var isFilterOpen: Bool { filter.isOpen }
 
-  private func openScene(_ state: PageState) -> MenuScene? {
+  private func openScene(_ state: PageState) -> PanelScene? {
     switch state.menu {
     case nil: nil
     case .filter: filterScene
@@ -214,9 +223,9 @@ final class Menus {
       return
     }
     let paint = { [self] in
-      scene.draw(in: ctx, clip: clip, controls: controls) { [self] rect, opacity in
+      scene.draw(in: ctx, clip: clip, parts: controls?.parts(of: .commands)) { [self] rect, opacity in
         ctx.withOpacity(opacity) {
-          let size = MenuLayout.text.size, inset = AppTokens.Menu.rowPadding.cg - 12
+          let size = AppTokens.Text.menu.value.size, inset = AppTokens.Menu.rowPadding.cg - 12
           if controls?.field(ctx, frame: rect, size: size, leadingInset: inset, layer: MenuScene.content) != true {
             _ = ctx.textEditor(id: HitID.commandField, rect: rect, state: state.commandQuery, placeholder: "Find a command",
                                role: .regular, fontSizePt: size, multiline: false, isFocused: false, drawsField: false,

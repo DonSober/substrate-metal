@@ -33,22 +33,53 @@ extension Tray {
   /// It's known by its name. Every value is read again each time it's needed, so write a token's `value` and a
   /// change to it shows in the next frame.
   public struct Kind: Hashable, Sendable {
-    public let name: String
+    /// Kept by reference: a kind is handed from call to call, and copying each of its closures cost more than drawing.
+    private final class Values: Sendable {
+      let name: String
+      let style: StateStyle
+      let heights: @Sendable () -> CGFloat
+      let paddings: @Sendable () -> CGFloat
+      let pillHeights: @Sendable () -> CGFloat
+      let pillPaddings: @Sendable () -> CGFloat
+      let gaps: @Sendable () -> CGFloat
+      let wordPaddings: @Sendable () -> CGFloat
+      let wordInks: @Sendable () -> Float
+      let texts: @Sendable () -> TextStyle
+      let inks: @Sendable (RenderContext) -> SIMD4<Float>
+      let washes: @Sendable (RenderContext) -> Surface.WashColors
+      let isAlwaysFlat: Bool
+      let drawTray: @MainActor @Sendable (Drawing, CGRect) -> Void
+      let drawPills: @MainActor @Sendable (Drawing, [Pill]) -> Void
+
+      init(name: String, style: StateStyle, heights: @escaping @Sendable () -> CGFloat, paddings: @escaping @Sendable () -> CGFloat,
+           pillHeights: @escaping @Sendable () -> CGFloat, pillPaddings: @escaping @Sendable () -> CGFloat,
+           gaps: @escaping @Sendable () -> CGFloat, wordPaddings: @escaping @Sendable () -> CGFloat,
+           wordInks: @escaping @Sendable () -> Float, texts: @escaping @Sendable () -> TextStyle,
+           inks: @escaping @Sendable (RenderContext) -> SIMD4<Float>, washes: @escaping @Sendable (RenderContext) -> Surface.WashColors,
+           isAlwaysFlat: Bool, drawTray: @escaping @MainActor @Sendable (Drawing, CGRect) -> Void,
+           drawPills: @escaping @MainActor @Sendable (Drawing, [Pill]) -> Void) {
+        self.name = name
+        self.style = style
+        self.heights = heights
+        self.paddings = paddings
+        self.pillHeights = pillHeights
+        self.pillPaddings = pillPaddings
+        self.gaps = gaps
+        self.wordPaddings = wordPaddings
+        self.wordInks = wordInks
+        self.texts = texts
+        self.inks = inks
+        self.washes = washes
+        self.isAlwaysFlat = isAlwaysFlat
+        self.drawTray = drawTray
+        self.drawPills = drawPills
+      }
+    }
+    private let values: Values
+
+    public var name: String { values.name }
     /// How its pills look in each state, where an element doesn't say.
-    public let style: StateStyle
-    private let heights: @Sendable () -> CGFloat
-    private let paddings: @Sendable () -> CGFloat
-    private let pillHeights: @Sendable () -> CGFloat
-    private let pillPaddings: @Sendable () -> CGFloat
-    private let gaps: @Sendable () -> CGFloat
-    private let wordPaddings: @Sendable () -> CGFloat
-    private let wordInks: @Sendable () -> Float
-    private let texts: @Sendable () -> TextStyle
-    private let inks: @Sendable (RenderContext) -> SIMD4<Float>
-    private let washes: @Sendable (RenderContext) -> Surface.WashColors
-    private let isAlwaysFlat: Bool
-    private let drawTray: @MainActor @Sendable (Drawing, CGRect) -> Void
-    private let drawPills: @MainActor @Sendable (Drawing, [Pill]) -> Void
+    public var style: StateStyle { values.style }
 
     /// - Parameters:
     ///   - padding: How near its ends the elements come.
@@ -69,42 +100,30 @@ extension Tray {
                 wash: @escaping @Sendable (RenderContext) -> Surface.WashColors,
                 tray: @escaping @MainActor @Sendable (Drawing, CGRect) -> Void,
                 pills: @escaping @MainActor @Sendable (Drawing, [Pill]) -> Void) {
-      self.name = name
-      self.style = style
-      self.isAlwaysFlat = isAlwaysFlat
-      heights = height
-      paddings = padding
-      pillHeights = pillHeight
-      pillPaddings = pillPadding
-      gaps = gap
-      wordPaddings = wordPadding
-      wordInks = wordInk
-      texts = text
-      inks = ink
-      washes = wash
-      drawTray = tray
-      drawPills = pills
+      values = Values(name: name, style: style, heights: height, paddings: padding, pillHeights: pillHeight, pillPaddings: pillPadding,
+                      gaps: gap, wordPaddings: wordPadding, wordInks: wordInk, texts: text, inks: ink, washes: wash,
+                      isAlwaysFlat: isAlwaysFlat, drawTray: tray, drawPills: pills)
     }
 
-    public static func == (a: Kind, b: Kind) -> Bool { a.name == b.name }
+    public static func == (a: Kind, b: Kind) -> Bool { a.values === b.values || a.name == b.name }
     public func hash(into hasher: inout Hasher) { hasher.combine(name) }
 
-    public var height: CGFloat { heights() }
-    public var padding: CGFloat { paddings() }
-    public var pillHeight: CGFloat { pillHeights() }
-    public var pillPadding: CGFloat { pillPaddings() }
-    public var gap: CGFloat { gaps() }
-    public var wordPadding: CGFloat { wordPaddings() }
-    public var wordInk: Float { wordInks() }
-    public var text: TextStyle { texts() }
-    public func ink(_ ctx: RenderContext) -> SIMD4<Float> { inks(ctx) }
-    public func wash(_ ctx: RenderContext) -> Surface.WashColors { washes(ctx) }
+    public var height: CGFloat { values.heights() }
+    public var padding: CGFloat { values.paddings() }
+    public var pillHeight: CGFloat { values.pillHeights() }
+    public var pillPadding: CGFloat { values.pillPaddings() }
+    public var gap: CGFloat { values.gaps() }
+    public var wordPadding: CGFloat { values.wordPaddings() }
+    public var wordInk: Float { values.wordInks() }
+    public var text: TextStyle { values.texts() }
+    public func ink(_ ctx: RenderContext) -> SIMD4<Float> { values.inks(ctx) }
+    public func wash(_ ctx: RenderContext) -> Surface.WashColors { values.washes(ctx) }
 
     /// How wide a label is on a pill: to the nearest pixel, so what's beside it starts on one.
     public func width(_ label: String, _ measurer: TextMeasuring) -> CGFloat { text.width(label, measurer).rounded() }
 
     /// The layer what lies on it goes on.
-    public func content(_ finish: Finish, _ layer: RenderLayer) -> RenderLayer { isAlwaysFlat ? layer : finish.content(on: layer) }
+    public func content(_ finish: Finish, _ layer: RenderLayer) -> RenderLayer { values.isAlwaysFlat ? layer : finish.content(on: layer) }
 
     // MARK: Drawing
 
@@ -112,14 +131,14 @@ extension Tray {
     @MainActor
     public func house(_ ctx: RenderContext, _ frame: CGRect, _ finish: Finish = .flat, opacity: Float = 1,
                       glass: RenderLayer = .glassChrome, layer: RenderLayer = .baseChrome) {
-      drawTray(Drawing(ctx: ctx, finish: isAlwaysFlat ? .flat : finish, opacity: opacity, glass: glass, layer: layer), frame)
+      values.drawTray(Drawing(ctx: ctx, finish: values.isAlwaysFlat ? .flat : finish, opacity: opacity, glass: glass, layer: layer), frame)
     }
 
     /// Its raised pills, all of them in one call.
     @MainActor
     public func pills(_ ctx: RenderContext, _ pills: [Pill], _ finish: Finish = .flat, opacity: Float = 1,
                       glass: RenderLayer = .glassChrome, layer: RenderLayer = .baseChrome) {
-      drawPills(Drawing(ctx: ctx, finish: isAlwaysFlat ? .flat : finish, opacity: opacity, glass: glass, layer: layer), pills)
+      values.drawPills(Drawing(ctx: ctx, finish: values.isAlwaysFlat ? .flat : finish, opacity: opacity, glass: glass, layer: layer), pills)
     }
   }
 }

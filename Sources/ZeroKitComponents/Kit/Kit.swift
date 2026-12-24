@@ -1,6 +1,5 @@
 import CoreGraphics
-import Foundation
-import simd
+import SubstrateMotion
 import ZeroKitCore
 import ZeroKitStyle
 import ZeroKitUI
@@ -19,76 +18,63 @@ public struct Piece {
 
 public typealias KitBox = Box<Piece>
 
-extension Control {
-  /// A control reading and writing a model's property.
-  @MainActor public init<Model: AnyObject>(_ model: Model, _ path: ReferenceWritableKeyPath<Model, Value>,
-                                           onCommit: (@MainActor (Value, ChangeDetails) -> Void)? = nil) {
-    self.init(get: { model[keyPath: path] }, set: { newValue, _ in model[keyPath: path] = newValue }, onCommit: onCommit)
-  }
-}
-
-@MainActor final class SlotBox<T> {
-  var value: T
-  var lastSeen = -1
-  var keepsState = false
-  let destroy: (T) -> Void
-
-  init(_ value: T, destroy: @escaping (T) -> Void) {
-    self.value = value
-    self.destroy = destroy
-  }
-}
-
-/// What a popup is drawn after the page, in order.
-struct PopupDraw {
-  var id: String
-  var order: Int
-  var draw: @MainActor (RenderContext, CGSize) -> Void
-}
-
-/// One kit per window. It keeps one primitive per id, always uses the newest closure, lets go of
-/// controls no longer drawn, and draws popups last.
+/// Ready-made controls: `ControlKeeper`'s behaviour, drawn as a `Theme` says. One kit per window.
+///
+///     kit.render(ctx, viewport: size) {
+///       kit.draw(kit.button("save", "Save") { save() }, in: frame)
+///     }
+///
+/// Ask for a control each time you draw. It does what it was last told to, and one no longer asked for is let go of.
+/// Menus, dialogs and the rest that floats are drawn after the page, and one opened from inside another lies above it.
 @MainActor public final class Kit {
   public let ui: ZeroKitRenderer
+  /// The controls' behaviour, for a page that draws some of its own beside the kit's.
+  public let keeper: ControlKeeper
   public var theme: Theme
   public let toaster: Toaster
-  /// The finish trays and pills are drawn with.
+  /// Whether trays, pills and panels are flat or glass.
   public var finish: Finish = .flat
-  public var keepsState = false
 
-  private(set) var frameIndex = 0
-  private var popups: [String: PopupDraw] = [:]
-  var toastRegion: SlotBox<ToastRegionSlot>?
-  private var widthCache: [String: CGFloat] = [:]
-  var activeDialogs: [String: DialogSlot] = [:]
+  let motion: KitMotion
+  /// The questions being asked, and those still fading out.
+  var questions: [Question] = []
+  var toastRegion: ToastRegionInstance?
+  private var floating: [Floating] = []
+  /// How many popups deep the one being drawn is. The page is 0.
+  private var level = 0
+  private var widths: [Words: CGFloat] = [:]
 
-  var buttons: [String: SlotBox<ButtonSlot>] = [:]
-  var asyncButtons: [String: SlotBox<AsyncButtonSlot>] = [:]
-  var checkboxes: [String: SlotBox<CheckboxSlot>] = [:]
-  var switches: [String: SlotBox<SwitchSlot>] = [:]
-  var segments: [String: SlotBox<SegmentedSlot>] = [:]
-  var sliders: [String: SlotBox<SliderSlot>] = [:]
-  var inputs: [String: SlotBox<InputSlot>] = [:]
-  var scrolls: [String: SlotBox<ScrollSlot>] = [:]
-  var menus: [String: SlotBox<MenuSlot>] = [:]
-  var selects: [String: SlotBox<SelectSlot>] = [:]
-  var popovers: [String: SlotBox<PopoverSlot>] = [:]
-  var tooltips: [String: SlotBox<TooltipSlot>] = [:]
-  var dialogs: [String: SlotBox<DialogSlot>] = [:]
-  var tabs: [String: SlotBox<TabsSlot>] = [:]
-  var radios: [String: SlotBox<RadioSlot>] = [:]
-  var toggles: [String: SlotBox<ToggleSlot>] = [:]
-  var badges: [String: SlotBox<BadgeSlot>] = [:]
+  /// Something drawn after the page. `lift` puts it further up than one level above what it was opened from.
+  private struct Floating {
+    var lift: Int
+    var draw: @MainActor (RenderContext, CGRect) -> Void
+  }
+
+  /// Where in the stack a popup goes.
+  struct Place {
+    var z: Int
+    var glass: RenderLayer
+    var content: RenderLayer
+  }
+
+  private struct Words: Hashable {
+    var text: String
+    var role: FontRole
+    var size: CGFloat
+    var features: TextFeatures
+  }
 
   public init(ui: ZeroKitRenderer = ZeroKitRenderer(), theme: Theme = Theme(), toaster: Toaster = Toaster()) {
     self.ui = ui
     self.theme = theme
     self.toaster = toaster
+    keeper = ControlKeeper(ui)
+    motion = KitMotion(ui.runtime)
   }
 
   // MARK: Frames
 
-  /// Renders a whole frame: begins it, runs `body`, draws queued popups above the page, and ends it.
+  /// Renders a whole frame: begins it, runs `body`, draws what floats above the page, and ends it.
   public func frame(_ ctx: RenderContext, viewport: CGSize, pointer: CGPoint? = nil, _ body: () -> Void) {
     ui.begin(ctx, pointer: pointer)
     render(ctx, viewport: viewport, body)
@@ -97,62 +83,46 @@ struct PopupDraw {
 
   /// Renders inside a frame the page already began.
   public func render(_ ctx: RenderContext, viewport: CGSize, _ body: () -> Void) {
-    frameIndex += 1
-    popups.removeAll(keepingCapacity: true)
+    let page = CGRect(origin: .zero, size: viewport)
+    floating.removeAll(keepingCapacity: true)
     body()
-    drawPopups(ctx, viewport: viewport)
-    evict()
+    for question in questions { float(lift: 1) { [self] in draw(question, $0, $1) } }
+    drawFloating(ctx, page)
+    drawToasts(ctx, viewport)
+    questions.removeAll { question in
+      guard question.isAnswered, !question.control.api.popup.state.isMounted else { return false }
+      question.control.destroy()
+      return true
+    }
+    keeper.sweep()
+    motion.sweep()
   }
 
-  private func evict() {
-    func sweep<T>(_ map: inout [String: SlotBox<T>]) {
-      for (id, slot) in map where slot.lastSeen != frameIndex && !slot.keepsState {
-        slot.destroy(slot.value)
-        map[id] = nil
-      }
-    }
-    sweep(&buttons)
-    sweep(&asyncButtons)
-    sweep(&checkboxes)
-    sweep(&switches)
-    sweep(&segments)
-    sweep(&sliders)
-    sweep(&inputs)
-    sweep(&scrolls)
-    sweep(&menus)
-    sweep(&selects)
-    sweep(&popovers)
-    sweep(&tooltips)
-    sweep(&dialogs)
-    sweep(&tabs)
-    sweep(&radios)
-    sweep(&toggles)
-    sweep(&badges)
-    if let toastRegion, toastRegion.lastSeen != frameIndex, !toastRegion.keepsState { toastRegion.destroy(toastRegion.value); self.toastRegion = nil }
+  /// Draws something after the page, above whatever is being drawn now.
+  func float(lift: Int = 0, _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) {
+    floating.append(Floating(lift: lift, draw: draw))
   }
 
-  func touch<T>(_ map: inout [String: SlotBox<T>], _ id: String, keep: Bool, _ make: () -> SlotBox<T>) -> SlotBox<T> {
-    let slot = map[id] ?? make()
-    slot.lastSeen = frameIndex
-    slot.keepsState = keep
-    map[id] = slot
-    return slot
+  /// Each, then at once what was opened from inside it.
+  private func drawFloating(_ ctx: RenderContext, _ page: CGRect) {
+    guard !floating.isEmpty else { return }
+    let mine = floating
+    floating = []
+    for item in mine {
+      level += 1 + item.lift
+      item.draw(ctx, page)
+      drawFloating(ctx, page)
+      level -= 1 + item.lift
+    }
   }
 
-  func queue(_ popup: PopupDraw) {
-    popups[popup.id] = popup
-  }
-
-  private func drawPopups(_ ctx: RenderContext, viewport: CGSize) {
-    for slot in activeDialogs.values {
-      drawDialog(slot, ctx: ctx, viewport: viewport)
-    }
-    for popup in popups.values.sorted(by: { ($0.order, $0.id) < ($1.order, $1.id) }) {
-      popup.draw(ctx, viewport)
-    }
-    if let toastRegion {
-      drawToasts(toastRegion.value, ctx, viewport)
-    }
+  /// The place of the popup being drawn, or of one `above` it. A layer draws its text over all its shapes, so each
+  /// level has one of its own; past the last they share it.
+  func place(above: Int = 0) -> Place {
+    let level = level + above
+    let layers: [RenderLayer] = finish == .flat ? [.glassChrome, .promotedCard, .overlay, .popover] : [.promotedCard, .overlay, .popover]
+    let layer = layers[min(max(level, 1), layers.count) - 1]
+    return Place(z: 200 + level * 20, glass: layer, content: layer)
   }
 
   /// Places and draws a box of pieces.
@@ -169,81 +139,62 @@ struct PopupDraw {
 
   /// A label as a piece, in the theme's text style.
   public func label(_ text: String, _ style: TextStyle? = nil, ink: Ink = .primary, width: CGFloat? = nil, height: CGFloat = 18,
-             align: Box<Piece>.Align = .start) -> KitBox {
+                    align: Box<Piece>.Align = .start) -> KitBox {
     let style = style ?? theme.text
-    let measured = width ?? (ui.context.map { ceil(style.width(text, $0.atlas)) } ?? 0)
-    let ink = ink
-    return box(CGSize(width: measured, height: height)) { [ui, theme] frame, layer in
+    let measured = labelWidth(text, style)
+    return box(CGSize(width: width ?? measured, height: height)) { [self] frame, layer in
       guard let ctx = ui.context else { return }
-      let color = theme.color(ink, ctx.palette)
-      if align == .center {
-        Surface.centredLabel(ctx, text, style, in: frame, color: color, layer: layer)
-      } else {
-        Surface.label(ctx, text, style, x: frame.minX, in: frame, color: color, layer: layer)
+      let x: CGFloat = switch align {
+      case .start: frame.minX
+      case .center: (frame.midX - measured / 2).rounded()
+      case .end: frame.maxX - measured
       }
+      write(ctx, text, style, x: x, midY: frame.midY, color(ink, ctx), layer: layer)
     }
   }
 
+  /// How wide a line of text is, up to a whole point.
   public func labelWidth(_ text: String, _ style: TextStyle? = nil) -> CGFloat {
     let style = style ?? theme.text
-    let key = "\(style.role)|\(style.size)|\(style.features.trackingPt)|\(text)"
-    if let found = widthCache[key] { return found }
+    let key = Words(text: text, role: style.role, size: style.size, features: style.features)
+    if let found = widths[key] { return found }
     guard let ctx = ui.context else { return 0 }
     let width = ceil(style.width(text, ctx.atlas))
-    widthCache[key] = width
+    // Text that never repeats, like a clock's, mustn't pile up.
+    if widths.count > 4000 { widths.removeAll(keepingCapacity: true) }
+    widths[key] = width
     return width
   }
 
   // MARK: Shared drawing
 
-  /// A control's face: raised pill, solid, or none, with its hover and press wash.
-  func drawFace(_ ctx: RenderContext, _ frame: CGRect, style: ButtonStyle, state: PartState, isOn: Bool = false,
-                opacity: Float = 1, layer: RenderLayer) {
-    let colors = ctx.palette
-    let radius = style.radius ?? frame.height / 2
-    switch style.face {
-    case .none:
-      break
-    case .raised:
-      let fill = isOn ? colors.accentSoft : colors.surfaceElevated
-      Surface.pill(ctx, frame, fill: fill, hairline: .init(isOn ? colors.accent : colors.border),
-                   shadows: [.init(SIMD4(0, 0, 0, 0.06), y: 1, sigma: 1)], opacity: opacity, layer: layer)
-    case .solid:
-      let fill = style.ink == .danger ? colors.danger : colors.accent
-      ctx.addRect(frame, radiusPt: Float(radius), fill: fill, opacity: opacity, layer: layer)
-    }
-    if style.face != .none {
-      if state.hover > 0, style.hoverWash > 0 {
-        ctx.addRect(frame, radiusPt: Float(radius), fill: SIMD4(1, 1, 1, style.hoverWash * state.hover), opacity: opacity, layer: layer)
-      }
-      if state.press > 0, style.pressWash > 0 {
-        ctx.addRect(frame, radiusPt: Float(radius), fill: SIMD4(0, 0, 0, style.pressWash * state.press), opacity: opacity,
-                    layer: layer)
-      }
-    }
+  /// A line of text with its capitals centred on `midY`.
+  func write(_ ctx: RenderContext, _ text: String, _ style: TextStyle, x: CGFloat, midY: CGFloat, _ color: SIMD4<Float>, opacity: Float = 1,
+             maxWidth: CGFloat? = nil, layer: RenderLayer) {
+    ctx.drawText(text, xPt: Float(x), yPt: Float(style.drawnTop(centringCapsOn: midY, scale: CGFloat(ctx.scale))), role: style.role,
+                 sizePt: style.size, color: color, opacity: opacity, maxWidthPt: maxWidth, layer: layer, features: style.features)
   }
 
-  func drawRing(_ ctx: RenderContext, _ frame: CGRect, amount: Float, radius: CGFloat, layer: RenderLayer) {
+  func drawRing(_ frame: CGRect, amount: Float, radius: CGFloat, layer: RenderLayer) {
     guard amount > 0 else { return }
-    var color = ctx.palette.accent
-    color.w *= amount
-    ctx.addRect(frame.insetBy(dx: -ui.tokens.ringOutset, dy: -ui.tokens.ringOutset), radiusPt: Float(radius + ui.tokens.ringOutset),
-                fill: .zero, border: color, borderWidthPt: ui.tokens.ringWidth, layer: layer)
+    ui.drawFocusRing(frame, amount: amount, radius: Float(radius + ui.tokens.ringOutset), layer: layer)
   }
 
-  func drawPanel(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat? = nil, layer: RenderLayer) {
-    let colors = ctx.palette
-    let radius = radius ?? theme.panel.radius
-    ctx.addRect(frame, radiusPt: Float(radius), fill: colors.surfaceElevated, border: colors.borderStrong,
-                borderWidthPt: 1, layer: layer)
-  }
-
-  func drawFieldBackground(_ ctx: RenderContext, _ frame: CGRect, state: PartState, radius: CGFloat, layer: RenderLayer) {
-    let colors = ctx.palette
-    let edge = state.isInvalid ? colors.danger : state.focus > 0.5 ? colors.borderStrong : colors.border
-    ctx.addRect(frame, radiusPt: Float(radius), fill: colors.surface,
-                border: edge, borderWidthPt: state.focus > 0.5 || state.isInvalid ? 1.5 : 1, layer: layer)
+  /// What a checkbox, a radio button and a field are drawn on.
+  func drawWell(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, look: StateLook, border: SIMD4<Float>, layer: RenderLayer) {
+    ctx.addRect(frame, radiusPt: Float(radius), fill: ctx.palette.surface, border: border, borderWidthPt: 1, opacity: look.opacity, layer: layer)
+    Surface.wash(ctx, frame, radius: radius, look, theme.segments.wash(ctx), opacity: look.opacity, layer: layer)
   }
 
   func color(_ ink: Ink, _ ctx: RenderContext) -> SIMD4<Float> { theme.color(ink, ctx.palette) }
+
+  /// How far something that's on or off has come to being on.
+  func on(_ id: String, _ isOn: Bool) -> Float {
+    Float(max(0, min(1, motion.eased(id, .on, to: isOn ? 1 : 0, theme.motions.toggle))))
+  }
+}
+
+func mix(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> CGRect {
+  func at(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+  return CGRect(x: at(a.minX, b.minX), y: at(a.minY, b.minY), width: max(1, at(a.width, b.width)), height: max(1, at(a.height, b.height)))
 }

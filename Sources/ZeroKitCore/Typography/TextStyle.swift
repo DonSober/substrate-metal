@@ -50,4 +50,12 @@ public struct TextStyle: Sendable {
     let snapped = (baseline * scale - 0.001).rounded(.up) / scale
     return snapped - size * Self.ascent
   }
+
+  /// `top(centringCapsOn:scale:)` for whichever face this style is really drawn in: Geist once it's
+  /// registered, else the system's, whose letters stand a little higher in their line.
+  public func drawnTop(centringCapsOn y: CGFloat, scale: CGFloat) -> CGFloat {
+    if GeistFonts.isRegistered, !role.isSystemFace { return top(centringCapsOn: y, scale: scale) }
+    // SF Pro: cap height 0.705 em, ascender 0.952 em.
+    return ((y + size * 0.705 / 2) * scale).rounded() / scale - size * 0.952
+  }
 }

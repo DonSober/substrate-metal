@@ -1,11 +1,12 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
 /// The controls of the component browser's panels, as ZeroKitUI primitives: `DialBuilder` draws them,
-/// and these give each its press, drag, keys, focus and VoiceOver. Instances are made once, by the
-/// row's id, and kept.
+/// and these give each its press, drag, keys, focus and VoiceOver. They're kept by the row's
+/// id, and never swept.
 @MainActor
 final class PanelControls {
   enum Event {
@@ -19,37 +20,21 @@ final class PanelControls {
     case type(String)
   }
 
-  private typealias ButtonInstance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
-  private typealias SliderInstance = PrimitiveInstance<SliderOptions, SliderState, SliderApi, SliderSlots>
-  private typealias FolderInstance = PrimitiveInstance<CollapsibleOptions, CollapsibleState, CollapsibleApi, CollapsibleSlots>
-
-  private struct SliderShape: Equatable {
-    var label: String
-    var range: ClosedRange<Double>
-    var step: Double
-  }
-
-  private struct RowShape: Equatable {
-    var label: String
-    var options: [String]
-  }
-
-  private typealias ScrollInstance = PrimitiveInstance<ScrollAreaOptions, ScrollAreaState, ScrollAreaApi, ScrollAreaSlots>
-
   private let ui: ZeroKitRenderer
-  private var areas: [String: (height: CGFloat, instance: ScrollInstance)] = [:]
+  private let keeper: ControlKeeper
   var send: (Event) -> Void = { _ in }
 
-  private var buttons: [String: (label: String, selected: Bool?, disabled: Bool, instance: ButtonInstance)] = [:]
-  private var sliders: [String: (shape: SliderShape, instance: SliderInstance)] = [:]
-  private var folders: [String: FolderInstance] = [:]
-  private var rows: [String: (shape: RowShape, instance: RadioGroup.Instance)] = [:]
-  /// What each control was last drawn showing.
+  /// How tall each scrolling panel's content was when last drawn.
+  private var heights: [String: CGFloat] = [:]
+  /// What each control was last drawn showing, or was set to since: two arrow keys can come between frames.
   private var values: [String: Double] = [:]
   private var opens: [String: Bool] = [:]
   private var choices: [String: String] = [:]
 
-  init(ui: ZeroKitRenderer) { self.ui = ui }
+  init(ui: ZeroKitRenderer) {
+    self.ui = ui
+    keeper = ControlKeeper(ui)
+  }
 
   /// Added to each control's `z`, and the layer its focus ring draws in: raised while a card that
   /// floats over the canvas is drawn.
@@ -59,8 +44,8 @@ final class PanelControls {
   /// A panel's scrolling content. `body` draws it at the offset it's given from `box`'s top and
   /// returns how tall it is, which the next frame scrolls within.
   func scroll(_ ctx: RenderContext, _ id: String, box: CGRect, body: (_ offset: CGFloat) -> CGFloat) {
-    let area = areas[id]?.instance ?? scrollArea.make(id: id, host: ui.runtime, options: ScrollAreaOptions())
-    var height = areas[id]?.height ?? 0
+    let area = keeper.scrollArea(id)
+    var height = heights[id] ?? 0
     var measured = height
     // Under the controls, so only a wheel, a key or a press between them reaches it.
     ui.part(area.part(\.root), frame: box, z: baseZ + 1) { _ in
@@ -74,46 +59,34 @@ final class PanelControls {
       _ = area.api.layout(in: box, content: CGSize(width: box.width, height: height))
       ui.runtime.onInvalidate()
     }
-    areas[id] = (height, area)
+    heights[id] = height
   }
 
   /// How tall `id`'s content was when last drawn.
-  func contentHeight(_ id: String) -> CGFloat { areas[id]?.height ?? 0 }
+  func contentHeight(_ id: String) -> CGFloat { heights[id] ?? 0 }
 
   /// How far `id` has scrolled.
-  func offset(_ id: String) -> CGFloat { areas[id]?.instance.state.offset.y ?? 0 }
+  func offset(_ id: String) -> CGFloat { area(id)?.state.offset.y ?? 0 }
 
   /// Scrolls `id` to `y`, within its content.
-  func scroll(_ id: String, to y: CGFloat) { areas[id]?.instance.api.scroll(to: CGPoint(x: 0, y: y)) }
+  func scroll(_ id: String, to y: CGFloat) { area(id)?.api.scroll(to: CGPoint(x: 0, y: y)) }
+
+  private func area(_ id: String) -> ControlKeeper.ScrollAreaInstance? { keeper.kept(id) }
 
   /// A button, or a row of a list, which says whether it's the `selected` one.
   func button(_ ctx: RenderContext, _ id: String, label: String, selected: Bool? = nil, disabled: Bool = false, frame: CGRect,
               clip: CGRect? = nil, z: Int = 10, radius: Float = DialStyle.radius) {
-    if buttons[id]?.label != label || buttons[id]?.selected != selected || buttons[id]?.disabled != disabled {
-      let options = ButtonOptions(.run { [weak self] _ in self?.send(.press(id)) }) {
-        $0.label = label
-        $0.isSelected = selected
-        $0.isDisabled = disabled
-      }
-      if let made = buttons[id]?.instance {
-        made.setOptions(options)
-        buttons[id] = (label, selected, disabled, made)
-      } else {
-        buttons[id] = (label, selected, disabled, ZeroKitUI.button.make(id: id, host: ui.runtime, options: options))
-      }
-    }
-    ui.part(buttons[id]!.instance.part(\.root), frame: frame, clip: clip, z: baseZ + z) { ring(ctx, $0, radius: radius) }
+    let button = keeper.button(id, label: label, isSelected: selected, isDisabled: disabled) { [weak self] in self?.send(.press(id)) }
+    ui.part(button.part(\.root), frame: frame, clip: clip, z: baseZ + z) { ring(ctx, $0, radius: radius) }
   }
 
   /// A folder's or disclosure's header.
   func folder(_ ctx: RenderContext, _ id: String, open: Bool, frame: CGRect, clip: CGRect) {
     opens[id] = open
-    let instance = folders[id] ?? collapsible.make(id: id, host: ui.runtime, options: CollapsibleOptions(
-      Control(get: { [unowned self] in opens[id] ?? false }, set: { [unowned self] open, _ in
-        opens[id] = open
-        send(.press(id))
-      })))
-    folders[id] = instance
+    let instance = keeper.collapsible(id, Control(get: { [unowned self] in opens[id] ?? false }, set: { [unowned self] open, _ in
+      opens[id] = open
+      send(.press(id))
+    }))
     ui.part(instance.part(\.trigger), frame: frame, clip: clip, z: baseZ + 10) { ring(ctx, $0, radius: DialStyle.radius) }
   }
 
@@ -121,24 +94,13 @@ final class PanelControls {
   func segments(_ ctx: RenderContext, _ id: String, label: String, options: [String], selected: Int,
                 frames: [CGRect], clip: CGRect) {
     choices[id] = options.indices.contains(selected) ? "\(selected)" : nil
-    let shape = RowShape(label: label, options: options)
-    if rows[id]?.shape != shape {
-      var group = RadioGroup.Options(
-        items: options.enumerated().map { NavigationItem("\($0.offset)", label: $0.element) },
-        value: Control(get: { [unowned self] in choices[id] }, set: { [unowned self] key, _ in
-          guard let i = key.flatMap(Int.init) else { return }
-          choices[id] = key
-          send(.choose(id, i))
-        }), axis: .horizontal)
-      group.label = label
-      if let made = rows[id]?.instance {
-        made.setOptions(group)
-        rows[id] = (shape, made)
-      } else {
-        rows[id] = (shape, RadioGroup.primitive.make(id: id, host: ui.runtime, options: group))
-      }
-    }
-    let instance = rows[id]!.instance
+    let value = Control(get: { [unowned self] in choices[id] }, set: { [unowned self] (key: String?, _) in
+      guard let i = key.flatMap(Int.init) else { return }
+      choices[id] = key
+      send(.choose(id, i))
+    })
+    let instance = keeper.radioGroup(id, options.enumerated().map { NavigationItem("\($0.offset)", label: $0.element) }, value, label: label,
+                                     axis: .horizontal)
     for (i, frame) in frames.enumerated() where frame.intersects(clip) {
       ui.part(instance.part(\.item, "\(i)"), frame: frame, clip: clip, z: baseZ + 10) { ring(ctx, $0, radius: 6) }
     }
@@ -149,24 +111,11 @@ final class PanelControls {
   func slider(_ ctx: RenderContext, _ id: String, label: String, value: Double, range: ClosedRange<Double>,
               step: Double, row: CGRect, handle: CGRect, number: CGRect?, clip: CGRect) {
     values[id] = value
-    let shape = SliderShape(label: label, range: range, step: step)
-    if sliders[id]?.shape != shape {
-      let options = SliderOptions(
-        Control(get: { [unowned self] in values[id] ?? range.lowerBound }, set: { [unowned self] value, _ in
-          values[id] = value
-          send(.set(id, value))
-        }, onCommit: { [unowned self] _, _ in send(.commit(id)) }),
-        in: NumberRange(min: range.lowerBound, max: range.upperBound,
-                        step: step > 0 ? step : (range.upperBound - range.lowerBound) / 1000)
-      ) { $0.label = label }
-      if let made = sliders[id]?.instance {
-        made.setOptions(options)
-        sliders[id] = (shape, made)
-      } else {
-        sliders[id] = (shape, ZeroKitUI.slider.make(id: id, host: ui.runtime, options: options))
-      }
-    }
-    let instance = sliders[id]!.instance
+    let control = Control(get: { [unowned self] in values[id] ?? range.lowerBound }, set: { [unowned self] (value: Double, _) in
+      values[id] = value
+      send(.set(id, value))
+    }, onCommit: { [unowned self] _, _ in send(.commit(id)) })
+    let instance = keeper.slider(id, control, in: range, step: step, label: label)
     ui.part(instance.part(\.control), frame: row, clip: clip, z: baseZ + 10)
     ui.part(instance.part(\.thumb), frame: handle, clip: clip, z: baseZ + 11) { _ in }
     // The ring goes round the whole row, not the 3 pt handle.
@@ -174,18 +123,20 @@ final class PanelControls {
     if let number, number.intersects(clip) { button(ctx, "\(id).type", label: "Type \(label)", frame: number, clip: clip, z: 12) }
   }
 
+  private func slider(_ id: String) -> ControlKeeper.SliderInstance? { keeper.kept(id) }
+
   /// Puts the keyboard on a slider, so its ring marks it and the arrow keys move it. Returns false for
   /// one drawn for the first time in this frame, which can take it from the next.
   func focusSlider(_ id: String) -> Bool {
-    guard let slider = sliders[id]?.instance, !slider.api.focus() else { return true }
+    guard let slider = slider(id), !slider.api.focus() else { return true }
     ui.runtime.onInvalidate()
     return false
   }
 
   /// Whether a control is being pressed or dragged.
   func isActive(_ id: String) -> Bool {
-    if let slider = sliders[id]?.instance, slider.state.active != nil { return true }
-    return buttons[id].map { ui.runtime.captured == $0.instance.part(\.root).ref } ?? false
+    if let slider = slider(id), slider.state.active != nil { return true }
+    return ui.runtime.captured == PartRef(id, "root")
   }
 
   var isDragging: Bool { ui.runtime.captured != nil }

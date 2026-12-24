@@ -1,4 +1,5 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -6,7 +7,8 @@ import ZeroKitUIAdapter
 /// The page's controls, as ZeroKitUI primitives. A control keeps the id it is known by (`HitID`);
 /// the primitive gives it press, focus, keyboard and VoiceOver, and the scenes go on drawing it.
 ///
-/// A scene calls these where it has drawn the control. Instances are made once, by id, and kept.
+/// A scene calls these where it has drawn the control, with how it is now. They're kept by id and never swept: a row
+/// that scrolls back has the control it had.
 @MainActor
 final class PageControls: ElementControls {
   let ui: ZeroKitRenderer
@@ -20,8 +22,7 @@ final class PageControls: ElementControls {
   /// A control was pressed, by its `HitID`.
   var activate: (String) -> Void = { _ in }
 
-  private typealias ButtonInstance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
-  private typealias CheckboxInstance = PrimitiveInstance<CheckboxOptions, CheckboxState, CheckboxApi, CheckboxSlots>
+  private let keeper: ControlKeeper
 
   /// Whether the period list keeps a press outside it from landing. Not in a story, whose panel
   /// stays usable.
@@ -29,43 +30,31 @@ final class PageControls: ElementControls {
 
   init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "", isModal: Bool = true) {
     self.ui = ui
+    keeper = ControlKeeper(ui)
     states = ControlStates(ui: ui)
     self.prefix = prefix
     self.isModal = isModal
   }
-
-  private var buttons: [String: ButtonInstance] = [:]
-  private var checkboxes: [String: CheckboxInstance] = [:]
-
-  /// The rail is a toolbar: one Tab stop, arrows between the sections.
-  private lazy var rail = Toolbar.primitive.make(
-    id: prefix + Self.railID, host: ui.runtime, options: .init(axis: .vertical))
-  private var layoutSelection = LayoutMode.list
-  private lazy var layoutControl = SegmentedControl.primitive.make(
-    id: prefix + Self.layoutID, host: ui.runtime, options: layoutOptions())
 
   private static let railID = "rail"
   private static let layoutID = "toolbar.layout"
 
   // MARK: Period select
 
-  private typealias SelectInstance = PrimitiveInstance<SelectOptions, SelectState, SelectApi, SelectSlots>
   private var periodShown = (kind: PeriodKind.week, open: false)
   /// The period select asked for something: open, close, pick or highlight.
   var periodAction: (Action) -> Void = { _ in }
-  private lazy var period: SelectInstance = select.make(id: prefix + "period", host: ui.runtime, options: periodOptions())
 
-  private func periodOptions() -> SelectOptions {
+  private func period() -> ControlKeeper.SelectInstance {
     let items = PeriodKind.allCases.map { ListEntry.item(ListItem("\($0.rawValue)", label: $0.title)) }
-    let value = Control(value: ["\(periodShown.kind.rawValue)"], onChange: { [weak self] (keys: [String], _) in
+    let value = Control(get: { [unowned self] in ["\(periodShown.kind.rawValue)"] }, set: { [weak self] (keys: [String], _) in
       guard let kind = keys.first.flatMap(Self.periodKind) else { return }
       self?.periodAction(.choosePeriod(kind))
     })
-    let isModal = isModal
-    return SelectOptions(items, value: value) { options in
+    return keeper.select(prefix + "period", SelectOptions(items, value: value) { options in
       options.label = "Period"
       if !isModal { options.popup.modality = PopupModality.none }
-      options.popup.open = Control(value: self.periodShown.open, onChange: { [weak self] open, _ in
+      options.popup.open = Control(get: { [unowned self] in periodShown.open }, set: { [weak self] open, _ in
         guard let self, open != periodShown.open else { return }
         periodAction(open ? .togglePeriodMenu : .closePeriodMenu)
       })
@@ -73,7 +62,7 @@ final class PageControls: ElementControls {
         guard let kind = key.flatMap(Self.periodKind) else { return }
         self?.periodAction(.highlightPeriod(kind))
       }
-    }
+    })
   }
 
   private static func periodKind(_ key: String) -> PeriodKind? {
@@ -84,12 +73,13 @@ final class PageControls: ElementControls {
   func syncPeriod(_ kind: PeriodKind, open: Bool) {
     guard periodShown != (kind, open) else { return }
     periodShown = (kind, open)
-    period.setOptions(periodOptions())
+    ui.sync()
   }
 
   /// The select: its trigger where the closed one is and, while open, its list (`shell`) and rows.
   func periodSelect(_ ctx: RenderContext, trigger: CGRect, shell: CGRect, rows: [(kind: PeriodKind, frame: CGRect)],
                     open: Bool, z: Int) {
+    let period = period()
     ui.part(period.part(\.trigger, "", PopupTriggerProps()), frame: trigger, z: z) { [self] in ring(ctx, $0) }
     guard open else { return }
     ui.part(period.part(\.content), frame: shell, z: z + 1) { [self] _ in
@@ -153,16 +143,8 @@ final class PageControls: ElementControls {
   }
 
   func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String, clip: CGRect?, z: Int? = nil) {
-    let options = ButtonOptions(.run { [weak self] _ in self?.activate(id) }) { $0.label = label }
-    let instance: ButtonInstance
-    if let found = buttons[id] {
-      instance = found
-      if found.state.label != label { found.setOptions(options) }
-    } else {
-      instance = ZeroKitUI.button.make(id: prefix + id, host: ui.runtime, options: options)
-      buttons[id] = instance
-    }
-    ui.part(instance.part(\.root), frame: frame, clip: clip, z: z) { [self] in ring(ctx, $0) }
+    let button = keeper.button(prefix + id, label: label) { [weak self] in self?.activate(id) }
+    ui.part(button.part(\.root), frame: frame, clip: clip, z: z) { [self] in ring(ctx, $0) }
   }
 
   // MARK: Menu buttons
@@ -178,23 +160,15 @@ final class PageControls: ElementControls {
   // MARK: Checkboxes
 
   func checkbox(_ ctx: RenderContext, id: String, frame: CGRect, label: String, isChecked: Bool, clip: CGRect? = nil) {
-    let options = CheckboxOptions(Control(value: CheckedState(isChecked), onChange: { [weak self] _, _ in
-      self?.activate(id)
-    })) { $0.label = label }
-    let instance: CheckboxInstance
-    if let found = checkboxes[id] {
-      instance = found
-      if found.state.label != label || found.state.checked != CheckedState(isChecked) { found.setOptions(options) }
-    } else {
-      instance = ZeroKitUI.checkbox.make(id: prefix + id, host: ui.runtime, options: options)
-      checkboxes[id] = instance
-    }
-    ui.part(instance.part(\.root), frame: frame, clip: clip) { [self] in ring(ctx, $0) }
+    let checked = Control(value: CheckedState(isChecked), onChange: { [weak self] _, _ in self?.activate(id) })
+    ui.part(keeper.checkbox(prefix + id, checked, label: label).part(\.root), frame: frame, clip: clip) { [self] in ring(ctx, $0) }
   }
 
   // MARK: Rail
 
+  /// A toolbar: one Tab stop, arrows between the sections.
   func rail(_ ctx: RenderContext, bounds: CGRect, items: [(item: NavItem, frame: CGRect)], active: NavItem) {
+    let rail = keeper.toolbar(prefix + Self.railID, axis: .vertical)
     ui.part(rail.part(\.root), frame: bounds) { [self] _ in
       for (item, frame) in items {
         let props = Toolbar.ItemProps(Semantics { $0.label = item.label; $0.isSelected = item == active }) {
@@ -207,21 +181,14 @@ final class PageControls: ElementControls {
 
   // MARK: Layout toggle
 
-  private func layoutOptions() -> RadioGroup.Options {
-    RadioGroup.Options(
-      items: LayoutMode.allCases.map { NavigationItem("\($0.rawValue)", label: $0.accessibilityLabel) },
-      value: Control(value: "\(layoutSelection.rawValue)", onChange: { [weak self] value, _ in
-        guard let mode = value.flatMap(Int.init).flatMap(LayoutMode.init) else { return }
-        self?.activate(HitID.layout(mode))
-      }))
-  }
-
   func layoutToggle(_ ctx: RenderContext, bounds: CGRect, items: [(mode: LayoutMode, frame: CGRect)],
                     selected: LayoutMode, layer: RenderLayer) {
-    if selected != layoutSelection {
-      layoutSelection = selected
-      layoutControl.setOptions(layoutOptions())
-    }
+    let layoutControl = keeper.segmented(
+      prefix + Self.layoutID, LayoutMode.allCases.map { NavigationItem("\($0.rawValue)", label: $0.accessibilityLabel) },
+      Control(value: "\(selected.rawValue)", onChange: { [weak self] value, _ in
+        guard let mode = value.flatMap(Int.init).flatMap(LayoutMode.init) else { return }
+        self?.activate(HitID.layout(mode))
+      }), label: nil)
     ui.part(layoutControl.part(\.root), frame: bounds) { [self] _ in
       for (mode, frame) in items {
         ui.part(layoutControl.part(\.item, "\(mode.rawValue)"), frame: frame) { [self] in ring(ctx, $0, layer: layer) }

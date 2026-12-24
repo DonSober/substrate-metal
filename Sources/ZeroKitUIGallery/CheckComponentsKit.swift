@@ -58,6 +58,7 @@ extension CheckRun {
     about("kit popover")
     try click("c-filters/trigger")
     expect("the popover opens", element("c-filters/content") != nil)
+    try frames(0.3)
     try click("c-pop-hidden/root")
     equal("a control inside it works", model.showHidden, true)
     try click("c-filters/trigger")
@@ -77,6 +78,7 @@ extension CheckRun {
     try click("c-dialog/close:action-1")
     try wait(until: { model.dialogPresses == 1 && !model.dialogOpen })
     equal("its danger action runs and closes it", model.dialogPresses, 1)
+    try frames(0.3)
     expect("and leaves the tree", element("c-dialog/content") == nil)
 
     about("kit confirm")
@@ -87,6 +89,7 @@ extension CheckRun {
       try click(center(confirm.regionID))
     }
     try wait(until: { model.last == "confirmed" })
+    try frames(0.3)
     expect("confirming closes the dialog", !all().contains { $0.regionID.hasPrefix("confirm-") && $0.accessibilityLabel() == "Delete" })
     equal("confirming answers true", model.last, "confirmed")
 

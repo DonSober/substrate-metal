@@ -322,3 +322,16 @@ blur on small groups.
 76. **`badge`** in ZeroKitUI: a small non-interactive label with a role and text. `ZeroKitComponents` adds `tabs`, `radioGroup`, `toggle` and `badge` on top of the primitives, and the gallery's More page checks them.
 
 77. **Removed the old one-call controls** from ZeroKitCore/Primitives: the `mac*` controls, `ctx.button`, `badge`, `sparkline` and the public `scrollbar` helper (its drawing stays private for `textEditor`, which remains).
+
+78. **`ControlKeeper`** (`ZeroKitComponents/Keeper`): the behaviour half of `Kit`, for an app that draws its own controls. It keeps a
+    primitive by id, and its values and closures are always the newest given. A `Control` given by value used to keep the
+    first one, and a menu ran its first action. `FieldControl` moved here from the app.
+79. **`Panels`** in it, moved from the app's menus: `PanelLayout` lays rows out, `PanelMotion` grows a panel out of its button and slides
+    the pill between rows, `PanelScene` draws it. An app hands them a `PanelStyle` and a `PanelLook`. `ZeroKit` now exports `SubstrateMotion`,
+    whose `MotionPreset`s they move on.
+80. **`Kit` draws on `ZeroKitStyle`.** `KitTokens` has its sizes, text and states, `Tray.Kind.kit` its shapes, and `kit.finish` turns
+    trays and panels to glass. A `ButtonStyle` now names a `Tray.Kind`; its own radius, height, face and wash are gone.
+    A slider takes a `step`, a dialog takes `content`, and a menu takes `entries` with checks, groups and submenus.
+81. **Popups open inside popups.** Each lies above the one it was opened from, for drawing as well as for input. Before, a menu
+    in a popover was drawn under it.
+82. **`Tray.Kind` holds one reference**, so copying one is cheap. `TextStyle.drawnTop(centringCapsOn:scale:)` places a line by its capitals.

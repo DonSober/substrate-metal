@@ -40,9 +40,8 @@ Read the source; it is the documentation.
   `Sources/ZeroKitStyle`, `docs/zerokit/STYLE.md`. Substrate's own values: `Sources/SubstrateCore/Tokens`, `Scene/TrayKind.swift`, `Scene/Chrome.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`
 - Controls: `Sources/ZeroKitUI/Primitives`, listed in `AGENTS.md`; the renderer that draws their parts: `Sources/ZeroKitUIAdapter`
-- Older controls drawn in one call, without the keyboard, focus and state ZeroKitUI gives (`button`, `mac…`):
-  `Sources/ZeroKitCore/Primitives/UIPrimitives.swift`, `MacOSControls.swift`. Don't start new UI from them.
-  `textEditor` in the first is current: ZeroKitUI's fields draw with it, through `ui.textEditor`
+- Ready-made controls, keeping controls by id (`ControlKeeper`), and menu panels: `Sources/ZeroKitComponents`, `docs/zerokit/KIT.md`
+- `textEditor`, which ZeroKitUI's fields draw with through `ui.textEditor`: `Sources/ZeroKitCore/Primitives/UIPrimitives.swift`
 - What differs from upstream ZeroKit, and why: `docs/zerokit/CHANGES.md`
 
 Colours are Display P3 (the layer, atlas and textures are P3). Write them in OKLCH through
@@ -88,7 +87,7 @@ is also `.aqua`. Off screen a canvas has no effective appearance and the flag st
 before it was pinned, snapshots drew dark glass over the light page whenever the system was in
 Dark mode (measured: 0.49 vs 0.97 inside the open period select). If glass looks darker in one
 render than another, check that flag before the shader. The window's key/active state doesn't
-reach the glass shaders; only `MacOSControls` reads `isWindowActive`.
+reach the glass shaders.
 
 ## Invariants
 

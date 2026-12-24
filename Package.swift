@@ -21,6 +21,8 @@ import PackageDescription
 //   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore and feeds them input.
 //   ZeroKitStyle      Styling: tuned tokens, colours, text styles, how a control looks in each state,
 //                     and trays of pills. An app names its own values. docs/zerokit/STYLE.md
+//   ZeroKitComponents Controls kept by id, panels that grow out of what opens them, and the ready-made kit
+//                     built on both. docs/zerokit/KIT.md
 //   ZeroKit           All of the above in one import, for other packages: the library product.
 //   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
 /// Swift 6 checks at run time that main-actor closures run on the main thread. Debug builds keep that; release builds don't need it.
@@ -53,19 +55,19 @@ let package = Package(
     .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle", swiftSettings: quickRelease),
     .target(
       name: "ZeroKitComponents",
-      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "SubstrateMotion"],
       path: "Sources/ZeroKitComponents",
       swiftSettings: quickRelease
     ),
     .target(
       name: "ZeroKit",
-      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents"],
+      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "SubstrateMotion"],
       path: "Sources/ZeroKit"
     ),
     .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")], swiftSettings: quickRelease),
     .target(
       name: "SubstrateCore",
-      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "SubstrateMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
                   .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json")],

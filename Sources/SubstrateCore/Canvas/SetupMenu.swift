@@ -1,4 +1,5 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -20,9 +21,6 @@ final class SetupMenu {
   var willApply: () -> Void = {}
   /// The setup last chosen or made, which names a duplicate of what's been changed since.
   private var last: String?
-  /// What the menu's entries were last made from.
-  private var shown: (revision: Int, current: String?)?
-  private lazy var menu = ZeroKitUI.menu.make(id: "\(view).setups", host: strip.ui.runtime, options: MenuOptions([]))
   /// The button and the open menu, as last drawn.
   private var frames: [CGRect] = []
 
@@ -31,10 +29,13 @@ final class SetupMenu {
     self.view = view
   }
 
-  func covers(_ point: CGPoint) -> Bool { menu.api.popup.isOpen && frames.contains { $0.contains(point) } }
+  private var id: String { "\(view).setups" }
+  private var isOpen: Bool { strip.keeper.kept(id, as: ControlKeeper.MenuInstance.self)?.api.popup.isOpen ?? false }
+
+  func covers(_ point: CGPoint) -> Bool { isOpen && frames.contains { $0.contains(point) } }
 
   func close() {
-    if menu.api.popup.isOpen { menu.api.popup.close() }
+    if isOpen { strip.keeper.kept(id, as: ControlKeeper.MenuInstance.self)?.api.popup.close() }
   }
 
   /// The setup the canvas matches now.
@@ -81,12 +82,9 @@ final class SetupMenu {
   func draw(_ ctx: RenderContext, in bar: CGRect, canvas: CanvasStage) {
     self.canvas = canvas
     let current = current(canvas)
-    if shown?.revision != library.revision || shown?.current != current?.name {
-      shown = (library.revision, current?.name)
-      // Its right edge under the button's, so it stays off the panel.
-      menu.setOptions(MenuOptions(entries(current: current),
-                                  popup: PopupOptions(placement: PopupPlacement(side: .bottom, align: .end, sideOffset: 4))))
-    }
+    // Its right edge under the button's, so it stays off the panel.
+    let popup = PopupOptions(placement: PopupPlacement(side: .bottom, align: .end, sideOffset: 4))
+    let menu = strip.keeper.menu(id, MenuOptions(entries(current: current), popup: popup))
     let ui = strip.ui, scale = CGFloat(ctx.scale)
     func text(_ s: String, x: CGFloat, midY: CGFloat, color: SIMD4<Float>, layer: RenderLayer) {
       _ = ctx.drawText(s, xPt: Float(x), yPt: DialStyle.top(centringCapsOn: midY, size: 13, scale: scale),

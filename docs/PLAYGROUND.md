@@ -166,7 +166,7 @@ files are read from and saved to that folder.
 
 **4. New components. Done (December 21, 2026).** Stories: FilterMenu, FilterChip, RowMenu and ⌘ Actions,
 all connected in the app. StatsRow, DocCard and DocPage were dropped, so the grid layout stays empty.
-- One panel, `MenuPanel` (motion) drawn by `MenuScene`, laid out by `MenuLayout`: a glass house of rows that grows
+- One panel, `PanelMotion` drawn by `PanelScene`, laid out by `PanelLayout` (all in `ZeroKitComponents/Panels`, in the looks `MenuScene` gives them): a glass house of rows that grows
   out of what opened it, with one pill following the highlight. `Menus` holds the page's three and the
   filter bar; each story keeps its own. What's open and highlighted is `PageState`'s, and the rows come from
   `MenuItems`.

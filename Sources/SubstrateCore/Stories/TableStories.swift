@@ -1,5 +1,6 @@
 import CoreGraphics
 import SubstrateMotion
+import ZeroKitComponents
 import ZeroKitCore
 
 /// A table of invoices for a story: the app's own state, motion and drawing for one `TableSlot`,

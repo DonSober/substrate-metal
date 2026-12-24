@@ -5,12 +5,10 @@
   "summary": "The page owns the model, motion and drawing: it applies actions, advances animation each frame and builds the scene the Metal renderer draws.",
   "paths": [
     "Sources/SubstrateCore/Controls/PageControls.swift",
-    "Sources/SubstrateCore/Controls/FieldControl.swift",
     "Sources/SubstrateCore/Page.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",
     "Sources/SubstrateCore/Motion/Dust.swift",
-    "Sources/SubstrateCore/Motion/Fades.swift",
     "Sources/SubstrateCore/Scene/ShellScene.swift",
     "Sources/SubstrateCore/Scene/TrayKind.swift",
     "Sources/SubstrateCore/Controls"
@@ -67,7 +65,8 @@
     "page-model",
     "motion-engine",
     "theme-assets",
-    "styling-layer"
+    "styling-layer",
+    "components"
   ],
   "outside": []
 }

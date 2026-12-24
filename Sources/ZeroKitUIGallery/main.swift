@@ -12,7 +12,7 @@ import ZeroKitMac
 //
 // `--page controls|navigation|lists|canvas|popups|menus|actions|pickers|text` picks the page the first and last show. In a
 // snapshot, `--open` opens the collapsible or the popups beside something, and `--dialog` the dialog and
-// a popover from it. On the Menus page, `--open menu|context|menubar|select|search|combobox|dialog` opens one.
+// a popover from it. On the Components and More pages they open a popover and a dialog. On the Menus page, `--open menu|context|menubar|select|search|combobox|dialog` opens one.
 
 /// The canvas in a window that isn't shown, or the caller shows.
 @MainActor
@@ -47,11 +47,19 @@ func snapshot(to path: String, page name: String?, open: Bool, dialog: Bool, men
   if name == "pickers", open || dialog {
     page.pickers.show(drawer: dialog)
   }
+  if name == "components" {
+    page.components.model.filtersOpen = open
+    page.components.model.dialogOpen = dialog
+  }
+  if name == "more" {
+    page.more.model.isNestOpen = open
+    page.more.model.isAsking = dialog
+  }
   if let menu {
     page.menus.show(menu)
   }
   // Focus moves in on the next step and shows in the frame after, and what opened has time to appear.
-  for frame in 1...30 {
+  for frame in 1...60 {
     _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
     _ = page.step(dt: 1 / 120, viewportPt: GalleryPage.size, now: Double(frame) / 120)
   }

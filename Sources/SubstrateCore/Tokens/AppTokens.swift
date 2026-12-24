@@ -154,7 +154,7 @@ public enum AppTokens {
     public static let all: [Token] = [openWidth, rowGap, checkInset, rowDrift, delay, stagger]
   }
 
-  /// A menu's panel and rows (`MenuLayout`): the filter menu, a row's menu and the ⌘ Actions palette.
+  /// A menu's panel and rows (`MenuScene.style`): the filter menu, a row's menu and the ⌘ Actions palette.
   public enum Menu {
     public static let minWidth = Token("menu.minWidth", "Least width", 140, 80...280,
                               help: "The narrowest a menu opens. It widens to fit its longest row.")

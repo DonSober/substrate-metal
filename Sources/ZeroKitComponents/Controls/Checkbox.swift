@@ -4,74 +4,21 @@ import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-struct ToggleShape: Equatable {
-  var label: String
-  var isDisabled: Bool
-}
-
-@MainActor final class CheckboxSlot {
-  typealias Instance = PrimitiveInstance<CheckboxOptions, CheckboxState, CheckboxApi, CheckboxSlots>
-  let instance: Instance
-  var shape: ToggleShape
-
-  init(_ instance: Instance, shape: ToggleShape) {
-    self.instance = instance
-    self.shape = shape
-  }
-}
-
-@MainActor final class SwitchSlot {
-  typealias Instance = PrimitiveInstance<SwitchOptions, SwitchState, SwitchApi, SwitchSlots>
-  let instance: Instance
-  var shape: ToggleShape
-
-  init(_ instance: Instance, shape: ToggleShape) {
-    self.instance = instance
-    self.shape = shape
-  }
-}
-
 extension Kit {
-  func checked(_ source: Control<Bool>) -> Control<CheckedState> {
-    if let current = source.value {
-      return Control(get: { source.value == true ? .on : .off }, set: { value, details in
-        source.onChange?(value == .on, details)
-      }, onCommit: { value, details in
-        source.onCommit?(value == .on, details)
-      })
-    }
-    return Control(initial: CheckedState(source.initial), onChange: { value, details in
-      source.onChange?(value == .on, details)
-    }, onCommit: { value, details in
-      source.onCommit?(value == .on, details)
-    })
-  }
-
   /// A checkbox with a title.
   public func checkbox(_ id: String, _ title: String, checked: Control<CheckedState>, isDisabled: Bool = false,
                        keepsState: Bool = false) -> KitBox {
-    let shape = ToggleShape(label: title, isDisabled: isDisabled)
-    let slot = touch(&checkboxes, id, keep: keepsState) {
-      var options = CheckboxOptions(checked) { $0.label = title; $0.isDisabled = isDisabled }
-      let instance = ZeroKitUI.checkbox.make(id: id, host: ui.runtime, options: options)
-      return SlotBox(CheckboxSlot(instance, shape: shape)) { $0.instance.destroy() }
-    }
-    if slot.value.shape != shape {
-      slot.value.shape = shape
-      slot.value.instance.setOptions(CheckboxOptions(checked) { $0.label = title; $0.isDisabled = isDisabled })
-    }
-    let width = ceil(theme.checkboxSize + 8 + labelWidth(title))
-    return box(CGSize(width: width, height: 22)) { [weak self] frame, layer in
-      guard let self, let ctx = self.ui.context else { return }
-      self.ui.part(slot.value.instance.part(\.root), frame: frame) { look in
-        let state = look.state
-        let boxSize = self.theme.checkboxSize
-        let box = CGRect(x: frame.minX, y: frame.midY - boxSize / 2, width: boxSize, height: boxSize)
-        self.drawCheckboxMark(box, state: state, checked: slot.value.instance.state.checked, layer: layer)
-        self.drawRing(ctx, box, amount: state.focus, radius: self.theme.checkboxRadius, layer: layer)
-        let color = self.color(look.isDisabled ? .muted : .primary, ctx)
-        Surface.label(ctx, title, self.theme.text, x: box.maxX + 8, in: frame, color: color,
-                      layer: layer)
+    let control = keeper.checkbox(id, checked, label: title, isDisabled: isDisabled, staysKept: keepsState)
+    let side = theme.checkboxSize.cg, gap = theme.labelGap.cg
+    return box(CGSize(width: side + gap + labelWidth(title), height: max(side, 22))) { [self] frame, layer in
+      ui.part(control.part(\.root), frame: frame) { look in
+        guard let ctx = ui.context else { return }
+        let box = CGRect(x: frame.minX, y: frame.midY - side / 2, width: side, height: side)
+        let checked = control.state.checked
+        drawMark(ctx, box, radius: theme.checkboxRadius.cg, look.state, on: on(id, checked != .off), title: title, layer: layer) { opacity in
+          ctx.draw(checked == .mixed ? theme.icons.mixed : theme.icons.check, center: CGPoint(x: box.midX, y: box.midY),
+                   color: SIMD4(1, 1, 1, 1), opacity: opacity, layer: layer)
+        }
       }
     }
   }
@@ -79,66 +26,48 @@ extension Kit {
   /// A checkbox whose value is a `Bool`.
   public func checkbox(_ id: String, _ title: String, isOn: Control<Bool>, isDisabled: Bool = false,
                        keepsState: Bool = false) -> KitBox {
-    checkbox(id, title, checked: checked(isOn), isDisabled: isDisabled, keepsState: keepsState)
+    checkbox(id, title, checked: isOn.checked, isDisabled: isDisabled, keepsState: keepsState)
   }
 
-  func drawCheckboxMark(_ box: CGRect, state: PartState, checked: CheckedState, layer: RenderLayer) {
-    guard let ctx = self.ui.context else { return }
-    let colors = ctx.palette
-    let isOn = checked != .off
-    let fill = isOn ? colors.accent : colors.surface
-    let radius = theme.checkboxRadius
-    ctx.addRect(box, radiusPt: Float(radius), fill: fill, border: isOn ? colors.accent : colors.borderStrong,
-                borderWidthPt: isOn ? 0 : 1, layer: layer)
-    if state.hover > 0 {
-      ctx.addRect(box, radiusPt: Float(radius), fill: SIMD4(0, 0, 0, 0.06 * state.hover), layer: layer)
+  /// A box or a circle, the mark in it once it's on, and its title beside it.
+  func drawMark(_ ctx: RenderContext, _ box: CGRect, radius: CGFloat, _ state: PartState, on: Float, title: String, layer: RenderLayer,
+                _ mark: (Float) -> Void) {
+    let colors = ctx.palette, look = theme.box.look(state)
+    drawWell(ctx, box, radius: radius, look: look, border: colors.borderStrong, layer: layer)
+    if on > 0.002 {
+      ctx.addRect(box, radiusPt: Float(radius), fill: colors.accent, opacity: on * look.opacity, layer: layer)
+      Surface.wash(ctx, box, radius: radius, look, theme.segments.wash(ctx), opacity: on * look.opacity, layer: layer)
+      ctx.withScale((0.7 + 0.3 * on) * look.size, pivotPt: CGPoint(x: box.midX, y: box.midY)) { mark(on * look.opacity) }
     }
-    if state.press > 0 {
-      ctx.addRect(box, radiusPt: Float(radius), fill: SIMD4(0, 0, 0, 0.12 * state.press), layer: layer)
-    }
-    switch checked {
-    case .off:
-      break
-    case .mixed:
-      ctx.addRect(CGRect(x: box.minX + 4, y: box.midY - 1, width: box.width - 8, height: 2), radiusPt: 1,
-                  fill: SIMD4(1, 1, 1, 1), layer: layer)
-    case .on:
-      let path = CGRect(x: box.minX + 4.5, y: box.midY - 1, width: 7, height: 4)
-      ctx.addRect(path, radiusPt: 1, fill: SIMD4(1, 1, 1, 1), layer: layer)
-    }
+    drawRing(box, amount: state.focus, radius: radius, layer: layer)
+    write(ctx, title, theme.text, x: box.maxX + theme.labelGap.cg, midY: box.midY, colors.textPrimary, opacity: look.opacity, layer: layer)
   }
 
-  /// A switch: a white pill in a tray that turns blue when on.
+  /// A switch: a white pill in a tray that takes the accent colour as it goes on.
   public func switchControl(_ id: String, isOn: Control<Bool>, label: String? = nil, isDisabled: Bool = false,
                             keepsState: Bool = false) -> KitBox {
-    let shape = ToggleShape(label: label ?? "", isDisabled: isDisabled)
-    let slot = touch(&switches, id, keep: keepsState) {
-      var options = SwitchOptions(isOn) { $0.label = label; $0.isDisabled = isDisabled }
-      let instance = ZeroKitUI.switchControl.make(id: id, host: ui.runtime, options: options)
-      return SlotBox(SwitchSlot(instance, shape: shape)) { $0.instance.destroy() }
-    }
-    if slot.value.shape != shape {
-      slot.value.shape = shape
-      slot.value.instance.setOptions(SwitchOptions(isOn) { $0.label = label; $0.isDisabled = isDisabled })
-    }
-    let size = theme.switchSize
-    return box(size) { [weak self] frame, layer in
-      guard let self, let ctx = self.ui.context else { return }
-      self.ui.part(slot.value.instance.part(\.root), frame: frame) { look in
-        let state = look.state
-        let on = slot.value.instance.state.isOn
-        let colors = ctx.palette
-        let radius = frame.height / 2
-        let fill = on ? colors.accent : colors.surfaceSubtle
-        ctx.addRect(frame, radiusPt: Float(radius), fill: fill, border: on ? colors.accent : colors.border,
-                   borderWidthPt: on ? 0 : 1, layer: layer)
-        let thumbSize = frame.height - 4
-        let x = on ? frame.maxX - thumbSize - 2 : frame.minX + 2
-        let thumb = CGRect(x: x, y: frame.minY + 2, width: thumbSize, height: thumbSize)
-        Surface.pill(ctx, thumb, fill: SIMD4(1, 1, 1, 1), hairline: .init(SIMD4(0, 0, 0, 0.08), width: 0.5),
-                     shadows: [.init(SIMD4(0, 0, 0, 0.15), y: 1, sigma: 1)], layer: layer)
-        self.drawRing(ctx, frame, amount: state.focus, radius: radius, layer: layer)
+    let control = keeper.switchControl(id, isOn, label: label, isDisabled: isDisabled, staysKept: keepsState)
+    return box(CGSize(width: theme.switchWidth.cg, height: theme.switchHeight.cg)) { [self] frame, layer in
+      ui.part(control.part(\.root), frame: frame) { visuals in
+        guard let ctx = ui.context else { return }
+        let colors = ctx.palette, state = visuals.state, look = theme.box.look(state), on = on(id, control.state.isOn)
+        let radius = frame.height / 2, side = frame.height - 4
+        ctx.addRect(frame, radiusPt: Float(radius), fill: colors.surfaceSubtle, border: colors.border, borderWidthPt: 1,
+                    opacity: look.opacity, layer: layer)
+        if on > 0.002 { ctx.addRect(frame, radiusPt: Float(radius), fill: colors.accent, opacity: on * look.opacity, layer: layer) }
+        Surface.wash(ctx, frame, radius: radius, look, theme.segments.wash(ctx), opacity: look.opacity, layer: layer)
+        // Pressed, it stretches toward where it's going.
+        let stretch = side * 0.18 * CGFloat(state.press)
+        let x = frame.minX + 2 + (frame.width - 4 - side - stretch) * CGFloat(on)
+        drawHandle(ctx, CGRect(x: x, y: frame.minY + 2, width: side + stretch, height: side), opacity: look.opacity, layer: layer)
+        drawRing(frame, amount: state.focus, radius: radius, layer: layer)
       }
     }
+  }
+
+  /// What's taken hold of: a switch's pill and a slider's.
+  func drawHandle(_ ctx: RenderContext, _ frame: CGRect, opacity: Float, layer: RenderLayer) {
+    Surface.pill(ctx, frame, fill: SIMD4(1, 1, 1, 1), hairline: .init(SIMD4(0, 0, 0, 0.1), width: 0.5),
+                 shadows: [.init(SIMD4(0, 0, 0, 0.16), y: 1, sigma: 1.5)], opacity: opacity, layer: layer)
   }
 }

@@ -266,7 +266,7 @@ final class CornersPiece: DrawnPiece {
     let radius = AppTokens.Menu.radius.value
     return [
       Corner(name: "Menu", radius: radius, fits: nil),
-      Corner(name: "Pill", radius: AppTokens.Menu.rowHeight.value / 2, fits: max(0, radius - Double(MenuLayout.inset))),
+      Corner(name: "Pill", radius: AppTokens.Menu.rowHeight.value / 2, fits: max(0, radius - Double(MenuScene.inset))),
     ]
   }
 
@@ -320,7 +320,7 @@ final class CornersPiece: DrawnPiece {
 
   private func drawMenu(_ ctx: RenderContext, _ figure: CGRect) {
     ctx.addRect(figure, radiusPt: 12, fill: Theme.canvas, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
-    let corners = Self.menu, inset = MenuLayout.inset
+    let corners = Self.menu, inset = MenuScene.inset
     // A menu of one row, as large as there's room for.
     let height = AppTokens.Menu.rowHeight.cg + 2 * inset, scale = min(3, (figure.height - 32) / height)
     let panel = CGRect(x: figure.minX + 14, y: figure.midY - height * scale / 2, width: 124, height: height * scale)

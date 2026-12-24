@@ -294,7 +294,7 @@ final class ShapeView: SystemView {
   private func folderID(_ kind: ShapeKind) -> String { "sh.folder.\(piece == nil ? "" : "piece.")\(kind.rawValue)" }
 
   func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection] {
-    let used = piece.map { Set(sizes(of: $0)) }
+    let used = piece.map { Set(self.sizes(of: $0)) }
     let sizes = listed.filter { used?.contains($0) ?? true }
     var sections = [PanelSection { [self] b in
       b.title(piece?.name ?? info.name, note: piece == nil ? "\(sizes.count) sizes" : info.name)
