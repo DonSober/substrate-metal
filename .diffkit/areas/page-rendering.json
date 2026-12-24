@@ -12,7 +12,6 @@
     "Sources/SubstrateCore/Motion/Dust.swift",
     "Sources/SubstrateCore/Motion/Fades.swift",
     "Sources/SubstrateCore/Scene/ShellScene.swift",
-    "Sources/SubstrateCore/Scene/Tray.swift",
     "Sources/SubstrateCore/Scene/TrayKind.swift",
     "Sources/SubstrateCore/Controls"
   ],
@@ -45,7 +44,7 @@
     },
     {
       "name": "Trays and pills",
-      "summary": "A row of controls is a tray that fits whatever elements it holds, each bringing its own spacing. Trays come in three kinds: the page's, the bigger floating one and the dark one."
+      "summary": "The page's trays come in three kinds: the usual one, the bigger floating one and the dark one."
     },
     {
       "name": "Frame stepping",
@@ -67,7 +66,8 @@
   "dependsOn": [
     "page-model",
     "motion-engine",
-    "theme-assets"
+    "theme-assets",
+    "styling-layer"
   ],
   "outside": []
 }

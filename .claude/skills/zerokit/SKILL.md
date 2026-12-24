@@ -1,6 +1,6 @@
 ---
 name: zerokit
-description: Work on Substrate's Metal drawing and the ZeroKit layer under it (Sources/ZeroKitCore, Sources/ZeroKitMac). Use when adding or changing how something is drawn on the canvas (scenes, text, glass, shaders, motion, scroll input), when ZeroKit seems to lack a shape or effect, or when verifying a UI change with --agent-inspect or snapshots. For a control or anything a person operates (buttons, dialogs, lists, fields, tabs), start from the table in AGENTS.md: ZeroKitUI probably has it.
+description: Work on Substrate's Metal drawing and the ZeroKit layer under it (Sources/ZeroKitCore, Sources/ZeroKitStyle, Sources/ZeroKitMac). Use when adding or changing how something is drawn on the canvas (scenes, text, glass, shaders, motion, scroll input), when ZeroKit seems to lack a shape or effect, or when verifying a UI change with --agent-inspect or snapshots. For a control or anything a person operates (buttons, dialogs, lists, fields, tabs), start from the table in AGENTS.md: ZeroKitUI probably has it.
 ---
 
 # ZeroKit in Substrate
@@ -36,6 +36,8 @@ Read the source; it is the documentation.
 - Text over several lines, `Paragraph` and `TextWrap`, drawn with `ctx.drawParagraph`: `Sources/ZeroKitCore/Typography/Paragraph.swift`.
   How `pretty` picks its lines, and the settings to tune: `LineSearch.swift` there. Never wrap text yourself. One line is `drawText`
 - Rows and columns that fit what's in them, text included: `Box` in `Sources/ZeroKitUIAdapter/Box.swift`
+- Tokens, colours, text styles, looks per state, trays and pills, and the surfaces under them (`Surface`):
+  `Sources/ZeroKitStyle`, `docs/zerokit/STYLE.md`. Substrate's own values: `Sources/SubstrateCore/Tokens`, `Scene/TrayKind.swift`, `Scene/Chrome.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`
 - Controls: `Sources/ZeroKitUI/Primitives`, listed in `AGENTS.md`; the renderer that draws their parts: `Sources/ZeroKitUIAdapter`
 - Older controls drawn in one call, without the keyboard, focus and state ZeroKitUI gives (`button`, `mac…`):
@@ -44,7 +46,7 @@ Read the source; it is the documentation.
 - What differs from upstream ZeroKit, and why: `docs/zerokit/CHANGES.md`
 
 Colours are Display P3 (the layer, atlas and textures are P3). Write them in OKLCH through
-`DisplayColor` (`Sources/SubstrateCore/Scene/DisplayColor.swift`), which maps into P3 with
+`DisplayColor` (`Sources/ZeroKitStyle/DisplayColor.swift`), which maps into P3 with
 CSS Color 4 gamut mapping.
 
 ## After editing a shader

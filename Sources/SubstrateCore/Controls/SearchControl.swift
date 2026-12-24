@@ -24,16 +24,16 @@ final class SearchControl {
     Tray([.slot { $0.icon(.search, ink: AppTokens.Inks.searchIcon.alpha) }, Box(Element(id: text)).sized(width: .fill, height: .fill)])
   }
 
-  func draw(_ ctx: RenderContext, field frame: CGRect, _ surface: Appearance.ButtonSurface, layer: RenderLayer = .baseChrome) {
-    let tray = Self.tray, placed = tray.place(in: frame), content = tray.kind.content(surface, layer)
+  func draw(_ ctx: RenderContext, field frame: CGRect, _ finish: Finish, layer: RenderLayer = .baseChrome) {
+    let tray = Self.tray, placed = tray.place(in: frame), content = tray.kind.content(finish, layer)
     let states = AppTokens.States.searchField
     var state = self.states.state(states, field.ref)
     // Typing in it is its focus, by the pointer or the keyboard.
     if self.states.held[states.id] == nil { state.focus = isFocused ? 1 : 0 }
-    tray.kind.house(ctx, frame, surface, layer: layer)
+    tray.kind.house(ctx, frame, finish, layer: layer)
     // The whole tray answers the pointer, so its look is the tray's and not an element's.
     Chrome.wash(ctx, frame, radius: min(PeriodBarMetrics.trayRadius, frame.height / 2), states.look(state), layer: content)
-    Tray.draw(ctx, placed, surface, layer: layer, controls: nil)
+    Tray.draw(ctx, placed, kind: tray.kind, finish, layer: layer)
     field.draw(frame: frame, style: TextEditorStyle {
       $0.fontSizePt = AppTokens.SearchField.textSize.cg // `.search-field-input`: 400 12px
       $0.drawsField = false

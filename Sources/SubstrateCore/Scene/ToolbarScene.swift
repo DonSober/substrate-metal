@@ -35,7 +35,7 @@ struct ToolbarScene {
       }
     }
     bar.draw(in: ctx)
-    controls?.search?.draw(ctx, field: layout.search, appearance.buttons, layer: Self.layer)
+    controls?.search?.draw(ctx, field: layout.search, appearance.buttons.finish, layer: Self.layer)
   }
 
   /// `.toolbar`'s fill: solid canvas down to the controls' bottom edge, then fading out over the
@@ -63,8 +63,8 @@ struct ToolbarScene {
   static func drawViewToggle(_ ctx: RenderContext, in toggle: CGRect, selected: LayoutMode, indicatorPosition: CGFloat,
                              appearance: Appearance, layer: RenderLayer, controls: PageControls? = nil) {
     let placed = viewToggle(selected: selected, indicatorPosition: indicatorPosition)
-      .draw(ctx, in: toggle, appearance.buttons, layer: layer, controls: controls)
+      .draw(ctx, in: toggle, appearance.buttons.finish, layer: layer, controls: controls)
     controls?.layoutToggle(ctx, bounds: toggle, items: LayoutMode.allCases.map { ($0, placed.frame(HitID.layout($0))) },
-                           selected: selected, layer: Chrome.content(appearance.buttons, layer))
+                           selected: selected, layer: appearance.buttons.finish.content(on: layer))
   }
 }

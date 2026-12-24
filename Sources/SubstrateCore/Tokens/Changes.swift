@@ -185,7 +185,7 @@ extension Tuning {
     let now = current, file = saved
     var written: [String] = []
     if now.tokens != file.tokens || now.uses != file.uses {
-      try TokenLibrary.shared.save(AppTokens.all)
+      try TokenLibrary.shared.save(AppTokens.all, to: AppTokens.file.url)
       written.append("component-tokens.json")
     }
     if now.motion != file.motion {

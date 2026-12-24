@@ -111,7 +111,7 @@ struct PeriodSelectScene {
   func drawAtRest(in ctx: RenderContext) {
     let unit = PeriodKind.allCases[motion.selected].title, shown = motion.opacity(motion.selected)
     Self.trigger(width: closedPill.width) { $0.text(unit, leads: true, opacity: shown) } caret: { drawIcon($0.ctx, in: $0.frame, layer: $0.layer) }
-      .draw(ctx, in: origin, appearance.buttons, controls: controls)
+      .draw(ctx, in: origin, appearance.buttons.finish, controls: controls)
     registerControls(ctx, shell)
   }
 

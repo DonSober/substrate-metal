@@ -34,9 +34,9 @@ final class TrayStory: ComponentStory {
   init(_ env: StoryEnvironment) { self.env = env }
 
   var controls: [StoryControl] {
-    let names: [Tray.Kind: String] = [.standard: "Standard", .floating: "Floating", .dark: "Dark"]
-    return [.slider("kind", "Tray", Double(Tray.Kind.allCases.firstIndex(of: kind) ?? 0), 0...Double(Tray.Kind.allCases.count - 1),
-                    help: "The kind of tray: the page's, the selection bar's or New invoice's.") { names[Tray.Kind.allCases[Int($0)]] ?? "" }]
+    let kinds = Tray.Kind.all
+    return [.slider("kind", "Tray", Double(kinds.firstIndex(of: kind) ?? 0), 0...Double(kinds.count - 1),
+                    help: "The kind of tray: the page's, the selection bar's or New invoice's.") { kinds[Int($0)].name.capitalized }]
       + places.enumerated().map { i, kind in
       .slider("\(i)", "Element \(i + 1)", Double(kind.rawValue), 0...Double(Kind.allCases.count - 1),
               help: "What's here in the tray.") { Kind(rawValue: Int($0))?.name ?? "" }
@@ -62,7 +62,7 @@ final class TrayStory: ComponentStory {
   }
 
   func set(_ key: String, to value: Double) {
-    if key == "kind" { kind = Tray.Kind.allCases[min(max(0, Int(value)), Tray.Kind.allCases.count - 1)] }
+    if key == "kind" { kind = Tray.Kind.all[min(max(0, Int(value)), Tray.Kind.all.count - 1)] }
     if let place = Int(key), let kind = Kind(rawValue: Int(value)) { places[place] = kind }
   }
 
@@ -102,6 +102,6 @@ final class TrayStory: ComponentStory {
 
   func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
     let tray = tray
-    tray.draw(ctx, in: frame(tray.size, in: stage), env.appearance.buttons, controls: buttons)
+    tray.draw(ctx, in: frame(tray.size, in: stage), env.appearance.buttons.finish, controls: buttons)
   }
 }

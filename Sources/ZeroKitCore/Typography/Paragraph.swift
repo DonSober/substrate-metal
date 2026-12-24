@@ -50,6 +50,13 @@ public struct Paragraph: Sendable {
         self.lineHeightPt = lineHeightPt
         self.maxLines = maxLines
     }
+
+    /// In a style that has its weight, size and letter spacing.
+    public init(_ text: String, _ style: TextStyle, wrap: TextWrap = .pretty, align: TextAlign = .natural, lineHeightPt: CGFloat? = nil,
+                maxLines: Int = 0) {
+        self.init(text, role: style.role, sizePt: style.size, features: style.features, wrap: wrap, align: align,
+                  lineHeightPt: lineHeightPt, maxLines: maxLines)
+    }
 }
 
 /// One line of a paragraph.

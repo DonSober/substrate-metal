@@ -1,106 +1,134 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitUIAdapter
 
-extension Tray {
-  /// The kinds of tray, each with the pills that go in it. A tray that has to differ is a new kind here,
-  /// not numbers of a control's own.
-  enum Kind: CaseIterable {
-    /// In the page's bars.
-    case standard
-    /// Bigger, and over everything on the page: the selection bar.
-    case floating
-    /// Ink, with white on it: New invoice.
-    case dark
+/// Substrate's trays, each with the pills that go in it. A tray that has to differ is a new kind here,
+/// not numbers of a control's own.
+extension Tray.Kind {
+  static let all: [Tray.Kind] = [standard, floating, dark]
 
-    var height: CGFloat {
-      switch self {
-      case .standard: AppTokens.Page.controlHeight.cg
-      case .floating: AppTokens.SelectionBar.height.cg
-      case .dark: AppTokens.Page.controlHeight.cg - 2
+  /// In the page's bars.
+  static let standard = Tray.Kind(
+    "standard", height: AppTokens.Page.controlHeight.cg, padding: AppTokens.Tray.padding.cg,
+    pillHeight: AppTokens.Page.pillHeight.cg, pillPadding: AppTokens.Pill.padding.cg, gap: AppTokens.Pill.gap.cg,
+    wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: AppTokens.Inks.word.alpha, text: PeriodBarMetrics.text,
+    style: AppTokens.States.pill, ink: { _ in Theme.ink }, wash: { _ in Chrome.washColors },
+    tray: { drawing, frame in
+      switch drawing.finish {
+      case .flat: Chrome.tray(drawing.ctx, frame, opacity: drawing.opacity, layer: drawing.layer)
+      case .glass:
+        Chrome.glass(drawing.ctx, frame, radius: min(PeriodBarMetrics.trayRadius, frame.height / 2), style: GlassSurface.tray.style,
+                     opacity: drawing.opacity, layer: drawing.glass)
       }
-    }
-    /// How near its ends the elements come.
-    var padding: CGFloat {
-      switch self {
-      case .standard: AppTokens.Tray.padding.cg
-      case .floating: AppTokens.SelectionBar.padding.cg
-      case .dark: 2
+    },
+    pills: { drawing, pills in
+      switch drawing.finish {
+      case .flat:
+        for pill in pills { Chrome.pill(drawing.ctx, pill.frame, opacity: drawing.opacity * pill.opacity, layer: drawing.layer) }
+      case .glass: glassPills(drawing, pills)
       }
-    }
-    var pillHeight: CGFloat { self == .floating ? AppTokens.SelectionBar.buttonHeight.cg : AppTokens.Page.pillHeight.cg }
-    var pillPadding: CGFloat { self == .floating ? AppTokens.SelectionBar.buttonPadding.cg : AppTokens.Pill.padding.cg }
-    /// Between pills that belong together.
-    var gap: CGFloat { self == .floating ? AppTokens.SelectionBar.gap.cg : AppTokens.Pill.gap.cg }
-    /// What text and icons are drawn in, at the strength of their ink.
-    var ink: SIMD4<Float> { self == .dark ? Theme.white : Theme.ink }
+    })
 
-    /// The layer what lies on it goes on. Glass composites on its own, over anything below `.glassChrome`.
-    func content(_ surface: Appearance.ButtonSurface, _ layer: RenderLayer) -> RenderLayer {
-      self == .dark ? layer : Chrome.content(surface, layer)
-    }
-
-    // MARK: Drawing
-
-    /// The tray itself. Glass goes on `glass`, anything else on `layer`.
-    @MainActor
-    func house(_ ctx: RenderContext, _ frame: CGRect, _ surface: Appearance.ButtonSurface, opacity: Float = 1,
-               glass: RenderLayer = .glassChrome, layer: RenderLayer = .baseChrome) {
-      let radius = self == .floating ? frame.height / 2 : min(PeriodBarMetrics.trayRadius, frame.height / 2)
-      switch (self, surface) {
-      case (.dark, _):
-        ctx.addRect(frame, radiusPt: Float(radius), fill: Theme.darkTray, fillBottom: Theme.darkTrayFoot, gradientAxis: 0,
-                    opacity: opacity, layer: layer)
-      case (_, .glass):
-        Chrome.glass(ctx, frame, radius: radius, style: (self == .floating ? GlassSurface.selectionBar : .tray).style,
-                     opacity: opacity, layer: glass)
-      case (.standard, .web): Chrome.tray(ctx, frame, opacity: opacity, layer: layer)
-      case (.floating, .web):
-        Self.lift(ctx, frame, [(0, 3, 2, 0.04), (0, 1, 0.5, 0.04)], fill: (0.6, 0.8), edge: 0.8009, opacity: opacity, layer: layer)
+  /// Bigger, and over everything on the page: the selection bar.
+  static let floating = Tray.Kind(
+    "floating", height: AppTokens.SelectionBar.height.cg, padding: AppTokens.SelectionBar.padding.cg,
+    pillHeight: AppTokens.SelectionBar.buttonHeight.cg, pillPadding: AppTokens.SelectionBar.buttonPadding.cg,
+    gap: AppTokens.SelectionBar.gap.cg, wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: AppTokens.Inks.word.alpha,
+    text: PeriodBarMetrics.text, style: AppTokens.States.pill, ink: { _ in Theme.ink }, wash: { _ in Chrome.washColors },
+    tray: { drawing, frame in
+      switch drawing.finish {
+      case .flat: lift(drawing, frame, [(0, 3, 2, 0.04), (0, 1, 0.5, 0.04)], fill: (0.6, 0.8), edge: 0.8009, opacity: drawing.opacity)
+      case .glass:
+        Chrome.glass(drawing.ctx, frame, radius: frame.height / 2, style: GlassSurface.selectionBar.style, opacity: drawing.opacity,
+                     layer: drawing.glass)
       }
-    }
-
-    /// Raised pills. At rest they share one piece of glass, so near ones lean together. One coming or
-    /// going has its own opacity, which a shared piece can't give it.
-    @MainActor
-    func pills(_ ctx: RenderContext, _ pills: [(frame: CGRect, opacity: Float)], _ surface: Appearance.ButtonSurface,
-               opacity: Float, glass: RenderLayer, layer: RenderLayer) {
-      if self != .dark, surface == .glass {
-        Chrome.glassFaces(ctx, pills.filter { $0.opacity >= 1 }.map(\.frame), surface: .pill, onHouse: true, opacity: opacity, layer: glass)
-        for pill in pills where pill.opacity < 1 {
-          Chrome.glassFaces(ctx, [pill.frame], surface: .pill, onHouse: true, opacity: opacity * pill.opacity, layer: glass)
+    },
+    pills: { drawing, pills in
+      switch drawing.finish {
+      case .flat:
+        for pill in pills {
+          lift(drawing, pill.frame, [(0, 1, 0.5, 0.02), (1, 3, 2, 0.02)], fill: (0.4, 0.6), edge: 0.7880, opacity: drawing.opacity * pill.opacity)
         }
-        return
+      case .glass: glassPills(drawing, pills)
       }
-      for (frame, own) in pills {
-        switch self {
-        case .standard: Chrome.pill(ctx, frame, opacity: opacity * own, layer: layer)
-        case .floating:
-          Self.lift(ctx, frame, [(0, 1, 0.5, 0.02), (1, 3, 2, 0.02)], fill: (0.4, 0.6), edge: 0.7880, opacity: opacity * own, layer: layer)
-        case .dark:
-          ctx.addRect(frame, radiusPt: Float(frame.height / 2), fill: Theme.darkPill, opacity: opacity * own, layer: layer)
-        }
-      }
-    }
+    })
 
-    /// The web's floating pill: shadows, white brightening toward the foot, and a hairline from a light
-    /// grey at the top to ink at the bottom. ZeroKit's borders take one colour, so that's drawn in bands.
-    /// (The web also blurs what's behind by 4 px; ZeroKit has no backdrop blur yet.)
-    @MainActor
-    private static func lift(_ ctx: RenderContext, _ rect: CGRect, _ shadows: [(x: Float, y: Float, sigma: Float, ink: Float)],
-                             fill: (top: Float, bottom: Float), edge: Float, opacity: Float, layer: RenderLayer) {
-      let radius = Float(rect.height / 2)
-      for shadow in shadows {
-        ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: shadow.sigma, offsetYPt: shadow.y, offsetXPt: shadow.x,
-                          color: Theme.ink(shadow.ink), opacity: opacity, clipsToShape: true, layer: layer)
+  /// Ink, with white on it: New invoice.
+  static let dark = Tray.Kind(
+    "dark", height: AppTokens.Page.controlHeight.cg - 2, padding: 2, pillHeight: AppTokens.Page.pillHeight.cg,
+    pillPadding: AppTokens.Pill.padding.cg, gap: AppTokens.Pill.gap.cg, wordPadding: AppTokens.Tray.wordPadding.cg,
+    wordInk: AppTokens.Inks.word.alpha, text: PeriodBarMetrics.text, style: AppTokens.States.pill, isAlwaysFlat: true,
+    ink: { _ in Theme.white }, wash: { _ in Chrome.washColors },
+    tray: { drawing, frame in
+      drawing.ctx.addRect(frame, radiusPt: Float(min(PeriodBarMetrics.trayRadius, frame.height / 2)), fill: Theme.darkTray,
+                          fillBottom: Theme.darkTrayFoot, gradientAxis: 0, opacity: drawing.opacity, layer: drawing.layer)
+    },
+    pills: { drawing, pills in
+      for pill in pills {
+        drawing.ctx.addRect(pill.frame, radiusPt: Float(pill.frame.height / 2), fill: Theme.darkPill,
+                            opacity: drawing.opacity * pill.opacity, layer: drawing.layer)
       }
-      ctx.addRect(rect, radiusPt: radius, fill: Theme.white(fill.top), fillBottom: Theme.white(fill.bottom), gradientAxis: 0,
-                  opacity: opacity, layer: layer)
-      let bands = 8, band = rect.height / CGFloat(bands), top = SIMD4<Float>(edge, edge, edge, 0.2), bottom = Theme.ink(0.2)
-      for i in 0..<bands {
-        let clip = CGRect(x: rect.minX - 1, y: rect.minY + CGFloat(i) * band, width: rect.width + 2, height: band)
-        ctx.addRect(rect, radiusPt: radius, fill: .zero, border: top + (bottom - top) * ((Float(i) + 0.5) / Float(bands)),
-                    borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip, layer: layer)
-      }
+    })
+
+  @MainActor
+  private static func glassPills(_ drawing: Tray.Drawing, _ pills: [Tray.Pill]) {
+    Surface.glassPills(drawing.ctx, pills, style: GlassSurface.pill.style, colors: AppTokens.color(named:), opacity: drawing.opacity,
+                       layer: drawing.glass)
+  }
+
+  /// The web's floating pill: shadows, white brightening toward the foot, and a hairline from a light
+  /// grey at the top to ink at the bottom. ZeroKit's borders take one colour, so that's drawn in bands.
+  /// (The web also blurs what's behind by 4 px; ZeroKit has no backdrop blur yet.)
+  @MainActor
+  private static func lift(_ drawing: Tray.Drawing, _ rect: CGRect, _ shadows: [(x: Float, y: Float, sigma: Float, ink: Float)],
+                           fill: (top: Float, bottom: Float), edge: Float, opacity: Float) {
+    let ctx = drawing.ctx, layer = drawing.layer, radius = Float(rect.height / 2)
+    for shadow in shadows {
+      ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: shadow.sigma, offsetYPt: shadow.y, offsetXPt: shadow.x,
+                        color: Theme.ink(shadow.ink), opacity: opacity, clipsToShape: true, layer: layer)
+    }
+    ctx.addRect(rect, radiusPt: radius, fill: Theme.white(fill.top), fillBottom: Theme.white(fill.bottom), gradientAxis: 0,
+                opacity: opacity, layer: layer)
+    let bands = 8, band = rect.height / CGFloat(bands), top = SIMD4<Float>(edge, edge, edge, 0.2), bottom = Theme.ink(0.2)
+    for i in 0..<bands {
+      let clip = CGRect(x: rect.minX - 1, y: rect.minY + CGFloat(i) * band, width: rect.width + 2, height: band)
+      ctx.addRect(rect, radiusPt: radius, fill: .zero, border: top + (bottom - top) * ((Float(i) + 0.5) / Float(bands)),
+                  borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip, layer: layer)
     }
   }
+}
+
+// MARK: In the page's bars, unless told otherwise
+
+extension Tray {
+  init(_ items: [Box<Element>], slide: CGFloat? = nil) { self.init(items, slide: slide, kind: .standard) }
+}
+
+extension Box where Content == Element {
+  static func pill(inner: CGFloat, id: String? = nil, label: String? = nil, style: StateStyle? = nil, isRaised: Bool = true,
+                   _ draw: @escaping @MainActor (Pen) -> Void) -> Box {
+    pill(inner: inner, id: id, label: label, style: style, isRaised: isRaised, in: .standard, draw)
+  }
+
+  static func pill(_ icon: Icon, id: String? = nil, label: String? = nil, style: StateStyle? = nil, isRaised: Bool = true,
+                   in tray: Tray.Kind = .standard) -> Box {
+    pill(icon.symbol, id: id, label: label, style: style, isRaised: isRaised, in: tray)
+  }
+
+  static func pill(_ text: String, _ measurer: TextMeasuring, id: String? = nil, label: String? = nil) -> Box {
+    pill(text, measurer, id: id, label: label, in: .standard)
+  }
+
+  static func slot(id: String? = nil, label: String? = nil, style: StateStyle? = nil, isRaised: Bool = false,
+                   _ draw: @escaping @MainActor (Pen) -> Void) -> Box {
+    slot(id: id, label: label, style: style, isRaised: isRaised, in: .standard, draw)
+  }
+
+  static func word(_ text: String, _ measurer: TextMeasuring) -> Box { word(text, measurer, in: .standard) }
+
+  static func group(_ pills: [Box]) -> Box { group(pills, in: .standard) }
+}
+
+extension Pen {
+  func icon(_ icon: Icon, ink: Float? = nil) { self.icon(icon.symbol, ink: ink) }
 }

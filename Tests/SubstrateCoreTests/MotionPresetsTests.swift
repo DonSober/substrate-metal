@@ -28,7 +28,7 @@ final class MotionPresetsTests: XCTestCase {
 /// Guards `component-tokens.json` the same way: every saved value decodes, and names a token.
 final class ComponentTokensTests: XCTestCase {
   func testCheckedInFileNamesRealTokens() throws {
-    let data = try Data(contentsOf: TokenLibrary.sourceURL)
+    let data = try Data(contentsOf: AppTokens.file.url)
     try TokenLibrary().load(data)
     let names = Set(AppTokens.all.map(\.name))
     let file = try JSONSerialization.jsonObject(with: data) as? [String: Any]

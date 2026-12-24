@@ -17,7 +17,7 @@ public struct ColorToken: Sendable {
   public let help: String
 
   /// `exact`: the fallback's own components, when they were measured rather than written in OKLCH.
-  init(_ name: String, _ label: String, _ l: Double, _ c: Double, _ h: Double, alpha: Double? = nil,
+  public init(_ name: String, _ label: String, _ l: Double, _ c: Double, _ h: Double, alpha: Double? = nil,
        exact: SIMD4<Float>? = nil, help: String) {
     self.name = name
     self.label = label
@@ -47,11 +47,11 @@ public struct TextToken: Sendable {
   public let help: String
 
   /// The weights Geist is drawn at, as CSS numbers.
-  static let weights: [(number: Double, role: FontRole)] = [
+  public static let weights: [(number: Double, role: FontRole)] = [
     (400, .regular), (450, .book), (500, .medium), (600, .semibold), (700, .bold),
   ]
 
-  init(_ name: String, _ label: String, _ fallback: TextStyle, help: String) {
+  public init(_ name: String, _ label: String, _ fallback: TextStyle, help: String) {
     self.name = name
     self.label = label
     self.fallback = fallback
@@ -66,19 +66,38 @@ public struct TextToken: Sendable {
 
   public var parts: [Token] { [weight, size, tracking] }
   /// "500  13 pt".
-  var summary: String { String(format: "%.0f  %g pt", weight.value, size.value) }
+  public var summary: String { String(format: "%.0f  %g pt", weight.value, size.value) }
   public var value: TextStyle { TokenLibrary.shared.style(self) }
 
-  static func role(weight: Double) -> FontRole {
+  public static func role(weight: Double) -> FontRole {
     weights.min { abs($0.number - weight) < abs($1.number - weight) }!.role
   }
 }
 
 /// An ink a text or an icon can be drawn in: full ink, or one of the strengths.
 public struct InkChoice: Sendable {
+  /// The name of the token it stands for, which a swap is saved under.
   public let token: String
   public let label: String
-  let strength: Token?
+  /// Nil: full ink.
+  public let strength: Token?
+
+  public init(token: String, label: String, strength: Token?) {
+    self.token = token
+    self.label = label
+    self.strength = strength
+  }
+}
+
+/// An app's ink, and the strengths of it that text and icons can take.
+public struct InkSet: Sendable {
+  public let color: ColorToken
+  public let choices: [InkChoice]
+
+  public init(_ color: ColorToken, _ choices: [InkChoice]) {
+    self.color = color
+    self.choices = choices
+  }
 }
 
 /// The ink one piece of text or an icon is drawn in. Which strength it takes is stored by name, so
@@ -88,65 +107,36 @@ public struct InkUse: Hashable, Sendable {
   public let label: String
   public let fallback: String
   public let help: String
+  /// What it can be swapped between.
+  public let inks: InkSet
+
+  /// `fallback`: the token of the choice it takes until it's swapped.
+  public init(name: String, label: String, fallback: String, in inks: InkSet, help: String) {
+    self.name = name
+    self.label = label
+    self.fallback = fallback
+    self.inks = inks
+    self.help = help
+  }
+
+  public static func == (a: InkUse, b: InkUse) -> Bool { a.name == b.name }
+  public func hash(into hasher: inout Hasher) { hasher.combine(name) }
 
   /// The strength picked, by its token's name. A name no longer known is the default.
   public var picked: String {
-    guard let name = TokenLibrary.shared.use(self.name),
-          AppTokens.Inks.choices.contains(where: { $0.token == name }) else { return fallback }
+    guard let name = TokenLibrary.shared.use(self.name), inks.choices.contains(where: { $0.token == name }) else { return fallback }
     return name
   }
 
   /// How strongly it shows, 0 to 1.
   public var alpha: Float {
     let picked = picked
-    return Float(AppTokens.Inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
-  }
-  public var color: SIMD4<Float> { Theme.ink(alpha) }
-}
-
-/// One colour or ink strength a story draws with.
-enum Paint {
-  /// A colour, opening into its sliders.
-  case color(ColorToken)
-  /// How strongly the ink (or white) shows, 0 to 1.
-  case strength(Token)
-
-  /// The name it's stored by.
-  var name: String {
-    switch self {
-    case .color(let c): c.name
-    case .strength(let t): t.name
-    }
+    return Float(inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
   }
 
-  var label: String {
-    switch self {
-    case .color(let c): c.label
-    case .strength(let t): t.label
-    }
-  }
-
-  var help: String {
-    switch self {
-    case .color(let c): c.help
-    case .strength(let t): t.help
-    }
-  }
-
-  /// What it looks like: the colour, or the ink (or white) at its strength.
-  @MainActor
-  var swatch: SIMD4<Float> {
-    switch self {
-    case .color(let c): c.value
-    case .strength(let t):
-      AppTokens.Palette.whites.contains(t) ? Theme.white(t) : Theme.ink(Float(t.value))
-    }
-  }
-
-  var tokens: [Token] {
-    switch self {
-    case .color(let c): c.parts
-    case .strength(let t): [t]
-    }
+  public var color: SIMD4<Float> {
+    var color = inks.color.value
+    color.w = alpha
+    return color
   }
 }

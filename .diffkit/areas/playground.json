@@ -94,7 +94,8 @@
     "page-rendering",
     "motion-engine",
     "metal-renderer",
-    "theme-assets"
+    "theme-assets",
+    "styling-layer"
   ],
   "outside": []
 }

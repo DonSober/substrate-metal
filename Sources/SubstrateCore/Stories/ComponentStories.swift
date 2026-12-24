@@ -285,7 +285,7 @@ final class SearchFieldStory: ComponentStory {
     backdrop.draw(ctx, stage, env)
     let w = min(width, stage.width), h = PeriodBarMetrics.height
     field = CGRect(x: (stage.midX - w / 2).rounded(), y: (stage.midY - h / 2).rounded(), width: w, height: h)
-    search.draw(ctx, field: field, env.appearance.buttons)
+    search.draw(ctx, field: field, env.appearance.buttons.finish)
   }
 
 

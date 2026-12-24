@@ -31,7 +31,7 @@ look is settled. Ask which reference to follow (SolidJS or AppKit) before buildi
 
 A control looks different at rest, under the pointer, pressed, with the keyboard on it, when it's on, and when it's
 dimmed. ZeroKitUI says which of those it is (`PartState`: facts, eased, with no looks). The app says what each looks
-like (`StateStyle`, in `Tokens/StateStyles.swift`).
+like (`StateStyle`, in `ZeroKitStyle/StateStyles.swift`; the app's own are in `Tokens/AppStates.swift`).
 
 - A style has values at Rest, and for each state only the ones that state changes: White, Shade and Edge laid over it,
   Ink, Color, Size and Opacity. One that isn't set follows the state before it, so tuning Rest carries through. Pressed

@@ -1,9 +1,18 @@
+import Foundation
+import SubstrateMotion
 import ZeroKitCore
 
 /// Every design value a component reads by name, grouped by the component that owns it. Each
 /// falls back to the value the web reference uses (`styles.css`); `component-tokens.json`
 /// (written by the component browser's Save) overrides it.
 public enum AppTokens {
+  /// `component-tokens.json`: the checked-in one when running from the source tree, which Save writes to,
+  /// else the copy bundled with the build.
+  public static let file = TokenFile(
+    PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("Resources/component-tokens.json")),
+    bundled: Bundle.module.url(forResource: "component-tokens", withExtension: "json"))
+
   /// The sizes several components share, or that belong to none, which Shape and space tunes.
   public enum Page {
     public static let controlHeight = Token("page.controlHeight", "Control height", 32, 24...48,
@@ -27,7 +36,7 @@ public enum AppTokens {
     public static let all: [Token] = [controlHeight, pillHeight, controlRadius, panelRadius, hairline, railRadius, focusWidth]
   }
 
-  /// The house round a row of elements (`Scene/Tray.swift`). It has no space between them: each brings its own.
+  /// The house round a row of elements (`ZeroKitStyle/Tray.swift`). It has no space between them: each brings its own.
   public enum Tray {
     public static let padding = Token("tray.padding", "Tray padding", 3, 0...8,
                               help: "How near a tray's ends what it holds comes. Open lists keep their rows as far in.")
@@ -491,6 +500,8 @@ public enum AppTokens {
       InkChoice(token: Palette.faint.name, label: "Faint", strength: Palette.faint),
     ]
 
+    static let set = InkSet(Palette.ink, choices)
+
     public static let statusQuiet = use("statusIcon.quiet", "Quiet statuses", Palette.secondary,
       "The icon and label of a status that isn't overdue or paid.")
     public static let rowFirst = use("docRow.first", "First line", nil, "A row's first line: client, amount and date.")
@@ -528,7 +539,7 @@ public enum AppTokens {
                       railIcon, rowMore, chipRemove, searchIcon, moreChevron]
 
     private static func use(_ name: String, _ label: String, _ strength: Token?, _ help: String) -> InkUse {
-      InkUse(name: name, label: label, fallback: strength?.name ?? "color.ink", help: help)
+      InkUse(name: name, label: label, fallback: strength?.name ?? "color.ink", in: set, help: help)
     }
   }
 
