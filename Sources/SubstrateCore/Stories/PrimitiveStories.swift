@@ -24,7 +24,7 @@ final class IconsStory: ComponentStory {
     ]
   }
 
-  var paints: [Paint] { [.color(AppTokens.Palette.ink)] }
+  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink)] }
 
   func set(_ key: String, to value: Double) {
     switch key {
@@ -74,7 +74,7 @@ final class StatusIconStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.statusIcon, AppTokens.DocRow.statusGap, AppTokens.DocRow.statusScale] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary),
@@ -131,7 +131,7 @@ final class PaidRingStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.ring] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.overdue), .strength(P.ringTrack),
@@ -174,7 +174,7 @@ final class ClientAvatarStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.avatar] }
-  var paints: [Paint] { [.color(AppTokens.Palette.avatarFill), .strength(AppTokens.Palette.avatarRing)] }
+  var paints: [StoryPaint] { [.color(AppTokens.Palette.avatarFill), .strength(AppTokens.Palette.avatarRing)] }
 
   func set(_ key: String, to value: Double) {
     if key == "client" {
@@ -227,7 +227,7 @@ final class CheckboxStory: ComponentStory {
   let states = [AppTokens.States.checkbox]
   var stateSources: [ControlStates] { [buttons.states] }
   func prepare(for style: StateStyle) { set("shown", to: 1) }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.checked), .strength(P.hairline),

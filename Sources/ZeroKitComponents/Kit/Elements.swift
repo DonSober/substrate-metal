@@ -52,6 +52,18 @@ extension Kit {
     element(.stack, style, part, isOn, content)
   }
 
+  /// Children in rows of `columns`, all as wide as each other. The style's `gap` is between them both ways.
+  public func grid(_ style: Style = .none, columns: Int, @KitContent _ content: () -> [KitBox]) -> KitBox {
+    let children = content(), line = Style { $0.gap = Size(style.layout.gap); $0.fills = true }
+    return column(style) {
+      for start in stride(from: 0, to: children.count, by: columns) {
+        row(line) {
+          for i in start..<(start + columns) { i < children.count ? children[i].sized(width: .fill) : spacer() }
+        }
+      }
+    }
+  }
+
   /// An icon in the ink of the element it's in, unless it's given one.
   public func icon(_ symbol: Symbol, ink: Paint? = nil) -> KitBox {
     box(CGSize(width: symbol.size, height: symbol.size)) { [self] ctx, frame in
@@ -61,10 +73,10 @@ extension Kit {
 
   public func icon(_ name: String, size: CGFloat = 14, ink: Paint? = nil) -> KitBox { icon(Symbol(name, size: size), ink: ink) }
 
-  /// Text on as many lines as it needs, in at most the width of what it's in.
-  public func paragraph(_ words: String, _ style: TextStyle? = nil, ink: Paint? = nil, wrap: TextWrap = .pretty) -> KitBox {
+  /// Text on as many lines as it needs, in at most the width of what it's in. `lineHeight` nil: the font's own.
+  public func paragraph(_ words: String, _ style: TextStyle? = nil, ink: Paint? = nil, wrap: TextWrap = .pretty, lineHeight: CGFloat? = nil) -> KitBox {
     guard let atlas = ui.context?.atlas else { return box(.zero) { _, _ in } }
-    return Box(Paragraph(words, style ?? lettering ?? text, wrap: wrap), atlas) { [self] lines in
+    return Box(Paragraph(words, style ?? lettering ?? text, wrap: wrap, lineHeightPt: lineHeight), atlas) { [self] lines in
       Piece(size: lines.size) { [self] ctx, frame in
         ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), color: ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary)
       }
@@ -143,7 +155,7 @@ extension Kit {
     @MainActor func body() {
       let radius = min(now.radius, min(frame.width, frame.height) / 2)
       if layout.isHouse { drawHouse(ctx, frame, radius: radius) } else { style.drawSurface(ctx, frame, now) }
-      if layout.hasRing ?? (presence != nil) { drawRing(frame, amount: state.focus, radius: radius) }
+      if layout.hasRing ?? (presence != nil) { drawRing(frame, amount: state.focus, radius: radius, isInside: layout.ringIsInside) }
       // Over glass, or whatever it drew for itself.
       if layout.raises { ctx.raised(children) } else { children() }
     }

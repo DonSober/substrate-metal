@@ -71,9 +71,11 @@ public typealias KitBox = Box<Piece>
 
   /// Renders inside a frame the page already began.
   public func render(_ ctx: RenderContext, _ body: () -> Void) {
-    body()
-    for question in questions { draw(question, ctx) }
-    drawToasts(ctx)
+    ctx.withAppearance(isLight: theme.isLight ?? ctx.isLightMode) {
+      body()
+      for question in questions { draw(question, ctx) }
+      drawToasts(ctx)
+    }
     questions.removeAll { question in
       guard question.isAnswered, !question.control.api.popup.state.isMounted else { return false }
       question.control.destroy()
@@ -172,10 +174,11 @@ public typealias KitBox = Box<Piece>
                  sizePt: style.size, color: color, opacity: opacity, maxWidthPt: maxWidth, layer: layer, features: style.features)
   }
 
-  /// The keyboard's focus ring round a shape. `amount` is a part's `state.focus`.
-  public func drawRing(_ frame: CGRect, amount: Float, radius: CGFloat, layer: RenderLayer = .baseChrome) {
+  /// The keyboard's focus ring round a shape, or just inside its edge. `amount` is a part's `state.focus`.
+  public func drawRing(_ frame: CGRect, amount: Float, radius: CGFloat, isInside: Bool = false, layer: RenderLayer = .baseChrome) {
     guard amount > 0 else { return }
-    ui.drawFocusRing(frame, amount: amount, radius: Float(radius + ui.tokens.ringOutset), layer: layer)
+    let inset = isInside ? ui.tokens.ringOutset : 0, radius = max(0, radius - inset)
+    ui.drawFocusRing(frame.insetBy(dx: inset, dy: inset), amount: amount, radius: Float(radius + ui.tokens.ringOutset), layer: layer)
   }
 
   /// What everything that floats lies on. Draw what's on it with `ctx.raised`, so it's over the house's glass.
@@ -193,6 +196,15 @@ public typealias KitBox = Box<Piece>
   public func eased(_ id: String, to target: Double, _ preset: MotionPreset, from start: Double? = nil) -> Double {
     motion.eased(id, .own, to: target, preset, from: start)
   }
+
+  /// How far something that plays has come, from 0 to 1 over `seconds`: from when `plays` turns true, or `replay`. It's 1 once
+  /// it's done and while it doesn't play, and with reduced motion. `repeats` starts it over, for as long as it plays.
+  public func progress(_ id: String, plays: Bool, over seconds: Double, repeats: Bool = false) -> Double {
+    motion.progress(id, plays: plays, over: seconds, repeats: repeats)
+  }
+
+  /// Plays a `progress` from its start.
+  public func replay(_ id: String) { motion.replay(id) }
 
   /// How far something that's on or off has come to being on.
   func on(_ id: String, _ isOn: Bool) -> Float {

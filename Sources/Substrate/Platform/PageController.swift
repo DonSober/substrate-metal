@@ -122,7 +122,7 @@ final class PageController: ZeroKitPageController {
     }
     var needsFrame = false
     // The playground's panels scroll as parts; what they don't take goes to the stage.
-    if page.isPlaygroundActive,
+    if page.isPlaygroundActive || page.isMadeOfParts,
        page.ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum) {
       needsFrame = true
     } else if deltaY != 0 || !isPrecise {
@@ -181,6 +181,10 @@ final class PageController: ZeroKitPageController {
         return true
       }
       return false
+    }
+    if page.isMadeOfParts {
+      perform(.blurSearch)
+      return page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers)
     }
     // A press on a control is the control's: it acts on release.
     if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
@@ -255,7 +259,7 @@ final class PageController: ZeroKitPageController {
       requestRender()
       return true
     }
-    if page.isPlaygroundActive && page.ui.activeEditor != nil { return false }
+    if (page.isPlaygroundActive || page.isMadeOfParts) && page.ui.activeEditor != nil { return false }
     if page.helpKey(event, down: true) || page.compareKey(event, down: true) {
       requestRender()
       return true

@@ -130,7 +130,7 @@ final class PeriodSelectStory: ComponentStory {
   var parts: [String] { ["tray"] }
   var stateSources: [ControlStates] { [control.selectControls.states] }
   func prepare(for style: StateStyle) { control.setOpen(true) }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label),
@@ -205,7 +205,7 @@ final class PeriodBarStory: ComponentStory {
   let states = [AppTokens.States.newInvoice]
   var stateSources: [ControlStates] { [buttons.states] }
   var parts: [String] { ["tray", "periodSelect"] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label), .strength(P.muted), .strength(P.hairline), .strength(P.group),
@@ -280,7 +280,7 @@ final class LayoutToggleStory: ComponentStory {
   }
 
   var parts: [String] { ["tray"] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.hairline), .strength(P.group),
@@ -338,7 +338,7 @@ final class RailStory: ComponentStory {
   var tokens: [Token] { [AppTokens.Page.railRadius] }
   let states = [AppTokens.States.rail]
   var stateSources: [ControlStates] { [buttons.states] }
-  var paints: [Paint] { [.color(AppTokens.Palette.ink), .strength(AppTokens.Palette.focusRing)] }
+  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink), .strength(AppTokens.Palette.focusRing)] }
   var motions: [MotionPreset] { [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
     fadeDemo(transition, [HitID.nav(.home), HitID.nav(.inbox), HitID.nav(.clients)], { [unowned self] in buttons }) ?? []

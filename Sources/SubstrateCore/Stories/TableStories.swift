@@ -436,7 +436,7 @@ final class SectionHeaderStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.SectionHeader.own }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label), .strength(P.faint), .strength(P.secondary),
@@ -493,7 +493,7 @@ final class TableHeaderStory: ComponentStory {
   var tokens: [Token] { AppTokens.TableHeader.all }
   let states = [AppTokens.States.headerLabel]
   var stateSources: [ControlStates] { [table.controls.states] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.divider), .strength(P.tray), .strength(P.hairline),
@@ -583,7 +583,7 @@ final class DocTableStory: ComponentStory {
     if table.shownCount >= table.docs.count { set("limit", to: 1) }
   }
   var parts: [String] { ["sectionHeader", "tableHeader", "docRow"] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
@@ -731,7 +731,7 @@ final class MorphingTableStory: ComponentStory {
   }
 
   var parts: [String] { ["docTable"] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe),
             .color(P.avatarFill), .strength(P.avatarRing), .strength(P.ringTrack), .strength(P.headingDivider)]

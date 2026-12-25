@@ -61,7 +61,7 @@ final class DocRowStory: ComponentStory {
   let states = [AppTokens.States.row, AppTokens.States.rowMenu]
   var stateSources: [ControlStates] { [rows.states] }
   var parts: [String] { ["statusIcon", "paidRing", "clientAvatar", "checkbox"] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .color(P.overdue), .color(P.paid), .color(P.checked), .color(P.selected),
@@ -162,7 +162,7 @@ final class SelectionBarStory: ComponentStory {
   let states = [AppTokens.States.selectionButton]
   var stateSources: [ControlStates] { [buttons.states] }
   func prepare(for style: StateStyle) { set("shown", to: 1) }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.label), .strength(P.secondary),
@@ -254,7 +254,7 @@ final class SearchFieldStory: ComponentStory {
   var parts: [String] { ["tray"] }
   let states = [AppTokens.States.searchField]
   var stateSources: [ControlStates] { [search.states] }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [
       .color(P.ink), .strength(P.muted),

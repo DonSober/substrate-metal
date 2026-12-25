@@ -17,7 +17,7 @@ public enum LayoutMode: Int, CaseIterable, Sendable {
 
 /// The rail's sections (`app.tsx` `nav`). Only the active mark changes in M1.
 public enum NavItem: Int, CaseIterable, Sendable {
-  case home, inbox, clients, invoices, payments, bills, products
+  case home, inbox, clients, invoices, payments, bills, products, designSystem
 
   public var label: String {
     switch self {
@@ -28,6 +28,7 @@ public enum NavItem: Int, CaseIterable, Sendable {
     case .payments: "Payments"
     case .bills: "Bills"
     case .products: "Products"
+    case .designSystem: "Design System"
     }
   }
 }

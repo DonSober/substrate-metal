@@ -234,10 +234,11 @@ extension ControlKeeper {
   }
 
   /// One section that opens and closes.
-  public func collapsible(_ id: String, _ isOpen: Control<Bool>, isDisabled: Bool = false, staysKept: Bool = false) -> CollapsibleInstance {
-    keep(id, ZeroKitUI.collapsible, shape: Shape(isDisabled: isDisabled, isControlled: isOpen.isControlled), input: isOpen,
+  public func collapsible(_ id: String, _ isOpen: Control<Bool>, label: String? = nil, isDisabled: Bool = false,
+                          staysKept: Bool = false) -> CollapsibleInstance {
+    keep(id, ZeroKitUI.collapsible, shape: Shape(label: label, isDisabled: isDisabled, isControlled: isOpen.isControlled), input: isOpen,
          staysKept: staysKept) { latest in
-      CollapsibleOptions(latest.control { $0 }) { $0.isDisabled = isDisabled }
+      CollapsibleOptions(latest.control { $0 }) { $0.isDisabled = isDisabled; $0.label = label }
     }
   }
 
@@ -319,11 +320,11 @@ extension ControlKeeper {
     }
   }
 
-  public func tabs(_ id: String, _ items: [NavigationItem], _ value: Control<String?>, label: String?,
+  public func tabs(_ id: String, _ items: [NavigationItem], _ value: Control<String?>, label: String?, axis: Axis = .horizontal,
                    staysKept: Bool = false) -> Tabs.Instance {
-    let shape = Shape(label: label, isControlled: value.isControlled, items: items)
+    let shape = Shape(label: label, isControlled: value.isControlled, items: items, axis: axis)
     return keep(id, Tabs.primitive, shape: shape, input: value, staysKept: staysKept) { latest in
-      var options = Tabs.Options(items: items, value: latest.control { $0 })
+      var options = Tabs.Options(items: items, value: latest.control { $0 }, axis: axis)
       options.label = label
       return options
     }

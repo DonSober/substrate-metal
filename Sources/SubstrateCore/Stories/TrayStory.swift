@@ -51,7 +51,7 @@ final class TrayStory: ComponentStory {
   func prepare(for style: StateStyle) {
     if !places.contains(style === AppTokens.States.pill ? .icon : .quiet) { places = [.text, .word, .icon, .quiet, .caret] }
   }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .strength(P.label), .strength(P.muted), .strength(P.hairline), .strength(P.group)]
   }

@@ -19,6 +19,10 @@ public struct Paint: Sendable {
   private init(_ name: Name) { source = .named(name) }
   /// A colour of your own, the same in light and dark.
   public init(_ color: SIMD4<Float>) { source = .fixed(color) }
+  /// As CSS writes one: `Paint(0x7dcf9f)`, or `Paint(0xffffff, 0.14)`.
+  public init(_ hex: UInt32, _ opacity: Float = 1) {
+    source = .fixed(SIMD4(Float(hex >> 16 & 255) / 255, Float(hex >> 8 & 255) / 255, Float(hex & 255) / 255, opacity))
+  }
   public init(_ token: ColorToken) { source = .token(token) }
   /// Anything worked out as it's drawn.
   public init(_ compute: @escaping @Sendable (RenderContext) -> SIMD4<Float>) { source = .computed(compute) }

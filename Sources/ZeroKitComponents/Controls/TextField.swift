@@ -5,10 +5,11 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 extension Kit {
-  /// A text field with a label, help and an error message. `isSearch` draws the search capsule.
+  /// A text field with a label, help and an error message. `isSearch` draws the search capsule. More than one of `lines`
+  /// makes it a text area, where Return starts a new line.
   public func textField(_ id: String, _ value: Control<String>, label: String? = nil, placeholder: String? = nil,
                         help: String? = nil, error: String? = nil, isSearch: Bool = false, isDisabled: Bool = false,
-                        width: CGFloat = 200, showsLabel: Bool = true, keepsState: Bool = false) -> KitBox {
+                        lines rows: Int = 1, width: CGFloat = 200, showsLabel: Bool = true, keepsState: Bool = false) -> KitBox {
     let field = keeper.field("\(id)/field", isDisabled: isDisabled, staysKept: keepsState), model = field.api.model
     let input = keeper.input("\(id)/input", value, label: label, placeholder: placeholder, isSearch: isSearch, isDisabled: isDisabled,
                              field: model, staysKept: keepsState)
@@ -16,7 +17,7 @@ extension Kit {
 
     let name = showsLabel ? label : nil, note = error ?? help
     let gap: CGFloat = 5, nameHeight: CGFloat = name == nil ? 0 : 16 + gap
-    let height = theme.field.layout.height ?? 32
+    let height = rows > 1 ? CGFloat(rows) * 18 + 16 : theme.field.layout.height ?? 32
     let lines = note.flatMap { note in ui.context.map { $0.atlas.layout(Paragraph(note, theme.smallText), widthPt: width) } }
     let size = CGSize(width: width, height: nameHeight + height + (lines.map { gap + $0.size.height } ?? 0))
     return box(size) { [self] ctx, frame in
@@ -29,7 +30,7 @@ extension Kit {
             write(ctx, name, theme.smallText, x: line.minX, midY: line.midY, ctx.palette.textSecondary, opacity: dimmed)
           }
         }
-        ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch) }
+        ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch, isMultiline: rows > 1) }
         guard let lines else { return }
         let below = CGRect(x: frame.minX, y: area.maxY + gap, width: frame.width, height: lines.size.height)
         ui.part(error == nil ? field.part(\.description) : field.part(\.error, "", .init()), frame: below) { _ in
@@ -40,10 +41,11 @@ extension Kit {
     }
   }
 
-  private func drawInput(_ ctx: RenderContext, _ id: String, _ input: ControlKeeper.InputInstance, in area: CGRect, isSearch: Bool) {
+  private func drawInput(_ ctx: RenderContext, _ id: String, _ input: ControlKeeper.InputInstance, in area: CGRect, isSearch: Bool,
+                         isMultiline: Bool) {
     let padding = theme.field.layout.leading, text = theme.text, icons = theme.icons
     let radius = isSearch ? area.height / 2 : min(theme.fieldRadius, area.height / 2)
-    let hasClear = input.state.isFilled && !input.state.isLocked
+    let hasClear = !isMultiline && input.state.isFilled && !input.state.isLocked
     let style = TextEditorStyle {
       $0.font = text.role
       $0.fontSizePt = text.size
@@ -52,7 +54,7 @@ extension Kit {
       // The editor keeps 12 of its own.
       $0.leadingInsetPt = padding - 12 + (isSearch ? icons.search.size + 7 : 0)
     }
-    ui.textEditor(input.part(\.control), frame: area, text: input.api.value, trailingInsetPt: hasClear ? 24 : 0, style: style,
+    ui.textEditor(input.part(\.control), frame: area, text: input.api.value, isMultiline: isMultiline, trailingInsetPt: hasClear ? 24 : 0, style: style,
                   background: { look in
       var state = look.state
       let ring = state.focus

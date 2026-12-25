@@ -70,6 +70,8 @@ public struct Style: Sendable {
     public var wash: @Sendable (RenderContext) -> Surface.WashColors = { Tray.Kind.plain.wash($0) }
     /// Whether it shows the keyboard's focus ring. Nil: if it's a part.
     public var hasRing: Bool?
+    /// Draws the ring inside its edge, for rows and segments that touch: the next one would lie over a ring outside.
+    public var ringIsInside = false
     /// What's in it stops at its edges.
     public var clips = false
     /// The text in it, unless that says otherwise.
@@ -156,7 +158,7 @@ public struct Style: Sendable {
     public let width: CGFloat?, height: CGFloat?
     /// Nil: no limit is set.
     public let limits: (minWidth: CGFloat?, maxWidth: CGFloat?, minHeight: CGFloat?, maxHeight: CGFloat?)?
-    public let fills: Bool, clips: Bool, isHouse: Bool, hasRing: Bool?
+    public let fills: Bool, clips: Bool, isHouse: Bool, hasRing: Bool?, ringIsInside: Bool
     /// What's in it has to be `raised`, to lie over what it's drawn on.
     public let raises: Bool
     public let text: TextStyle?
@@ -170,7 +172,7 @@ public struct Style: Sendable {
       leading: values.draft.leading.cg, trailing: values.draft.trailing.cg, top: values.draft.top.cg, bottom: values.draft.bottom.cg,
       width: values.draft.width?.cg, height: values.draft.height?.cg,
       limits: isLimited ? (values.draft.minWidth?.cg, values.draft.maxWidth?.cg, values.draft.minHeight?.cg, values.draft.maxHeight?.cg) : nil,
-      fills: values.draft.fills, clips: values.draft.clips, isHouse: values.draft.isHouse, hasRing: values.draft.hasRing,
+      fills: values.draft.fills, clips: values.draft.clips, isHouse: values.draft.isHouse, hasRing: values.draft.hasRing, ringIsInside: values.draft.ringIsInside,
       raises: values.draft.glass != nil || values.draft.background != nil || values.draft.isHouse, text: values.draft.text?.value)
   }
 

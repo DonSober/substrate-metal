@@ -168,7 +168,7 @@ protocol ComponentStory: AnyObject {
   /// The design values it's made of, tuned here and read by the app.
   var tokens: [Token] { get }
   /// The colours it's drawn in, and the strengths of its inks.
-  var paints: [Paint] { get }
+  var paints: [StoryPaint] { get }
   /// The text styles it sets.
   var styles: [TextToken] { get }
   /// The transitions it plays.
@@ -255,7 +255,7 @@ protocol ComponentStory: AnyObject {
 extension ComponentStory {
   func demo(_ transition: String) -> [DemoStep] { [] }
   var tokens: [Token] { [] }
-  var paints: [Paint] { [] }
+  var paints: [StoryPaint] { [] }
   var styles: [TextToken] { [] }
   var motions: [MotionPreset] { [] }
   var states: [StateStyle] { [] }

@@ -67,7 +67,7 @@ final class SwatchPiece: DrawnPiece {
   func draw(_ ctx: RenderContext, in box: CGRect, pointer: CGPoint?) {
     ctx.addRect(box, radiusPt: 12, fill: Theme.canvas, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
     var named: String?
-    func chip(_ paint: Paint, at origin: CGPoint) {
+    func chip(_ paint: StoryPaint, at origin: CGPoint) {
       let rect = CGRect(origin: origin, size: CGSize(width: Self.chip, height: Self.chip))
       ctx.addRect(rect, radiusPt: 7, fill: paint.swatch, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth)
       if paint.name == picked() {
@@ -139,7 +139,7 @@ final class TintPiece: DrawnPiece {
 final class FillsPiece: DrawnPiece {
   let info = StoryInfo(id: "fillsPiece", name: "Fills", tier: .system, description: "A table's fills, stacked.")
   let size = CGSize(width: 240, height: 194)
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
             .strength(P.stripe), .strength(P.hairline), .strength(P.ringTrack), .color(P.overdue)]
@@ -190,7 +190,7 @@ final class RailPiece: DrawnPiece {
   private let env: StoryEnvironment
   let tokens: [Token] = [AppTokens.Page.railRadius]
   let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.canvas), .color(P.avatarStart), .color(P.avatarEnd), .color(P.avatarFill),
             .strength(P.avatarEdge), .strength(P.avatarRing), .strength(P.hairline), .strength(P.focusRing)]
@@ -223,10 +223,10 @@ final class TablePiece: DrawnPiece {
   private let env: StoryEnvironment
   private let docs: [Doc]
   let swaps: Swaps
-  let paints: [Paint]
+  let paints: [StoryPaint]
   let styles: [TextToken]
 
-  init(_ env: StoryEnvironment, inks: [InkUse], paints: [Paint], styles: [TextToken]) {
+  init(_ env: StoryEnvironment, inks: [InkUse], paints: [StoryPaint], styles: [TextToken]) {
     self.styles = styles
     self.env = env
     swaps = Swaps(inks: inks)

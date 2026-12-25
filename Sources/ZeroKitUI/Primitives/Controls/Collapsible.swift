@@ -9,6 +9,8 @@ public struct CollapsibleOptions {
   public var animates = false
   /// Stops the trigger, which stays focusable. `api` still opens and closes it.
   public var isDisabled = false
+  /// Names the trigger, for one that shows only an icon.
+  public var label: String?
   /// Runs once the panel has finished opening or closing.
   public var onSettled: (@MainActor (Bool) -> Void)?
   public init(_ isOpen: Control<Bool> = Control(initial: false), _ configure: (inout CollapsibleOptions) -> Void = { _ in }) {
@@ -36,6 +38,7 @@ public struct CollapsibleState: Equatable {
   }
 
   public var isOpen: Bool { context.state.isOpen }
+  var label: String? { context.options.label }
   @discardableResult public func setOpen(_ isOpen: Bool, reason: ChangeReason = .imperative,
                                          event: InputEvent? = nil) -> Bool {
     context.change(\.isOpen, \.isOpen, to: isOpen, reason: reason, event: event)
@@ -73,6 +76,7 @@ public struct CollapsiblePanelProps {
     "trigger", role: { _ in .button }, focus: { _ in .tabStop },
     semantics: { part in
       Semantics {
+        $0.label = part.api.label
         $0.isExpanded = part.state.isOpen
         $0.isDisabled = part.state.isDisabled
         $0.controls = part.shown("panel")

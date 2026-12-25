@@ -1,0 +1,52 @@
+{
+  "name": "Design System",
+  "icon": "layers",
+  "tagline": "The tokens and primitives, page by page",
+  "summary": "A set of dark pages with a sidebar of their own, opened from the last item in the rail. Ten show the design's foundations, from colours to layers, and ten show one working control each.",
+  "paths": [
+    "Sources/SubstrateCore/DesignSystem/**",
+    "docs/zerokit/DESIGN-SYSTEM-NOTES.md"
+  ],
+  "flow": [
+    {
+      "kind": "client",
+      "label": "Sidebar",
+      "note": "Vertical tabs open a page by pointer or arrow keys."
+    },
+    {
+      "kind": "component",
+      "label": "Page",
+      "note": "Sections of rows are read from plain data and drawn as kit elements in named styles."
+    },
+    {
+      "kind": "component",
+      "label": "Primitives",
+      "note": "Each control's page shows the kit's own control, ready to use."
+    }
+  ],
+  "features": [
+    {
+      "name": "Overview",
+      "summary": "Tiles and links to every page, and a banner that copies the theming command."
+    },
+    {
+      "name": "Foundations",
+      "summary": "Colours, type, radius, shadows, spacing, motion, icons, focus and layers, each with its token and value."
+    },
+    {
+      "name": "Motion previews",
+      "summary": "Pointing at a row, or focusing it, plays its duration or pattern."
+    },
+    {
+      "name": "Working controls",
+      "summary": "Button, fields, select, combobox, checkbox, switch and segmented control can be tried in place."
+    }
+  ],
+  "dependsOn": [
+    "components",
+    "styling-layer",
+    "page-model",
+    "page-rendering"
+  ],
+  "outside": []
+}

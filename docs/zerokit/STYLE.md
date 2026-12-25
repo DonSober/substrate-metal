@@ -39,7 +39,8 @@ extension Style {
 
 - A state sets only what it changes, and fades in and out by itself. They go over each other in the order on, hover, pressed, focused,
   invalid, disabled, away, then `when` of several. `away` is how something that opens looks before it's there and as it leaves.
-- A size is a number or `Size(token)`. A colour is a `Paint`: one of the palette's by name, `Paint(token)`, or your own. Each is read as it's drawn.
+- A size is a number or `Size(token)`. A colour is a `Paint`: one of the palette's by name, `Paint(token)`, `Paint(0x19191b)`, or your own. Each is read as it's drawn.
+- `ringIsInside` draws the focus ring inside the edge. Use it for rows that touch, where the next one would cover a ring outside.
 - `tune(states)` lays a `StateStyle` over it, for states you tune in a panel.
 - **Make one once, as a `static let`.** Made in a frame, it's allocated in every frame.
 - It isn't CSS. There are no selectors: an element looks as the style you give it, and only `ink` and `text` pass down.

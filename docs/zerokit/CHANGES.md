@@ -354,3 +354,9 @@ blur on small groups.
     place of loose sizes. `drawWell` is gone. A dialog's buttons take focus in the order they're read, so Cancel comes first.
 91. **A cost limit.** The gallery's check fails if an element or a kit button costs over 5.5 times the same part and shapes drawn by hand.
     Debug builds measure about 4 and 3.5; a release build, about 2.
+92. **More of the kit**, found by building Substrate's Design System pages on it ([what they took](DESIGN-SYSTEM-NOTES.md)). `kit.grid`,
+    `kit.disclosure` and `kit.combobox`; `kit.textField(lines:)`; `kit.paragraph(lineHeight:)`; `kit.progress` and `kit.replay` for
+    something that plays. A `kit.scrollArea` given a width wraps what's in it to that width.
+93. **`kit.theme.isLight`** draws a kit's page, and what opens over it, light or dark whatever the window is. `ctx.withAppearance` does it for any drawing.
+94. **`Style.ringIsInside`** draws the focus ring inside the edge, for rows that touch. `Paint(0x19191b, 0.5)` takes a colour in hex.
+95. `keeper.tabs` takes an `axis`, `keeper.combobox` is new, and a `collapsible` takes a `label` for its trigger.

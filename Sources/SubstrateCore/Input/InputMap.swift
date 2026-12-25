@@ -109,11 +109,11 @@ public enum InputMap {
   /// Command-Z undoes the last change to the invoices and Shift-Command-Z puts it back, except while
   /// typing, when they are the text's.
   public static func action(forKey event: KeyEvent, in state: PageState) -> Action? {
-    if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k", state.activeNav != .clients {
+    if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k", state.showsInvoices {
       return event.isRepeat ? nil : .toggleMenu(.commands)
     }
     if event.modifiers.subtracting(.shift) == .command, event.charactersIgnoringModifiers.lowercased() == "z",
-       state.activeNav != .clients, !state.isSearchFocused, state.menu != .commands {
+       state.showsInvoices, !state.isSearchFocused, state.menu != .commands {
       return event.modifiers.contains(.shift) ? .redo : .undo
     }
     if state.menu != nil, event.modifiers.isEmpty {
@@ -136,7 +136,7 @@ public enum InputMap {
       default: break
       }
     }
-    guard !event.isRepeat, event.modifiers.isEmpty else { return nil }
+    guard state.activeNav != .designSystem, !event.isRepeat, event.modifiers.isEmpty else { return nil }
     let key = event.charactersIgnoringModifiers.lowercased()
     return PeriodKind.allCases.first { $0.shortcut == key }.map(Action.choosePeriod)
   }

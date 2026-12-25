@@ -61,6 +61,8 @@ public final class Page {
   private let heatmap: Heatmap
   /// The Liquid Glass lab, shown from the second rail item.
   private lazy var browser: ComponentBrowser = makeBrowser()
+  /// The design system's pages, from the last rail item.
+  private lazy var designSystem = DesignSystem(ui: controls.ui) { [unowned self] in copyToClipboard?($0) }
   private var tokenRevision = TokenLibrary.shared.revision
   /// The backing scale every client's avatar has been painted at, ahead of being needed.
   private var avatarsWarmedScale: CGFloat = 0
@@ -410,6 +412,7 @@ public final class Page {
       hoveredID = region
       return true
     }
+    guard state.showsInvoices else { return false }
     var changed = refreshRowHover()
     if changed { refreshRows() }
     changed = refreshHeaders() || changed
@@ -533,6 +536,9 @@ public final class Page {
 
   /// Whether the motion playground is showing (the third rail item).
   public var isPlaygroundActive: Bool { state.activeNav == .clients }
+
+  /// Whether the page that's open is made of ZeroKitUI's parts alone, which take all its input.
+  public var isMadeOfParts: Bool { state.activeNav == .designSystem }
 
   /// Loads `motion-presets.json`, `component-tokens.json` and `glass-presets.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
@@ -724,6 +730,7 @@ public final class Page {
     if isPlaygroundActive {
       return browser.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
     }
+    guard !isMadeOfParts else { return false }
     placeHeatmap()
     return heatmap.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
   }
@@ -742,6 +749,7 @@ public final class Page {
 
   /// The held press moved. Returns whether to draw.
   public func dragHeatmap(to point: CGPoint) -> Bool {
+    guard !isMadeOfParts else { return false }
     placeHeatmap()
     return heatmap.dragTimeline(to: point)
   }
@@ -754,7 +762,7 @@ public final class Page {
   /// The pointer the heat map's timeline asks for at `point`: an open hand over the brush
   /// (`.grab`), a closed one while it's held (`.grabbing`), else nil.
   public func heatmapCursor(at point: CGPoint?) -> HeatmapCursor? {
-    isPlaygroundActive ? browser.cursor(at: point) : heatmap.cursor(at: point)
+    isPlaygroundActive ? browser.cursor(at: point) : isMadeOfParts ? nil : heatmap.cursor(at: point)
   }
 
   public typealias HeatmapCursor = TimelineCursor
@@ -876,6 +884,7 @@ public final class Page {
       }
       return
     }
+    if state.activeNav == .designSystem { return designSystem.draw(in: ctx, area: layout.panel) }
     // The panel's content scrolls inside its box (`.panel`: `overflow: hidden auto`).
     ctx.withClip(layout.panel) {
       PeriodBarScene(
@@ -965,6 +974,7 @@ public final class Page {
   @discardableResult
   public func scroll(by dy: CGFloat, wheel: Bool = false, momentum: Bool = false) -> Bool {
     if isPlaygroundActive { return browser.scroll(by: dy, in: layout.panel) }
+    guard state.showsInvoices else { return false }
     // The palette's list scrolls under the pointer; over the page, the page does. The other menus
     // belong to what they opened from, so a scroll closes them.
     if state.menu == .commands, let pointer, menuContains(pointer) { return menus.scroll(by: dy) }

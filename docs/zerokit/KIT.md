@@ -25,7 +25,7 @@ The gallery's Components and More pages show every control.
 - Give a value as `Control(model, \.path)`, or `Control(value:onChange:)`. Either way the newest is used.
 - A control comes back as a `Box`, so rows and columns are laid out as usual.
 - What a popover or dialog holds is asked for only while it's open. It may have popups of its own, which open above it.
-- `kit.theme.finish = .glass` turns trays, pills and panels to glass.
+- `kit.theme.finish = .glass` turns trays, pills and panels to glass. `kit.theme.isLight` keeps a page light or dark whatever the window is.
 
 Change its looks in `kit.theme`: a `Style` for most controls (`$0.field = $0.field.with { $0.radius = 4 }`), the kind of `Tray` a button
 uses, the text, the motion, and `house`, which draws what menus and dialogs lie on. The defaults are in `KitTokens`. A button that has to look different is a new `Tray.Kind`
@@ -53,6 +53,10 @@ the kit's do:
 - Given a part, an element takes its input, and the style's states are the part's. Without one it takes the state of the
   element it's in, so a mark in a checkbox lights up as the checkbox does.
 - `label`, `icon` and `paragraph` take the ink and text of what they're in. `spacer()` takes the room that's left.
+- `grid(style, columns: 3) { … }` puts its children in equal columns, across and then down.
+- `disclosure(id, label:) { trigger, isOpen in … } details: { … }` unrolls the details under the summary. Give `trigger` to the part that opens it.
+- `progress(id, plays:, over:)` goes from 0 to 1 while something plays, and asks for frames only until it's done. Read it in a `box`.
+- **Tab goes in the order things are drawn**, so put a sidebar before its page.
 - For what a style can't draw, put a `box` among the others. `kit.around` has the state of the element it's in, as in the kit's switch.
 - An element costs about what a kit button does: 3 µs in a release build, twice its bare shapes. `ZeroKitUIGallery --check`
   fails if that grows. For thousands of rows, draw only those on screen.

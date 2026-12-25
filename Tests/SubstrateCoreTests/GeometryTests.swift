@@ -26,8 +26,10 @@ final class PageLayoutTests: XCTestCase {
     assertRect(layout.viewToggle, 349, 485, 114, 32, "view-toggle")
     assertRect(layout.filter, 471, 485, 42, 32, "filter-button")
     assertRect(layout.search, 521, 485, 628, 32, "search-field")
-    assertRect(layout.railItem(.home), 15, 306, 36, 36, "rail-item 1")
-    assertRect(layout.railItem(.products), 15, 558, 36, 36, "rail-item 7")
+    // The web's rail has seven items, the first at 306. The Design System's is an eighth, so all sit half a step (21) higher.
+    assertRect(layout.railItem(.home), 15, 285, 36, 36, "rail-item 1")
+    assertRect(layout.railItem(.products), 15, 537, 36, 36, "rail-item 7")
+    assertRect(layout.railItem(.designSystem), 15, 579, 36, 36, "rail-item 8")
     assertRect(layout.avatar, 21, 855, 24, 24, "avatar")
   }
 

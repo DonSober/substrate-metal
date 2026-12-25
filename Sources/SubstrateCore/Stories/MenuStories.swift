@@ -102,7 +102,7 @@ private final class MenuControl {
   }
 }
 
-private let menuPaints: [Paint] = [
+private let menuPaints: [StoryPaint] = [
   .color(AppTokens.Palette.ink), .strength(AppTokens.Palette.label), .strength(AppTokens.Palette.muted),
 ]
 private let menuMotions = [AppMotion.menuMorph, AppMotion.menuFollow, AppMotion.menuPillFade, AppMotion.menuRowIn, AppMotion.menuFade]
@@ -147,7 +147,7 @@ final class FilterMenuStory: ComponentStory {
 
   var tokens: [Token] { AppTokens.Menu.shared }
   var parts: [String] { ["tray", "filterChip"] }
-  var paints: [Paint] { menuPaints }
+  var paints: [StoryPaint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
   /// Not the pill fade: its pill rests on the button's row rather than fading out.
   var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } + [AppMotion.hoverFade, AppMotion.pressFade] }
@@ -224,7 +224,7 @@ final class FilterChipStory: ComponentStory {
   func prepare(for style: StateStyle) {
     if control.state.statuses.isEmpty { set("chips", to: 3) }
   }
-  var paints: [Paint] {
+  var paints: [StoryPaint] {
     typealias P = AppTokens.Palette
     return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.faint), .strength(P.hairline), .strength(P.group)]
   }
@@ -297,7 +297,7 @@ final class RowMenuStory: ComponentStory {
   var stateSources: [ControlStates] { [control.buttons.states] }
   func prepare(for style: StateStyle) { set("open", to: 1) }
   var parts: [String] { ["filterMenu", "docRow"] }
-  var paints: [Paint] { menuPaints }
+  var paints: [StoryPaint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu] }
   var motions: [MotionPreset] { menuMotions }
   func demo(_ transition: String) -> [DemoStep] { control.demo(transition, menu ?? .row(0, "")) }
@@ -375,7 +375,7 @@ final class CommandsStory: ComponentStory {
 
   var tokens: [Token] { AppTokens.Commands.all }
   var parts: [String] { ["filterMenu", "selectionBar"] }
-  var paints: [Paint] { menuPaints }
+  var paints: [StoryPaint] { menuPaints }
   var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
   var motions: [MotionPreset] { menuMotions + [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
@@ -450,7 +450,7 @@ final class MenuPiece: ComponentStory {
   private var doc: Doc? { env.docs.first { $0.status == .unpaid } }
 
   var controls: [StoryControl] { [] }
-  var paints: [Paint] { menuPaints }
+  var paints: [StoryPaint] { menuPaints }
 
   var isOpen: Bool { control.state.menu != nil }
   func setOpen(_ open: Bool) {

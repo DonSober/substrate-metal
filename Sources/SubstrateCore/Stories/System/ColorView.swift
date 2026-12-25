@@ -216,8 +216,8 @@ final class ColorView: SystemView {
       b.buttons(buttons)
       if let status { b.note(status) }
     }]
-    let colors = AppTokens.namedColors.map(Paint.color).filter { used?.contains($0.name) ?? true }
-    let strengths = AppTokens.strengths.map(Paint.strength).filter { used?.contains($0.name) ?? true }
+    let colors = AppTokens.namedColors.map(StoryPaint.color).filter { used?.contains($0.name) ?? true }
+    let strengths = AppTokens.strengths.map(StoryPaint.strength).filter { used?.contains($0.name) ?? true }
     if piece === tint || piece === swatches {
       sections.append(PanelSection { [self] b in useRows(b) })
     }
@@ -239,7 +239,7 @@ final class ColorView: SystemView {
     return sections
   }
 
-  private func row(_ b: DialBuilder, _ paint: Paint) {
+  private func row(_ b: DialBuilder, _ paint: StoryPaint) {
     let unsaved = paint.tokens.contains(where: TokenLibrary.shared.isUnsaved)
     b.listRow("color.pick.\(paint.name)", paint.label, detail: "", selected: paint.name == chosen, modified: unsaved,
               swatch: paint.swatch)
@@ -277,7 +277,7 @@ final class ColorView: SystemView {
   func help(_ id: String, _ host: StoryHost) -> String? {
     if let toggle = toggles.first(where: { id == ToggleStrip.helpID($0.id) }) { return toggle.help }
     if id.hasPrefix("color.pick.") {
-      return (AppTokens.namedColors.map(Paint.color) + AppTokens.strengths.map(Paint.strength))
+      return (AppTokens.namedColors.map(StoryPaint.color) + AppTokens.strengths.map(StoryPaint.strength))
         .first { "color.pick.\($0.name)" == id }?.help
     }
     if id.hasPrefix("color.token.") {

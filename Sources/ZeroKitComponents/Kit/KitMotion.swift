@@ -31,7 +31,16 @@ import ZeroKitUI
     init(_ motion: PanelMotion) { self.motion = motion }
   }
 
+  private struct Clock {
+    var seconds: Double?
+    var length: Double
+    var plays = false
+    var repeats: Bool
+    var seen: Int
+  }
+
   private let runtime: UIRuntime
+  private var clocks: [String: Clock] = [:]
   private var eased: [Key: Eased] = [:]
   private var panels: [String: Panel] = [:]
   private var frame = 0
@@ -60,6 +69,24 @@ import ZeroKitUI
     return entry.value.value
   }
 
+  /// `seconds` is how long it has played. Nil: it's done.
+  func progress(_ id: String, plays: Bool, over length: Double, repeats: Bool) -> Double {
+    var clock = clocks[id] ?? Clock(length: length, repeats: repeats, seen: frame)
+    if plays != clock.plays { clock.seconds = plays && !runtime.reducesMotion ? 0 : repeats || runtime.reducesMotion ? nil : clock.seconds }
+    (clock.plays, clock.length, clock.repeats, clock.seen) = (plays, length, repeats, frame)
+    clocks[id] = clock
+    guard let seconds = clock.seconds else { return 1 }
+    wake()
+    return min(1, seconds / max(length, .ulpOfOne))
+  }
+
+  func replay(_ id: String) {
+    guard !runtime.reducesMotion, clocks[id] != nil else { return }
+    clocks[id]!.seconds = 0
+    wake()
+    runtime.onInvalidate()
+  }
+
   /// Whether a value is anywhere but at rest at 0.
   func isShown(_ id: String, _ channel: Channel) -> Bool {
     eased[Key(id: id, channel: channel)].map { $0.value.isAnimating || $0.value.value != 0 } ?? false
@@ -82,6 +109,7 @@ import ZeroKitUI
   /// Forgets what the frame didn't read.
   func sweep() {
     if eased.contains(where: { $0.value.seen != frame }) { eased = eased.filter { $0.value.seen == frame } }
+    if clocks.contains(where: { $0.value.seen != frame }) { clocks = clocks.filter { $0.value.seen == frame } }
     if panels.contains(where: { $0.value.seen != frame }) { panels = panels.filter { $0.value.seen == frame } }
     frame += 1
   }
@@ -97,6 +125,12 @@ import ZeroKitUI
     let ms = seconds * 1000
     var isMoving = false
     for key in Array(eased.keys) where eased[key]!.value.isAnimating { isMoving = eased[key]!.value.advance(dtMs: ms) || isMoving }
+    for (id, clock) in clocks {
+      guard let before = clock.seconds else { continue }
+      let now = before + seconds
+      clocks[id]!.seconds = now < clock.length ? now : clock.repeats && clock.plays ? now.truncatingRemainder(dividingBy: clock.length) : nil
+      isMoving = true
+    }
     for panel in panels.values { isMoving = panel.motion.advance(dtMs: ms) || isMoving }
     let goesOn = isMoving || wasMoving
     wasMoving = isMoving

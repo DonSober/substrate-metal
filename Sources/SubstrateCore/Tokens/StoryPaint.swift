@@ -1,7 +1,7 @@
 import simd
 
 /// One colour or ink strength a story draws with.
-enum Paint {
+enum StoryPaint {
   /// A colour, opening into its sliders.
   case color(ColorToken)
   /// How strongly the ink (or white) shows, 0 to 1.

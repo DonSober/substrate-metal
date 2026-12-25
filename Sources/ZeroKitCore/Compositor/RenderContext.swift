@@ -1472,6 +1472,16 @@ public final class RenderContext {
 
     // MARK: - Primitives: Solid, Gradient, Liquid Glass, Sky Smoke, Analytical Shadow
 
+    /// Draws `body` in the light or the dark palette, whichever the rest of the window is in, like a dark page in a light app.
+    public func withAppearance(isLight: Bool, _ body: () -> Void) {
+        guard isLight != isLightMode else { return body() }
+        let outer = (isLightMode, palette)
+        isLightMode = isLight
+        palette = .resolved(isLight: isLight, reduceTransparency: reduceTransparency, increaseContrast: increaseContrast)
+        defer { (isLightMode, palette) = outer }
+        body()
+    }
+
     /// Temporarily overrides `increaseContrast` & `reduceTransparency` (and resolved `palette`) for a scoped sub-pass.
     public func withAccessibilityOverrides(increaseContrast: Bool, reduceTransparency: Bool, _ body: () -> Void) {
         let prevC = self.increaseContrast

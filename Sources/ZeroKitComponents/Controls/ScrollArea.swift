@@ -4,10 +4,10 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 extension Kit {
-  /// A clipped region that scrolls its content, with fading scrollbars.
+  /// A clipped region that scrolls its content, with fading scrollbars. Given a `width`, what fills is that wide and text breaks at it.
   public func scrollArea(_ id: String, height: CGFloat, width: CGFloat? = nil, label: String? = nil,
                          keepsState: Bool = false, _ content: @MainActor () -> KitBox) -> KitBox {
-    let inside = content()
+    let inside = width.map { content().fitted(to: $0) } ?? content()
     let control = keeper.scrollArea(id, label: label, staysKept: keepsState)
     return box(CGSize(width: width ?? inside.size.width, height: height)) { [self] ctx, frame in
       drawScrolling(ctx, control, in: frame, content: inside.size) { draw(inside, in: $0) }

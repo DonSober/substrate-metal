@@ -46,6 +46,7 @@ extension ControlKeeper {
   public typealias TooltipInstance = PrimitiveInstance<TooltipOptions, PopupState, TooltipApi, TooltipSlots>
   public typealias DialogInstance = PrimitiveInstance<DialogOptions, DialogState, DialogApi, DialogSlots>
   public typealias MenuInstance = PrimitiveInstance<MenuOptions, MenuState, MenuApi, MenuSlots>
+  public typealias ComboboxInstance = PrimitiveInstance<ComboboxOptions, ComboboxState, ComboboxApi, ComboboxSlots>
   public typealias SelectInstance = PrimitiveInstance<SelectOptions, SelectState, SelectApi, SelectSlots>
 
   /// A popup's `anchor` and focus rules are taken when it's made. The rest of its options may change.
@@ -111,6 +112,23 @@ extension ControlKeeper {
                             isMultiple: options.isMultiple, label: options.label, placeholder: options.placeholder,
                             isDisabled: options.isDisabled, isReadOnly: options.isReadOnly)
     return keep(id, ZeroKitUI.select, shape: shape, input: options, staysKept: staysKept) { latest in
+      var made = options
+      made.value = latest.control { $0.value }
+      made.query = latest.control { $0.query }
+      made.popup = latest.popup { $0.popup }
+      made.onHighlight = { latest.input.onHighlight?($0, $1) }
+      made.onLoadMore = { latest.input.onLoadMore?() }
+      return made
+    }
+  }
+
+  /// A field that filters a list as you type.
+  public func combobox(_ id: String, _ options: ComboboxOptions, staysKept: Bool = false) -> ComboboxInstance {
+    let shape = SelectShape(popup: PopupShape(options.popup), items: options.items, emptyItems: options.emptyItems, status: options.status,
+                            isControlled: options.value.isControlled,
+                            isMultiple: options.isMultiple, label: options.label, placeholder: options.placeholder,
+                            isDisabled: options.isDisabled, isReadOnly: options.isReadOnly)
+    return keep(id, ZeroKitUI.combobox, shape: shape, input: options, staysKept: staysKept) { latest in
       var made = options
       made.value = latest.control { $0.value }
       made.query = latest.control { $0.query }

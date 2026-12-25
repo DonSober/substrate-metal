@@ -47,7 +47,7 @@ final class ParagraphStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.Wrapping.all }
-  var paints: [Paint] { [.color(AppTokens.Palette.ink)] }
+  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink)] }
 
   func set(_ key: String, to value: Double) {
     switch key {

@@ -31,6 +31,7 @@ public enum Icon: Sendable {
     case .chevronDown: "ChevronDown"
     case .chevronLeft, .chevronRight: "ChevronLeft"
     case .newInvoice: "NewInvoice"
+    case .nav(.designSystem): "DesignSystem"
     case .nav(let item): item.label
     case .status(let tone):
       switch tone {
@@ -69,6 +70,7 @@ public enum Icon: Sendable {
       case .payments: 17.1152
       case .inbox, .clients, .bills: 17.6667
       case .invoices: 17.6671
+      case .designSystem: 17
       }
     case .status: 16
     case .more, .sortClear: 15

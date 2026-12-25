@@ -70,6 +70,8 @@ public struct Theme: Sendable {
   ]
   /// Whether trays, pills and what floats are flat or glass.
   public var finish: Finish = .flat
+  /// Light or dark, for all a kit draws, popups included. Nil: as the window is.
+  public var isLight: Bool?
   /// The dialog's button that does what can't be undone.
   public var confirmDanger = ButtonStyle(.kitDanger, hasHouse: true)
   /// Segments and tabs lie in one of these.

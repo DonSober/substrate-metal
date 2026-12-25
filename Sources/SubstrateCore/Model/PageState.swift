@@ -14,6 +14,8 @@ public struct PageState: Equatable, Sendable {
   public private(set) var layout: LayoutMode = .list
   /// The web starts on Home.
   public private(set) var activeNav: NavItem = .home
+  /// Not the component browser or the design system, which take the panel over.
+  public var showsInvoices: Bool { activeNav != .clients && activeNav != .designSystem }
   public private(set) var isSearchFocused = false
   /// The search field's text and selection. ZeroKit's text input edits it through `editSearch`.
   public private(set) var search = TextEditorState(text: "")
