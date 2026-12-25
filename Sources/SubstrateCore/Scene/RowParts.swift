@@ -8,7 +8,7 @@ enum RowParts {
   private typealias M = DocTableMetrics
 
   /// `.card-check`'s box. `fill`: 0 … 1 as its colour fades to the checked one
-  /// (`background-color 120ms`); the border and the tick change at once.
+  /// (`background-color 120ms`); the tick changes at once.
   static func checkbox(_ ctx: RenderContext, _ box: CGRect, isChecked: Bool, fill: Float, _ look: StateLook = StateLook(), opacity: Float = 1,
                        clip: CGRect? = nil) {
     guard opacity > 0 else { return }
@@ -19,15 +19,15 @@ enum RowParts {
 
   private static func drawCheckbox(_ ctx: RenderContext, _ box: CGRect, isChecked: Bool, fill: Float, _ look: StateLook,
                                    opacity: Float, clip: CGRect?) {
-    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: Theme.mix(Theme.unchecked, Theme.checked, fill),
-                border: isChecked ? Theme.checkedBorder : Theme.checkBorder, borderWidthPt: 1, opacity: opacity,
+    ctx.addRect(box, radiusPt: Float(M.checkboxRadius), fill: Theme.mix(Theme.color(.input.background.recessed), Theme.color(.input.background.recessed.selected), fill),
+                border: Theme.color(.input.border.subtle), borderWidthPt: 1, opacity: opacity,
                 clipPt: clip)
     Chrome.wash(ctx, box, radius: M.checkboxRadius, look, opacity: opacity, clip: clip)
     // The inset hairline sits inside the border.
-    ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.hairline,
+    ctx.addRect(box.insetBy(dx: 1, dy: 1), radiusPt: Float(M.checkboxRadius - 1), fill: .zero, border: Theme.color(.container.border.faint),
                 borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip)
     if isChecked {
-      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: Theme.tick, opacity: opacity, clip: clip)
+      ctx.draw(.check, center: CGPoint(x: box.midX, y: box.midY), color: Theme.color(.input.icon.primary.selected), opacity: opacity, clip: clip)
     }
   }
 
@@ -38,11 +38,11 @@ enum RowParts {
                                      device: ctx.atlas.device) {
       ctx.addIconSprite(rect, texture: texture, clipPt: clip, layer: .baseChrome)
     } else {
-      ctx.addRect(rect, radiusPt: radius, fill: Theme.avatarFill, clipPt: clip)
+      ctx.addRect(rect, radiusPt: radius, fill: Theme.color(.data.background.recessed), clipPt: clip)
     }
     let edge = Theme.hairlineWidth
     ctx.addRect(rect.insetBy(dx: CGFloat(-edge), dy: CGFloat(-edge)), radiusPt: radius + edge, fill: .zero,
-                border: Theme.avatarRing, borderWidthPt: edge, clipPt: clip)
+                border: Theme.color(.data.border.soft), borderWidthPt: edge, clipPt: clip)
   }
 
   /// The scale an avatar is painted at. Above 2x (the browser's canvas zoom) it is the next power of
@@ -60,20 +60,20 @@ enum RowParts {
   static func ring(_ ctx: RenderContext, center: CGPoint, fraction: Double, clip: CGRect? = nil) {
     // 6 pt in the web's 14 pt box.
     let radius = Float(M.ring / 2 - 1)
-    ctx.addArc(center: center, radiusPt: radius, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.ringTrack,
+    ctx.addArc(center: center, radiusPt: radius, startRad: 0, sweepRad: 2 * .pi, lineWidthPt: 2, color: Theme.color(.data.background.recessed),
                clipPt: clip)
     let share = Float(min(1, fraction))
     guard share * 100 >= 0.5 else { return }
     ctx.addArc(center: center, radiusPt: radius, startRad: -.pi / 2, sweepRad: 2 * .pi * share, lineWidthPt: 2,
-               color: Theme.overdue, clipPt: clip)
+               color: Theme.color(.data.icon.negative.primary), clipPt: clip)
   }
 
-  /// A status's icon and label ink: overdue and paid in their colours, the rest at 60% ink.
-  static func statusInk(_ tone: Doc.Tone) -> (SIMD4<Float>, Float) {
+  /// A status's colours: overdue and paid in their own, the rest quiet.
+  static func colors(_ tone: Doc.Tone) -> (text: SIMD4<Float>, icon: SIMD4<Float>) {
     switch tone {
-    case .due: (Theme.overdue, 1)
-    case .paid: (Theme.paid, 1)
-    default: (Theme.ink, AppTokens.Inks.statusQuiet.alpha)
+    case .due: (Theme.color(.data.text.negative.primary), Theme.color(.data.icon.negative.primary))
+    case .paid: (Theme.color(.data.text.positive.primary), Theme.color(.data.icon.positive.primary))
+    default: (Theme.color(.data.text.secondary), Theme.color(.data.icon.secondary))
     }
   }
 }

@@ -1,7 +1,7 @@
 import simd
 import ZeroKitCore
 
-/// Finds an app's colour by its name ("color.ink"), for glass that's linked to one. Nil for a name that's gone.
+/// Finds an app's colour by its name ("palette.black"), for glass that's linked to one. Nil for a name that's gone.
 public typealias NamedColors = @Sendable (_ name: String) -> ColorToken?
 
 /// One drop shadow under a piece of glass, as CSS states a `box-shadow`: offset and blur in points,
@@ -14,7 +14,7 @@ public struct GlassShadow: Codable, Equatable, Sendable {
   public var lightness: Float
   public var chroma: Float
   public var hue: Float
-  /// The named colour it's cast in ("color.ink"), looked up as it's drawn. The three numbers above
+  /// The named colour it's cast in ("palette.black"), looked up as it's drawn. The three numbers above
   /// are its own, used with no name or a name that's gone.
   public var color: String?
 
@@ -65,7 +65,7 @@ public struct GlassStyle: Codable, Equatable, Sendable {
   /// The smooth-minimum radius between faces drawn as one group (pt). Two shapes join once their
   /// gap is under half of this.
   public var merge: Float
-  /// The named colour its tint takes ("color.checked"). The tint's strength stays its own, and so do
+  /// The named colour its tint takes ("palette.blue"). The tint's strength stays its own, and so do
   /// its red, green and blue, used with no name or a name that's gone.
   public var tintColor: String?
 

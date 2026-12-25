@@ -100,7 +100,7 @@ final class DocTableTests: XCTestCase {
     XCTAssertEqual(tighter.shown.reduce(0) { $0 + tighter.widths[$1]! }, 480 - 30 - 44)
   }
 
-  func testRealTextFitsColumnsLikeTheWeb() throws {
+  func testRealTextFitsColumns() throws {
     let fonts = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("Sources/Substrate/Resources/Fonts")
@@ -116,8 +116,8 @@ final class DocTableTests: XCTestCase {
       let fit = try XCTUnwrap(TableTracks(content: DocTableMetrics.contentWidths(shown, measurer: atlas), available: 790))
       return DocColumn.allCases.map { fit.widths[$0] ?? 0 }
     }
-    // The `.doc-th` boxes, less the end headers' reach (32 before Client, 46 after Issued).
-    XCTAssertEqual(try tracks(groups[0]), [209, 130, 109, 136, 132])
-    XCTAssertEqual(try tracks(groups[1]), [205, 128, 120, 133, 130])
+    // The web's `.doc-th` boxes to within 3 pt: its text has letter spacing, and ours has none.
+    XCTAssertEqual(try tracks(groups[0]), [209, 130, 109, 137, 131])
+    XCTAssertEqual(try tracks(groups[1]), [206, 129, 121, 133, 127])
   }
 }

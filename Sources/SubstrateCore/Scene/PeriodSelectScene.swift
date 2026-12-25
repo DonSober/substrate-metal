@@ -75,9 +75,9 @@ struct PeriodSelectScene {
                   width: closedCaret.width, height: closedCaret.height)
   }
 
-  /// The trigger's ink at half opacity over the canvas, made opaque: the stroke's segments
+  /// The icon's colour laid over the canvas, made opaque: the stroke's segments
   /// overlap at the join, and a translucent colour would darken there.
-  private static var iconInk: SIMD4<Float> { Theme.mix(Theme.canvas, Theme.ink, Theme.labelInk.w * 0.5) }
+  private static var iconInk: SIMD4<Float> { Theme.mix(Theme.canvas, Theme.black, ColorRole.action.icon.secondary.alpha) }
 
   private func drawIcon(_ ctx: RenderContext, in slot: CGRect, layer: RenderLayer) {
     let t = motion.iconProgress
@@ -99,11 +99,11 @@ struct PeriodSelectScene {
     if index == motion.selected {
       // The closed pill's look, for as much of it as is left: its label is this one. One darkens as the
       // other lets go, so they add up.
-      ink = min(1, ink + (trigger.ink - AppTokens.Inks.pill.alpha) * closed)
+      ink = min(1, ink + (trigger.ink - ColorRole.action.text.primary.alpha) * closed)
       size += (trigger.size - 1) * closed
     }
     ctx.withScale(size, pivotPt: CGPoint(x: row.minX + closedPill.width / 2, y: row.midY)) {
-      Chrome.label(ctx, kind.title, x: row.minX + AppTokens.Pill.padding.cg, in: row, color: Theme.ink(ink), opacity: opacity, layer: layer)
+      Chrome.label(ctx, kind.title, x: row.minX + AppTokens.Pill.padding.cg, in: row, color: Theme.black(ink), opacity: opacity, layer: layer)
     }
   }
 

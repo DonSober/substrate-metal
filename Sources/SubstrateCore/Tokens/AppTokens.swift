@@ -14,27 +14,56 @@ public enum AppTokens {
       .appendingPathComponent("Resources/component-tokens.json")),
     bundled: Bundle.module.url(forResource: "component-tokens", withExtension: "json"))
 
-  /// The sizes several components share, or that belong to none, which Shape and space tunes.
+  /// The sizes components share. Every other size is its component's own, with no scale to fit: what's round it decides it.
+  public enum Size {
+    public static let sm = Token("size.sm", "Small control", 26, 16...42, help: "The height of the buttons inside a tray, and of the period list's rows.")
+    public static let md = Token("size.md", "Medium control", 28, 20...44, help: "The height of menu rows and Show more.")
+    public static let lg = Token("size.lg", "Large control", 32, 24...48,
+                                 help: "The height of the period bar's and the toolbar's controls. New invoice is 2 pt shorter.")
+    public static let icon = Token("size.icon", "Icon", 16, 10...28, help: "A status's icon, and a checkbox.")
+    public static let hairline = Token("size.hairline", "Hairline", 0.5, 0.1...2, step: 0.1, help: "How thick the thin lines round things are.")
+    public static let focusRing = Token("size.focusRing", "Focus ring", 1.5, 0.5...4, step: 0.5,
+                                        help: "How thick the ring round the control the keyboard is on is.")
+
+    public static let all: [Token] = [sm, md, lg, icon, hairline, focusRing]
+  }
+
+  /// How far, how small and how much later things move, beside the eight ways they do (`MotionToken`).
+  public enum Motion {
+    public static let stagger = Token("motion.stagger", "Stagger", 40, 0...200, step: 5, unit: "ms", help: "How long after one row the next starts to show.")
+    public static let distance = Token("motion.distance", "Distance", 12, 0...48, help: "How far things travel as they fade in and out.")
+    public static let enterScale = Token("motion.enterScale", "Enter size", 0.96, 0.5...1, step: 0.01, unit: "×",
+                                         help: "How small things are as they start to come in, and once they've gone.")
+    public static let pressScale = Token("motion.pressScale", "Press size", 0.94, 0.5...1, step: 0.01, unit: "×",
+                                         help: "How small what's on a button gets while it's pressed.")
+
+    public static let all: [Token] = [stagger, distance, enterScale, pressScale]
+  }
+
+  /// Text styles. `.tabular` is for figures that change in place, `.strong` for a title over its own text. A size or a weight that
+  /// measures into a layout (a column's width) moves it.
+  public enum Text {
+    public static let caption = TextToken("text.caption", "Caption", TextStyle(.medium, 11), help: "Under or beside something else: a row's second line, days, months, years.")
+    public static let label = TextToken("text.label", "Label", TextStyle(.medium, 12), help: "What names something: columns, headings, counts, keys.")
+    public static let body = TextToken("text.body", "Body", TextStyle(.medium, 13), help: "What's read and pressed: rows, menus, buttons, dates.")
+    public static let title = TextToken("text.title", "Title", TextStyle(.medium, 15), help: "Over a whole page or panel.")
+
+    static let all = [caption, label, body, title]
+  }
+
+  /// What belongs to no one component.
   public enum Page {
-    public static let controlHeight = Token("page.controlHeight", "Control height", 32, 24...48,
-                                    help: "The height of the period bar's and the toolbar's controls. New invoice is 2 pt shorter.")
-    public static let pillHeight = Token("page.pillHeight", "Pill height", 26, 16...42,
-                                    help: "The height of the buttons inside those controls, and of the period list's rows.")
     /// Half a control's height is as round as one gets, so the range stops there.
     public static let controlRadius = Token("page.controlRadius", "Control radius", 16, 0...16, step: 0.5,
                                     help: "The corner radius of the controls round their buttons, up to a full round end.")
     public static let panelRadius = Token("page.panelRadius", "Panel radius", 19, 0...48, step: 0.5,
                                     help: "The corner radius of the panel the page is in.")
-    public static let hairline = Token("page.hairlineWidth", "Hairline width", 0.5, 0.1...2, step: 0.1,
-                                    help: "How thick the thin lines round things are.")
     /// The rail's own story tunes this one.
     public static let railRadius = Token("page.railRadius", "Rail item radius", 10, 0...18, step: 0.5,
                                     help: "The corner radius behind the rail's current section, and one under the pointer.")
 
-    public static let focusWidth = Token("page.focusWidth", "Focus ring width", 1.5, 0.5...4, step: 0.5,
-                                    help: "How thick the ring round the control the keyboard is on is.")
 
-    public static let all: [Token] = [controlHeight, pillHeight, controlRadius, panelRadius, hairline, railRadius, focusWidth]
+    public static let all: [Token] = [controlRadius, panelRadius, railRadius]
   }
 
   /// The house round a row of elements (`ZeroKitStyle/Tray.swift`). It has no space between them: each brings its own.
@@ -75,12 +104,8 @@ public enum AppTokens {
                                     help: "The size of the ring showing the share paid.")
     public static let ringGap = Token("docRow.ringGap", "Ring gap", 7, 0...20,
                                     help: "The space between the ring and its text.")
-    public static let statusIcon = Token("docRow.statusIcon", "Status icon", 16, 10...28,
-                                    help: "The status icon's size.")
     public static let statusGap = Token("docRow.statusGap", "Status gap", 4, 0...16,
                                     help: "The space between the status icon and its text.")
-    public static let checkbox = Token("docRow.checkbox", "Checkbox", 16, 10...24,
-                                    help: "The checkbox's size.")
     public static let checkboxRadius = Token("docRow.checkboxRadius", "Checkbox radius", 5, 0...12, step: 0.5,
                                     help: "The checkbox's corner radius.")
     public static let moreInset = Token("docRow.moreInset", "Menu inset", 14, 0...32,
@@ -97,8 +122,8 @@ public enum AppTokens {
                                     help: "The corner radius of the row's menu button under the pointer.")
 
     public static let all: [Token] = [
-      height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusIcon, statusGap,
-      checkbox, checkboxRadius, moreInset, menuRadius, statusScale, letterStagger, letterSpread,
+      height, radius, primaryCentre, secondaryCentre, avatar, avatarGap, ring, ringGap, statusGap,
+      checkboxRadius, moreInset, menuRadius, statusScale, letterStagger, letterSpread,
     ]
     /// The row's own. The rest are its parts', each tuned in that part's story.
     static let own: [Token] = [
@@ -120,22 +145,10 @@ public enum AppTokens {
                                             help: "The space inside the Actions button's ends.")
     public static let bottomInset = Token("selectionBar.bottomInset", "Under the selection bar", 16, 0...48,
                                           help: "How far the bar floats above the page's bottom edge.")
-    public static let travel = Token("selectionBar.travel", "Travel", 12, 0...48,
-                                     help: "How far below its place the bar leaves to and comes back from.")
-    public static let awayScale = Token("selectionBar.awayScale", "Away size", 0.96, 0.5...1, step: 0.01, unit: "×",
-                                        help: "How small the bar is once it has left, and as it comes back.")
 
     public static let all: [Token] = [
-      height, padding, countPadding, gap, buttonHeight, buttonPadding, bottomInset, travel, awayScale,
+      height, padding, countPadding, gap, buttonHeight, buttonPadding, bottomInset,
     ]
-  }
-
-  /// The toolbar's search field (`.search-field`).
-  public enum SearchField {
-    public static let textSize = Token("searchField.textSize", "Text size", 12, 10...18, step: 0.5,
-                                       help: "The text's size.")
-
-    public static let all: [Token] = [textSize]
   }
 
   /// `PeriodSelectMetrics` (`playground/glass-select.tsx`).
@@ -145,14 +158,8 @@ public enum AppTokens {
     public static let rowGap = Token("periodSelect.rowGap", "Row gap", 2, 0...12, help: "The space between rows.")
     public static let checkInset = Token("periodSelect.checkInset", "Check inset", 5, 0...20,
                                          help: "How far the check sits from the row's end.")
-    public static let rowDrift = Token("periodSelect.rowDrift", "Row drift", 4, 0...24,
-                                       help: "How far rows travel as they fade in and out.")
-    public static let delay = Token("periodSelect.delay", "Row delay", 40, 0...300, step: 5, unit: "ms",
-                                    help: "How long after the select opens its rows start to show.")
-    public static let stagger = Token("periodSelect.stagger", "Stagger", 45, 0...200, step: 5, unit: "ms",
-                                      help: "How much later each row shows for every row it is from the picked one.")
 
-    public static let all: [Token] = [openWidth, rowGap, checkInset, rowDrift, delay, stagger]
+    public static let all: [Token] = [openWidth, rowGap, checkInset]
   }
 
   /// A menu's panel and rows (`MenuScene.style`): the filter menu, a row's menu and the ⌘ Actions palette.
@@ -160,7 +167,6 @@ public enum AppTokens {
     public static let minWidth = Token("menu.minWidth", "Least width", 140, 80...280,
                               help: "The narrowest a menu opens. It widens to fit its longest row.")
     public static let radius = Token("menu.radius", "Radius", 16, 4...28, step: 0.5, help: "The open panel's corner radius.")
-    public static let rowHeight = Token("menu.rowHeight", "Row height", 26, 20...44, help: "A row's height, and its pill's.")
     public static let rowGap = Token("menu.rowGap", "Row gap", 2, 0...12, help: "The space between rows.")
     public static let rowPadding = Token("menu.rowPadding", "Row padding", 10, 4...24,
                               help: "The space between a row's ends and its text.")
@@ -168,15 +174,12 @@ public enum AppTokens {
                               help: "The least space between a row's name and what's at its end.")
     public static let offset = Token("menu.offset", "Offset", 6, 0...24,
                               help: "How far a row's menu opens from its button.")
-    public static let drift = Token("menu.drift", "Row drift", 4, 0...24, help: "How far rows travel as they fade in and out.")
-    public static let stagger = Token("menu.stagger", "Stagger", 25, 0...120, unit: "ms",
-                              help: "How long after one row the next starts to show.")
     public static let veil = Token("menu.veil", "Veil", 0.6, 0...1, step: 0.05, unit: "",
                               help: "How much of the canvas colour lies behind the rows, so the page under the glass doesn't get in their way. 0 is the bare glass.")
 
-    public static let all: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, offset, drift, stagger, veil]
+    public static let all: [Token] = [minWidth, radius, rowGap, rowPadding, detailGap, offset, veil]
     /// Every menu's, tuned in FilterMenu; and the one that only a row's menu shows.
-    static let shared: [Token] = [minWidth, radius, rowHeight, rowGap, rowPadding, detailGap, drift, stagger, veil]
+    static let shared: [Token] = [minWidth, radius, rowGap, rowPadding, detailGap, veil]
     static let rowOnly: [Token] = [offset]
   }
 
@@ -196,10 +199,8 @@ public enum AppTokens {
     public static let padding = Token("filterChip.padding", "Padding", 6, 2...16, help: "The space inside a chip's ends.")
     public static let remove = Token("filterChip.remove", "Remove width", 15, 10...28, help: "The width of the chip's ×.")
     public static let labelInset = Token("filterChip.labelInset", "Label inset", 3, 0...12, help: "The space either side of the chip's name.")
-    public static let wash = Token("filterChip.wash", "Red wash", 0.06, 0...0.3, step: 0.01, unit: "",
-                              help: "How strong the red behind Clear all is.")
 
-    public static let all: [Token] = [padding, remove, labelInset, wash]
+    public static let all: [Token] = [padding, remove, labelInset]
   }
 
   /// The period bar (`period-bar.tsx`), around the select.
@@ -261,8 +262,6 @@ public enum AppTokens {
                               help: "The space between the card's edge and its rows.")
     public static let moreGap = Token("docTable.moreGap", "Show more gap", 3, 0...16,
                               help: "The space between the card and Show more.")
-    public static let moreHeight = Token("docTable.moreHeight", "Show more height", 28, 20...48,
-                              help: "The height of Show more and Show less.")
     public static let moreRadius = Token("docTable.moreRadius", "Show more radius", 12, 0...24, step: 0.5,
                               help: "The corner radius of Show more and Show less under the pointer.")
     public static let moreButtonGap = Token("docTable.moreButtonGap", "Button gap", 3, 0...16,
@@ -273,12 +272,10 @@ public enum AppTokens {
                               help: "How many rows Show more adds, and Show less takes away.")
     public static let stagger = Token("docTable.stagger", "Stagger", 200, 0...800, step: 10, unit: "ms",
                               help: "How long a full batch takes to start all its rows moving.")
-    public static let batchScale = Token("docTable.batchScale", "Hidden row size", 0.96, 0.5...1, step: 0.01, unit: "×",
-                              help: "How small a row is as it starts to come in, and once it has gone.")
     public static let foldScale = Token("docTable.foldScale", "Folded size", 0.98, 0.5...1, step: 0.01, unit: "×",
                               help: "How small the table gets as it folds away.")
 
-    public static let all: [Token] = [trayInset, trayRadius, cardRadius, cardPadding, moreGap, moreHeight, moreRadius, moreButtonGap, gapBelow, batch, stagger, batchScale, foldScale]
+    public static let all: [Token] = [trayInset, trayRadius, cardRadius, cardPadding, moreGap, moreRadius, moreButtonGap, gapBelow, batch, stagger, foldScale]
   }
 
   /// The heat map (`heatmap.tsx`).
@@ -325,137 +322,6 @@ public enum AppTokens {
     public static let all: [Token] = [radius, trackHeight, trackRadius, yearsHeight, brushOutsetX, brushOutsetY, brushRadius, heldStretch, swipeSpeed]
   }
 
-  /// Colours shared across the app. A change shows everywhere the colour is used.
-  public enum Palette {
-    public static let ink = ColorToken("color.ink", "Ink", 0.3092, 0, 0, exact: SIMD4(0.188, 0.188, 0.188, 1),
-                              help: "Text, icons, lines and quiet fills, at different strengths, across the whole app.")
-    public static let canvas = ColorToken("color.canvas", "Canvas", 0.9612, 0, 0, exact: SIMD4(0.949, 0.949, 0.949, 1),
-                              help: "The window's background.")
-    public static let overdue = ColorToken("color.overdue", "Overdue", 0.6667, 0.2243, 36.78,
-                              help: "Overdue invoices: their status, and the ring's paid share.")
-    public static let paid = ColorToken("color.paid", "Paid", 0.6446, 0.1994, 145.57, help: "The status of paid invoices.")
-    public static let checked = ColorToken("color.checked", "Checked", 0.669, 0.1837, 248.81, help: "A ticked checkbox.")
-    public static let selected = ColorToken("color.selected", "Selected row", 0.70945, 0.16712, 241.597, alpha: 0.05,
-                              help: "The fill over selected rows.")
-
-    public static let clear = ColorToken("color.clear", "Clear filters", 0.6322, 0.2542, 20.85,
-                              help: "Clear all filters under the pointer, and the wash behind it.")
-
-    public static let checkBorder = ColorToken("color.checkBorder", "Checkbox border", 0.64, 0, 0,
-                              exact: SIMD4(0.5489, 0.5489, 0.5489, 1), help: "The line round an unticked checkbox.")
-    public static let checkedBorder = ColorToken("color.checkedBorder", "Ticked border", 0.145, 0, 0,
-                              exact: SIMD4(0.0394, 0.0394, 0.0394, 1), help: "The line round a ticked checkbox.")
-    public static let tick = ColorToken("color.tick", "Tick", 1, 0, 0, exact: SIMD4(1, 1, 1, 1),
-                              help: "The mark in a ticked checkbox.")
-    public static let avatarStart = ColorToken("color.avatarStart", "Your avatar, low", 0.6341, 0.2016, 281.22,
-                              help: "The bottom-left of your avatar's gradient, at the rail's foot.")
-    public static let avatarEnd = ColorToken("color.avatarEnd", "Your avatar, high", 0.70942, 0.15754, 284.099,
-                              help: "The top-right of your avatar's gradient.")
-    public static let avatarFill = ColorToken("color.avatarFill", "Avatar backing", 0.9702, 0, 0,
-                              exact: SIMD4(0.9608, 0.9608, 0.9608, 1),
-                              help: "What a client's avatar shows while its picture isn't painted.")
-
-    public static let label = strength("color.label", "Label ink", 0.8, "How dark labels and titles are.")
-    public static let secondary = strength("color.secondary", "Secondary ink", 0.6, "How dark quieter text is: a row's second line, dates, counts.")
-    public static let muted = strength("color.muted", "Muted ink", 0.5, "How dark the quietest labels are: days, months, “to”.")
-    public static let faint = strength("color.faint", "Faint ink", 0.4, "How dark a heading's subtitle is.")
-    public static let hairline = strength("color.hairline", "Hairline", 0.12, max: 0.5, "How dark the thin lines round things are.")
-    public static let group = strength("color.group", "Group fill", 0.02, max: 0.2, "How dark the tray behind a group of buttons is.")
-    public static let tray = strength("color.tray", "Tray", 0.02, max: 0.2, "How dark the tray round a table is.")
-    public static let card = strength("color.card", "Card white", 0.2, "How white the card in a tray is.")
-    public static let stripe = strength("color.stripe", "Stripe", 0.02, max: 0.2, "How dark every second row is.")
-    public static let divider = strength("color.divider", "Divider", 0.1, max: 0.5, "How dark the lines between columns are.")
-    public static let unchecked = strength("color.unchecked", "Unticked fill", 0.06, max: 0.3, "How dark the inside of an unticked checkbox is.")
-    public static let avatarEdge = strength("color.avatarEdge", "Your avatar's edge", 0.2, max: 0.6, "How dark the line round your avatar is.")
-    public static let avatarRing = strength("color.avatarRing", "Avatar ring", 0.16, max: 0.6, "How dark the line round a client's avatar is.")
-
-    public static let ringTrack = strength("color.ringTrack", "Ring track", 0.1, max: 0.5, "How dark the ring behind the paid share is.")
-    public static let headingDivider = strength("color.headingDivider", "Heading divider", 0.2, "How dark the line between a heading's title and subtitle is.")
-
-    public static let focusRing = strength("color.focusRing", "Focus ring", 0.5, "How dark the ring round the control the keyboard is on is.")
-
-    static let colors = [ink, canvas, overdue, paid, checked, selected, clear, checkBorder, checkedBorder, tick,
-                         avatarStart, avatarEnd, avatarFill]
-    static let strengths = [label, secondary, muted, faint, hairline, group, tray, card, stripe, divider,
-                            unchecked, avatarEdge, avatarRing, ringTrack, headingDivider, focusRing]
-    /// The strengths of white; the rest are ink's.
-    static let whites = [card]
-  }
-
-  /// Colours only the heat map and its timeline use.
-  public enum HeatPalette {
-    public static let quiet = ColorToken("heatmap.quiet", "Quietest day", 0.88226, 0.06206, 228.403,
-                              help: "The day with the least activity. Days between take a colour in between.")
-    public static let busy = ColorToken("heatmap.busy", "Busiest day", 0.7392, 0.1576, 235.34,
-                              help: "The day with the most activity.")
-    public static let empty = strength("heatmap.empty", "Empty day", 0.04, max: 0.3, "How dark a day with no activity is.")
-    public static let edge = strength("heatmap.edge", "Day edge", 0.12, max: 0.5, "How dark the thin line round each day is.")
-    public static let outline = strength("heatmap.outline", "Hover outline", 0.31, "How dark the line round the day under the pointer is.")
-    public static let hatch = strength("heatmap.hatch", "Future hatch", 0.12, max: 0.5, "How dark the stripes over days still to come are.")
-
-    public static let brush = ColorToken("timeline.brush", "Brush", 0.9769, 0.0153, 222.68,
-                              help: "The brush's fill. It darkens what's under it.")
-    public static let brushEdge = ColorToken("timeline.brushEdge", "Brush edge", 0.73689, 0.15821, 235.851,
-                              help: "The brush's edge and its stripes.")
-    public static let brushHatch = strength("timeline.brushHatch", "Brush stripes", 0.12, max: 0.6, "How strong the brush's stripes are.")
-    public static let tick = strength("timeline.tick", "Ticks", 0.12, max: 0.5, "How dark the lines marking quarters are.")
-    public static let year = strength("timeline.year", "Year ink", 0.5, "How dark the years are.")
-    public static let currentYear = strength("timeline.currentYear", "Shown year ink", 0.75, "How dark the years the map shows are.")
-
-    static let colors = [quiet, busy, brush, brushEdge]
-    static let strengths = [empty, edge, outline, hatch, brushHatch, tick, year, currentYear]
-  }
-
-  /// How strongly the ink (or white) shows.
-  private static func strength(_ name: String, _ label: String, _ fallback: Double, max: Double = 1, _ help: String) -> Token {
-    Token(name, label, fallback, 0...max, step: 0.01, unit: "", help: help)
-  }
-
-  /// Text styles. Sizes and weights that measure into a layout (a column's width) move it.
-  public enum Text {
-    public static let primary = TextToken("text.primary", "Row text", TextStyle(.medium, 13),
-                              help: "A row's first line: the client, the amount and the date.")
-    public static let secondary = TextToken("text.secondary", "Row second line", TextStyle(.medium, 11),
-                              help: "The items under the amount.")
-    public static let number = TextToken("text.number", "Row number and note", TextStyle(.medium, 11, tracking: 0.12),
-                              help: "The invoice number under the client, and the note under the date.")
-    public static let inline = TextToken("text.inline", "Row status", TextStyle(.medium, 13, tabular: true),
-                              help: "The paid share and the status, on one line.")
-    public static let header = TextToken("text.header", "Column name", TextStyle(.medium, 12, tracking: 0.24),
-                              help: "The names over the columns.")
-    public static let section = TextToken("text.section", "Heading", TextStyle(.medium, 12, tracking: 0.24),
-                              help: "A table's title and subtitle.")
-    public static let range = TextToken("text.range", "Heading dates", TextStyle(.medium, 12, tracking: 0.24, tabular: true),
-                              help: "The dates at a heading's right.")
-    public static let more = TextToken("text.more", "Show more", TextStyle(.medium, 13, tracking: 0.12),
-                              help: "Show more and Show less.")
-    public static let bar = TextToken("text.bar", "Period bar", TextStyle(.medium, 13, tracking: 0.12, tabular: true),
-                              help: "The unit, its list and the dates.")
-    public static let count = TextToken("text.count", "Selected count", TextStyle(.medium, 12, tracking: 0.12, tabular: true),
-                              help: "“3 selected” in the selection bar.")
-    public static let action = TextToken("text.action", "Selection button", TextStyle(.medium, 12, tracking: 0.12),
-                              help: "The selection bar's Actions button.")
-    public static let menu = TextToken("text.menu", "Menu row", TextStyle(.medium, 13, tracking: 0.12),
-                              help: "The rows of the filter menu, a row's menu and the ⌘ Actions palette.")
-    public static let menuDetail = TextToken("text.menuDetail", "Menu row's end", TextStyle(.medium, 12, tracking: 0.12, tabular: true),
-                              help: "The count or key at a menu row's end.")
-    public static let menuHeading = TextToken("text.menuHeading", "Menu heading", TextStyle(.medium, 11, tracking: 0.12),
-                              help: "The names over groups of rows in the ⌘ Actions palette.")
-    public static let chip = TextToken("text.chip", "Filter chip", TextStyle(.medium, 13, tracking: 0.12),
-                              help: "The name on a filter chip.")
-    public static let mapLabel = TextToken("text.mapLabel", "Days and months", TextStyle(.medium, 11, tracking: 11 * 0.022),
-                              help: "The letters beside the heat map and the months above it.")
-    public static let year = TextToken("text.year", "Years", TextStyle(.medium, 11, tracking: 0.24),
-                              help: "The years under the timeline.")
-    public static let tipTitle = TextToken("text.tipTitle", "Tooltip title", TextStyle(.semibold, 12), help: "The day in the tooltip.")
-    public static let tipLabel = TextToken("text.tipLabel", "Tooltip label", TextStyle(.book, 12), help: "What happened that day.")
-    public static let tipValue = TextToken("text.tipValue", "Tooltip value", TextStyle(.medium, 12, tabular: true),
-                              help: "The amounts in the tooltip.")
-
-    static let all = [primary, secondary, number, inline, header, section, range, more, bar, count, action, menu, menuDetail, menuHeading, chip, mapLabel, year,
-                      tipTitle, tipLabel, tipValue]
-  }
-
   /// What good wrapping (`TextWrap.pretty`) weighs when it breaks a paragraph into lines: how far its spacing may give, then
   /// what each thing worth avoiding costs. The built-in values are ZeroKit's (`RagSettings`).
   public enum Wrapping {
@@ -490,77 +356,19 @@ public enum AppTokens {
     }
   }
 
-  /// The inks a piece of text or an icon can be drawn in, and which each takes. A swap stores the
-  /// strength's name.
-  public enum Inks {
-    public static let choices: [InkChoice] = [
-      InkChoice(token: "color.ink", label: "Ink", strength: nil),
-      InkChoice(token: Palette.label.name, label: "Label", strength: Palette.label),
-      InkChoice(token: Palette.secondary.name, label: "Secondary", strength: Palette.secondary),
-      InkChoice(token: Palette.muted.name, label: "Muted", strength: Palette.muted),
-      InkChoice(token: Palette.faint.name, label: "Faint", strength: Palette.faint),
-    ]
-
-    static let set = InkSet(Palette.ink, choices)
-
-    public static let statusQuiet = use("statusIcon.quiet", "Quiet statuses", Palette.secondary,
-      "The icon and label of a status that isn't overdue or paid.")
-    public static let rowFirst = use("docRow.first", "First line", nil, "A row's first line: client, amount and date.")
-    public static let rowSecond = use("docRow.second", "Second line", Palette.secondary, "A row's second line.")
-    public static let rowPaid = use("docRow.paid", "Paid share", Palette.secondary, "The share paid, beside its ring.")
-    public static let barCount = use("selectionBar.count", "Count", Palette.secondary, "“3 selected”.")
-    public static let barButton = use("selectionBar.button", "Buttons", Palette.label, "The bar's buttons and their icons.")
-    public static let pill = use("pill.content", "On a pill", Palette.label, "The text or icon on a pill: the unit and its list, the dates, the arrows, the layout picked and the filter button.")
-    public static let quiet = use("pill.quiet", "Quiet", Palette.muted, "An icon with no pill of its own: the layouts not picked, and the + after the chips.")
-    public static let word = use("tray.word", "Word", Palette.muted, "A word between pills, like “to”.")
-    public static let headingTitle = use("sectionHeader.title", "Title", Palette.label, "A table's title.")
-    public static let headingSubtitle = use("sectionHeader.subtitle", "Subtitle", Palette.faint, "The heading's subtitle.")
-    public static let headingDates = use("sectionHeader.dates", "Dates", Palette.secondary, "The dates at the heading's right.")
-    public static let menuRow = use("filterMenu.row", "Rows", Palette.label, "A menu row's name.")
-    public static let menuRowEnd = use("filterMenu.rowEnd", "Row ends", Palette.muted, "The count or key at a menu row's end.")
-    public static let menuButton = use("filterMenu.button", "Button name", Palette.muted, "The filter button's name in the open menu.")
-    public static let chipName = use("filterChip.name", "Name", Palette.secondary, "The name on a filter chip.")
-    public static let chipClear = use("filterChip.clear", "Clear all", Palette.muted, "The Clear all button's ×, at rest.")
-    public static let commandsHeading = use("commands.heading", "Headings", Palette.muted, "The names over groups of rows.")
-    public static let mapLabels = use("heatmap.labels", "Days and months", Palette.muted, "The letters beside the map and the months above it.")
-    public static let tipNames = use("heatmap.tipNames", "Tooltip names", Palette.secondary, "What happened, in the tooltip.")
-    public static let tipAmounts = use("heatmap.tipAmounts", "Tooltip amounts", nil, "The amounts in the tooltip.")
-    public static let tableMore = use("docTable.more", "Show more", Palette.secondary, "Show more and Show less.")
-
-    // Icons at rest. What each takes in its other states is its `StateStyle`'s.
-    public static let railIcon = use("rail.icon", "Rail icons", Palette.muted, "The rail's sections, but for the current one.")
-    public static let rowMore = use("docRow.more", "Menu button", Palette.muted, "The “…” at a row's end.")
-    public static let chipRemove = use("filterChip.remove", "×", Palette.faint, "The × on a filter chip.")
-    public static let searchIcon = use("searchField.icon", "Icon", Palette.muted, "The magnifying glass.")
-    public static let moreChevron = use("docTable.moreChevron", "Show more arrow", Palette.muted, "The arrow beside Show more and Show less.")
-
-    static let all = [statusQuiet, rowFirst, rowSecond, rowPaid, barCount, barButton, pill, quiet, word,
-                      headingTitle, headingSubtitle, headingDates, menuRow, menuRowEnd, menuButton,
-                      chipName, chipClear, commandsHeading, mapLabels, tipNames, tipAmounts, tableMore,
-                      railIcon, rowMore, chipRemove, searchIcon, moreChevron]
-
-    private static func use(_ name: String, _ label: String, _ strength: Token?, _ help: String) -> InkUse {
-      InkUse(name: name, label: label, fallback: strength?.name ?? "color.ink", in: set, help: help)
-    }
-  }
-
-  static let sizes: [Token] = Page.all + DocRow.all + SelectionBar.all + SearchField.all + PeriodSelect.all
+  /// What components share, each with a page of its own in the playground.
+  static let shared = Size.all + Motion.all
+  static let sizes: [Token] = shared + Page.all + DocRow.all + SelectionBar.all + PeriodSelect.all
     + Menu.all + Commands.all + FilterChip.all
     + PeriodBar.all + Tray.all + Pill.all + SectionHeader.all + TableHeader.all + DocTable.all + Heatmap.all + Timeline.all
-  private static let colors: [Token] = (Palette.colors + HeatPalette.colors).flatMap(\.parts)
-    + Palette.strengths + HeatPalette.strengths
 
-  public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts) + Wrapping.all + States.all.flatMap(\.tokens)
+  public static let all: [Token] = sizes + Palette.all.hues.flatMap(\.parts) + Text.all.flatMap(\.parts) + Wrapping.all + States.all.flatMap(\.tokens)
 
   /// Every value the app tunes and saves: its own, and those of the kit's components, which no story is the home of.
   static let saved: [Token] = all + KitTokens.all
 
-  /// The named colours and the strengths of ink and white, which Color edits.
-  static let namedColors = Palette.colors + HeatPalette.colors
-  static let strengths = Palette.strengths + HeatPalette.strengths
-
   static func color(named name: String?) -> ColorToken? {
     guard let name else { return nil }
-    return namedColors.first { $0.name == name }
+    return Palette.all.hues.first { $0.name == name }
   }
 }

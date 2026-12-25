@@ -2,6 +2,7 @@ import CoreGraphics
 import ZeroKitMotion
 import ZeroKitComponents
 import ZeroKitCore
+import ZeroKitStyle
 
 /// A menu story's state and motion: the app's own `PageState` and `Menus`, so presses and keys mean
 /// what they do on the page.
@@ -102,9 +103,7 @@ private final class MenuControl {
   }
 }
 
-private let menuPaints: [StoryPaint] = [
-  .color(AppTokens.Palette.ink), .strength(AppTokens.Palette.label), .strength(AppTokens.Palette.muted),
-]
+private let menuColors: [ColorRole] = [.action.text.primary, .action.text.primary.hover, .action.text.tertiary, .overlay.background.base, .overlay.border.faint]
 private let menuMotions = [AppMotion.menuMorph, AppMotion.menuFollow, AppMotion.menuPillFade, AppMotion.menuRowIn, AppMotion.menuFade]
 
 /// The toolbar's filter bar, as the filter stories show it.
@@ -129,8 +128,7 @@ final class FilterMenuStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: MenuControl
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.tray, .pill, .menuPanel, .menuHighlight],
-                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd, AppTokens.Inks.menuButton])
+  let swaps = Swaps(glass: [.tray, .pill, .menuPanel, .menuHighlight])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -145,10 +143,10 @@ final class FilterMenuStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.Menu.shared }
+  var tokens: [Token] { AppTokens.Menu.shared + [AppTokens.Size.md, AppTokens.Motion.distance, AppTokens.Motion.stagger] }
   var parts: [String] { ["tray", "filterChip"] }
-  var paints: [StoryPaint] { menuPaints }
-  var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
+  var colors: [ColorRole] { menuColors }
+  var styles: [TextToken] { [AppTokens.Text.body, AppTokens.Text.label] }
   /// Not the pill fade: its pill rests on the button's row rather than fading out.
   var motions: [MotionPreset] { menuMotions.filter { $0 != AppMotion.menuPillFade } + [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
@@ -199,8 +197,7 @@ final class FilterChipStory: ComponentStory {
   private let env: StoryEnvironment
   private let control: MenuControl
   private var backdrop = StoryBackdrop.canvas
-  let swaps = Swaps(glass: [.tray, .pill],
-                    inks: [AppTokens.Inks.chipName, AppTokens.Inks.chipClear, AppTokens.Inks.chipRemove])
+  let swaps = Swaps(glass: [.tray, .pill])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -224,11 +221,11 @@ final class FilterChipStory: ComponentStory {
   func prepare(for style: StateStyle) {
     if control.state.statuses.isEmpty { set("chips", to: 3) }
   }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [.color(P.ink), .color(P.clear), .strength(P.secondary), .strength(P.muted), .strength(P.faint), .strength(P.hairline), .strength(P.group)]
+  var colors: [ColorRole] {
+    [.action.text.secondary, .action.icon.secondary, .action.icon.tertiary, .action.icon.negative.primary,
+     .action.background.negative]
   }
-  var styles: [TextToken] { [AppTokens.Text.chip] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] { [AppMotion.filterReshape, AppMotion.filterFade, AppMotion.hoverFade, AppMotion.pressFade] }
 
   /// Chips coming and going.
@@ -297,8 +294,8 @@ final class RowMenuStory: ComponentStory {
   var stateSources: [ControlStates] { [control.buttons.states] }
   func prepare(for style: StateStyle) { set("open", to: 1) }
   var parts: [String] { ["filterMenu", "docRow"] }
-  var paints: [StoryPaint] { menuPaints }
-  var styles: [TextToken] { [AppTokens.Text.menu] }
+  var colors: [ColorRole] { menuColors }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] { menuMotions }
   func demo(_ transition: String) -> [DemoStep] { control.demo(transition, menu ?? .row(0, "")) }
   var note: String? { control.last }
@@ -342,8 +339,7 @@ final class CommandsStory: ComponentStory {
   private var bar = SelectionBarMotion()
   private var layout: SelectionBarLayout?
   private var backdrop = StoryBackdrop.invoices
-  let swaps = Swaps(glass: [.selectionBar, .pill, .menuPanel, .menuHighlight],
-                    inks: [AppTokens.Inks.commandsHeading])
+  let swaps = Swaps(glass: [.selectionBar, .pill, .menuPanel, .menuHighlight])
   /// × and Clear selection leave the bar where it is (on a view's canvas, which is there
   /// to look at it).
   var keepsSelection: Bool {
@@ -375,8 +371,8 @@ final class CommandsStory: ComponentStory {
 
   var tokens: [Token] { AppTokens.Commands.all }
   var parts: [String] { ["filterMenu", "selectionBar"] }
-  var paints: [StoryPaint] { menuPaints }
-  var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail, AppTokens.Text.menuHeading] }
+  var colors: [ColorRole] { menuColors }
+  var styles: [TextToken] { [AppTokens.Text.body, AppTokens.Text.label, AppTokens.Text.caption] }
   var motions: [MotionPreset] { menuMotions + [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
     let ids = [HitID.selectionActions, HitID.selectionAgent, HitID.selectionClear]
@@ -432,10 +428,9 @@ final class CommandsStory: ComponentStory {
 /// A row's menu on its own, held open: the canvas's look at a menu panel and its highlight.
 @MainActor
 final class MenuPiece: ComponentStory {
-  var styles: [TextToken] { [AppTokens.Text.menu, AppTokens.Text.menuDetail] }
+  var styles: [TextToken] { [AppTokens.Text.body, AppTokens.Text.label] }
   let info = StoryInfo(id: "menuPiece", name: "Menu", tier: .component, description: "A row's menu, held open.")
-  let swaps = Swaps(glass: [.menuPanel, .menuHighlight],
-                    inks: [AppTokens.Inks.menuRow, AppTokens.Inks.menuRowEnd])
+  let swaps = Swaps(glass: [.menuPanel, .menuHighlight])
   private let env: StoryEnvironment
   private let control: MenuControl
   /// Held open; off, something else opens and closes it.
@@ -450,7 +445,7 @@ final class MenuPiece: ComponentStory {
   private var doc: Doc? { env.docs.first { $0.status == .unpaid } }
 
   var controls: [StoryControl] { [] }
-  var paints: [StoryPaint] { menuPaints }
+  var colors: [ColorRole] { menuColors }
 
   var isOpen: Bool { control.state.menu != nil }
   func setOpen(_ open: Bool) {

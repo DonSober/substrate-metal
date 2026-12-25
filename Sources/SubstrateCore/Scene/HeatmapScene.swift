@@ -7,18 +7,11 @@ import ZeroKitCore
 /// The heat map's colours (`heatmap.tsx` `HEAT_RANGE`, `EMPTY_FILL`), mixed in OKLCH as CSS's
 /// `color-mix(in oklch, …)` does, then shown in Display P3.
 enum HeatColors {
-  /// A day with no activity: ink at 4%.
-  static var empty: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.empty.value)) }
-  /// `.hm-cell`'s inset hairline: ink at 12%. A hovered tile's outline: ink at 31%.
-  static var edge: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.edge.value)) }
-  static var outline: SIMD4<Float> { Theme.ink(Float(AppTokens.HeatPalette.outline.value)) }
-
-  /// From the quietest day's colour, `oklch(88.226% 0.06206 228.403)`, to the busiest's,
-  /// `oklch(73.92% 0.1576 235.34)`.
+  /// From the quietest day's colour to the busiest's, or a day with nothing in it.
   static func fill(_ heat: Double?) -> SIMD4<Float> {
-    guard let t = heat else { return empty }
+    guard let t = heat else { return Theme.color(.chart.background.recessed) }
     func parts(_ c: ColorToken) -> (l: Double, c: Double, h: Double) { (c.l.value, c.c.value, c.h.value) }
-    let quiet = parts(AppTokens.HeatPalette.quiet), busy = parts(AppTokens.HeatPalette.busy)
+    let quiet = parts(ColorRole.chart.background.low.swatch.hue), busy = parts(ColorRole.chart.background.high.swatch.hue)
     // The busiest colour at t, the quietest at 1 − t; hues the short way round.
     let l = quiet.l + (busy.l - quiet.l) * t
     let c = quiet.c + (busy.c - quiet.c) * t
@@ -111,10 +104,9 @@ extension Heatmap {
   static let tipGap: CGFloat = 6
   static let tipTitleGap: CGFloat = 2
   static let tipColumnGap: CGFloat = 12
-  /// `.chart-tooltip`: 450 12px; the title 600, values 500 tabular.
-  static var tipTitle: TextStyle { AppTokens.Text.tipTitle.value }
-  static var tipLabel: TextStyle { AppTokens.Text.tipLabel.value }
-  static var tipValue: TextStyle { AppTokens.Text.tipValue.value }
+  static var tipTitle: TextStyle { AppTokens.Text.label.strong.value }
+  static var tipLabel: TextStyle { AppTokens.Text.label.value }
+  static var tipValue: TextStyle { AppTokens.Text.label.tabular.value }
 
   func draw(in ctx: RenderContext) {
     guard body.union(timeline.box).intersects(panel) || hover.tipIndex != nil else { return }
@@ -149,7 +141,7 @@ extension Heatmap {
       let width = style.width(text, measurer)
       ctx.drawText(text, xPt: Float(toPx(body.minX + (13 - width) / 2)),
                    yPt: Float(style.top(centringCapsOn: midY, scale: scale)), role: style.role, sizePt: style.size,
-                   color: AppTokens.Inks.mapLabels.color, features: style.features)
+                   color: Theme.color(.chart.text.secondary), features: style.features)
     }
   }
 
@@ -178,7 +170,7 @@ extension Heatmap {
         let left = viewport.minX + trackX + x
         guard left + width > viewport.minX, left < viewport.maxX else { continue }
         ctx.drawText(month.label, xPt: Float(toPx(left)), yPt: Float(top), role: style.role, sizePt: style.size,
-                     color: AppTokens.Inks.mapLabels.color, features: style.features)
+                     color: Theme.color(.chart.text.secondary), features: style.features)
       }
     }
   }
@@ -187,7 +179,7 @@ extension Heatmap {
     let first = Int((-trackX / geometry.week).rounded(.down)) - 1
     let device = ctx.atlas.device
     let hatch = self.hatch.texture(size: CGSize(width: geometry.cell, height: geometry.cell), radius: geometry.radius,
-                                   color: Theme.ink(Float(AppTokens.HeatPalette.hatch.value)), scale: paintScale(ctx), device: device)
+                                   color: Theme.color(.chart.border.subtle), scale: paintScale(ctx), device: device)
     let scaled = Set(hover.scaled)
     // Moving, the viewport cuts the columns sliding in and out; at rest only whole columns show,
     // so a hovered tile at either end can grow past the edge.
@@ -196,7 +188,7 @@ extension Heatmap {
       : panel
     let radius = Float(geometry.radius)
     func draw(_ i: Int, _ rect: CGRect) {
-      ctx.addRect(rect, radiusPt: radius, fill: fills[i], border: HeatColors.edge, borderWidthPt: Theme.hairlineWidth)
+      ctx.addRect(rect, radiusPt: radius, fill: fills[i], border: Theme.color(.chart.border.subtle), borderWidthPt: Theme.hairlineWidth)
       if strip.days[i].offset > 0, let hatch {
         ctx.addIconSprite(rect, texture: hatch, layer: .baseChrome)
       }
@@ -219,7 +211,7 @@ extension Heatmap {
           if i == hover.index {
             // `outline`: just outside the tile.
             let ring = rect.insetBy(dx: -Theme.hairlineLength, dy: -Theme.hairlineLength)
-            ctx.addRect(ring, radiusPt: radius + Theme.hairlineWidth, fill: .zero, border: HeatColors.outline,
+            ctx.addRect(ring, radiusPt: radius + Theme.hairlineWidth, fill: .zero, border: Theme.color(.chart.border.subtle.hover),
                         borderWidthPt: Theme.hairlineWidth)
           }
           draw(i, rect)
@@ -292,23 +284,23 @@ extension Heatmap {
                    role: style.role, sizePt: style.size, color: color, layer: layer, features: style.features)
     }
     ctx.withOpacity(opacity) {
-      ctx.withScale(Float(0.97 + 0.03 * raise), pivotPt: CGPoint(x: box.midX, y: box.minY)) {
+      ctx.withScale(Float(AppTokens.Motion.enterScale.value + (1 - AppTokens.Motion.enterScale.value) * raise), pivotPt: CGPoint(x: box.midX, y: box.minY)) {
         // Liquid Glass background, on the glass layer so it refracts the tiles and other chrome
         // beneath it; the text above is on `.overlay`.
         Chrome.glass(ctx, box, radius: Self.tipRadius, style: GlassSurface.heatmapTooltip.style)
         var y = box.minY + pad.height
-        text(title, Self.tipTitle, x: box.minX + pad.width, y: y, color: Theme.ink)
+        text(title, Self.tipTitle, x: box.minX + pad.width, y: y, color: Theme.color(.data.text.primary))
         y += Self.tipLine + Self.tipTitleGap
         guard !rows.isEmpty else {
           y += Self.tipGap
-          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: AppTokens.Inks.tipNames.color)
+          text("No activity", Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.color(.data.text.secondary))
           return
         }
         for (label, value) in rows {
           y += Self.tipGap
-          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: AppTokens.Inks.tipNames.color)
+          text(label, Self.tipLabel, x: box.minX + pad.width, y: y, color: Theme.color(.data.text.secondary))
           text(value, Self.tipValue, x: box.maxX - pad.width - Self.tipValue.width(value, measurer), y: y,
-               color: AppTokens.Inks.tipAmounts.color)
+               color: Theme.color(.data.text.primary))
           y += Self.tipLine
         }
       }

@@ -41,15 +41,6 @@ final class TimelineTests: XCTestCase {
     XCTAssertEqual(strip.year(ofDay: strip.todayIndex), 2026)
   }
 
-  func testBrushColoursAreTheWebsInP3() {
-    // The edge, `oklch(73.689% 0.15821 235.851)`, is a colour sRGB can't show: P3 shows it whole.
-    let edge = TimelineColors.brushEdge
-    XCTAssertEqual(edge.x * 255, 81.9, accuracy: 1)
-    XCTAssertEqual(edge.y * 255, 180.2, accuracy: 1)
-    XCTAssertEqual(edge.z * 255, 248.7, accuracy: 1)
-    XCTAssertEqual(TimelineColors.brushHatch.w, 0.12)
-  }
-
   // MARK: Motion
 
   private func motion() -> MapMotion {

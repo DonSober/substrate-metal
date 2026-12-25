@@ -6,46 +6,23 @@ import ZeroKitStyle
 
 /// The playground's categories, in its sidebar's order.
 enum CatalogGroup: String, CaseIterable {
-  case colors, type, spacing, sizes, radius, glass, motion, icons, primitives, components
+  case colors, type, sizes, glass, motion, icons, primitives, components
 
-  static let foundations: [CatalogGroup] = [.colors, .type, .spacing, .sizes, .radius, .glass, .motion, .icons]
+  static let foundations: [CatalogGroup] = [.colors, .type, .sizes, .glass, .motion, .icons]
   static let parts: [CatalogGroup] = [.primitives, .components]
 
   var name: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 
   var about: String {
     switch self {
-    case .colors: "Every color, and how strongly ink and white show in each place."
+    case .colors: "The palette, and every place a color is used, by what it's for."
     case .type: "Every text style, and how paragraphs break into lines."
-    case .spacing: "The space between things, and between an edge and what's in it."
-    case .sizes: "How tall and wide things are, and how many are shown."
-    case .radius: "Every corner."
+    case .sizes: "The sizes things share. A component's own are on its page."
     case .glass: "The named glass styles, and what each piece of glass is drawn in."
     case .motion: "The eight ways things move, the transitions that follow them, and how far and how late things go."
     case .icons: "Every icon the app draws."
     case .primitives: "ZeroKit's ready-made controls."
     case .components: "What the app is made of."
-    }
-  }
-
-  /// The one a token is in, by its unit and its name.
-  init(_ token: Token) {
-    let name = token.name, last = name.split(separator: ".").last.map { $0.lowercased() } ?? ""
-    func has(_ words: [String]) -> Bool { words.contains { last.contains($0) } }
-    if name.hasPrefix("wrap.") || last == "textsize" {
-      self = .type
-    } else if ["ms", "×"].contains(token.unit) || has(["stagger", "spread", "drift", "travel"]) {
-      self = .motion
-    } else if token.unit.isEmpty {
-      self = .colors
-    } else if token.unit != "pt" {
-      self = .sizes
-    } else if has(["radius"]) {
-      self = .radius
-    } else if has(["gap", "inset", "outset", "padding", "offset", "centre"]) {
-      self = .spacing
-    } else {
-      self = .sizes
     }
   }
 }
@@ -54,7 +31,7 @@ enum CatalogGroup: String, CaseIterable {
 @MainActor
 struct CatalogItem {
   enum Kind {
-    case color(ColorToken), strength(Token), text(TextToken), size(Token)
+    case color(ColorToken), role(ColorRole), text(TextToken), size(Token)
     case motion(MotionPreset), icon(CatalogIcon), glass(String)
     case primitive(Primitive), story(any ComponentStory)
   }
@@ -63,9 +40,7 @@ struct CatalogItem {
   let name: String
   let group: CatalogGroup
   /// What it's listed under.
-  fileprivate(set) var heading: String
-  /// The component a size belongs to.
-  fileprivate(set) var owner: String?
+  let heading: String
   /// What it's for.
   let about: String
   let kind: Kind
@@ -74,11 +49,17 @@ struct CatalogItem {
     (self.kind, self.id, self.name, self.group, self.heading, self.about) = (kind, id, name, group, heading, about)
   }
 
+  /// Its name where no heading says which group it's in.
+  var title: String {
+    if case .role(let role) = kind { return String(role.name.dropFirst("color.".count)) }
+    return name
+  }
+
   /// What it is now, in a few characters.
   var value: String {
     switch kind {
     case .color(let color): Self.hex(color.value)
-    case .strength(let token): "\(Int((token.value * 100).rounded()))%"
+    case .role(let role): role.swatch.label
     case .text(let style): style.summary
     case .size(let token): token.formatted(token.value).replacingOccurrences(of: ".0 ", with: " ")
     case .motion(let preset): Self.timing(preset)
@@ -98,9 +79,6 @@ struct CatalogItem {
       }
     }
   }
-
-  /// Its value, after the component it belongs to if it isn't listed under it.
-  func detail(namesOwner: Bool) -> String { owner.map { namesOwner && $0 != name ? "\($0) · \(value)" : value } ?? value }
 
   /// "0.25 s", "0.18 s, bounce 0.25", or what it follows.
   private static func timing(_ preset: MotionPreset) -> String {
@@ -127,13 +105,14 @@ struct CatalogItem {
     func ids(_ tokens: [Token]) -> [String] { tokens.map { "token.\($0.name)" } }
     return switch kind {
     case .color(let color): ids(color.parts)
-    case .strength(let token), .size(let token): ids([token])
+    case .role(let role): ["use.\(role.name)"]
+    case .size(let token): ids([token])
     case .text(let style): ids(style.parts)
     case .motion(let preset): ["motion.\(preset.name)"]
     case .icon, .glass: []
     case .primitive(let primitive): ids(primitive.sizes + primitive.states.flatMap(\.tokens))
     case .story(let story):
-      ids(story.tokens + story.states.flatMap(\.tokens)) + story.swaps.inks.map { "use.\($0.name)" } + story.swaps.glass.map { "surface.\($0.rawValue)" }
+      ids(story.tokens + story.states.flatMap(\.tokens)) + story.colors.map { "use.\($0.name)" } + story.swaps.glass.map { "surface.\($0.rawValue)" }
     }
   }
 }
@@ -170,7 +149,7 @@ final class Catalog {
   func found(_ typed: String) -> [CatalogItem] {
     let words = typed.lowercased().split(whereSeparator: \.isWhitespace)
     return items.filter { item in
-      var all = "\(item.name) \(item.id) \(item.heading) \(item.owner ?? "") \(item.value)"
+      var all = "\(item.name) \(item.id) \(item.heading) \(item.value)"
       if case .story(let story) = item.kind { all += " \(story.info.name) " + story.info.covers.joined(separator: " ") }
       all = all.lowercased()
       return words.allSatisfy(all.contains)
@@ -182,8 +161,8 @@ final class Catalog {
   /// What it can be seen at work in, the best to see it in first.
   func users(of item: CatalogItem) -> [CatalogItem] {
     switch item.kind {
-    case .color(let color): stories { $0.paints.contains { $0.name == color.name } }
-    case .strength(let token): stories { $0.paints.contains { $0.name == token.name } || $0.swaps.inks.contains { $0.picked == token.name } }
+    case .color(let color): stories { $0.colors.contains { $0.swatch.hue.name == color.name } }
+    case .role(let role): stories { $0.colors.contains(role) }
     case .text(let style): stories { $0.styles.contains { $0.name == style.name } } + primitives { $0.texts.contains { $0.name == style.name } }
     case .size(let token): stories { $0.tokens.contains(token) } + primitives { $0.sizes.contains(token) }
     case .motion(let preset): shelf.players(of: preset).compactMap { self.item(for: $0.story) }
@@ -201,43 +180,28 @@ final class Catalog {
 
   private static let tiers: [StoryTier: String] = [.primitive: "Small parts", .component: "Components", .composite: "Made of components"]
 
-  private static let colors: [CatalogItem] = {
-    typealias P = AppTokens.Palette
-    typealias H = AppTokens.HeatPalette
-    @MainActor func colors(_ all: [ColorToken], _ heading: String) -> [CatalogItem] {
-      all.map { CatalogItem(.color($0), id: "colors/\($0.name)", name: $0.label, in: .colors, under: heading, about: $0.help) }
+  private static let colors = AppTokens.Palette.all.hues.map {
+    CatalogItem(.color($0), id: "colors/\($0.name)", name: $0.label, in: .colors, under: "Palette", about: $0.help)
+  } + ColorRole.groups.flatMap { group in
+    group.roles.map {
+      // Its heading says which group it's in.
+      CatalogItem(.role($0), id: "colors/\($0.name)", name: $0.name.split(separator: ".").dropFirst(2).joined(separator: "."), in: .colors, under: group.name, about: $0.help)
     }
-    @MainActor func strengths(_ all: [Token], _ heading: String) -> [CatalogItem] {
-      all.map { CatalogItem(.strength($0), id: "colors/\($0.name)", name: $0.label, in: .colors, under: heading, about: $0.help) }
-    }
-    return colors(P.colors, "Colors") + colors(H.colors, "Heat map") + strengths(P.strengths, "Ink and white, by strength") + strengths(H.strengths, "Heat map ink")
-  }()
+  }
 
   private static let texts: [CatalogItem] = [("The app", AppTokens.Text.all), ("Kit controls", KitTokens.texts)].flatMap { heading, styles in
     styles.map { CatalogItem(.text($0), id: "type/\($0.name)", name: $0.label, in: .type, under: heading, about: $0.help) }
   }
 
-  /// Every other token, each under the component it belongs to.
+  /// What components share, what paragraphs wrap by, and any other no component has on its page.
   private static func sizes(_ shelf: StoryShelf) -> [CatalogItem] {
-    let owners = Dictionary(shelf.listed.flatMap { story in story.tokens.map { ($0.name, story.info.name.asWords) } }) { first, _ in first }
-    let all = AppTokens.sizes.map { ($0, owners[$0.name] ?? "Page") } + AppTokens.Wrapping.all.map { ($0, "Line breaks") }
-      + KitTokens.sizes.map { ($0, "Kit controls") }
-    let items = all.map { token, heading in
-      let group = CatalogGroup(token)
-      var item = CatalogItem(.size(token), id: "\(group.rawValue)/\(token.name)", name: token.label, in: group, under: heading, about: token.help)
-      item.owner = heading
-      return item
+    func items(_ tokens: [Token], in group: CatalogGroup, under heading: String) -> [CatalogItem] {
+      tokens.map { CatalogItem(.size($0), id: "\(group.rawValue)/\($0.name)", name: $0.label, in: group, under: heading, about: $0.help) }
     }
-    // A component's are together, wherever its story is listed. One with only a few has no heading to itself.
-    return CatalogGroup.allCases.flatMap { group in
-      let own = items.filter { $0.group == group }
-      let byOwner = own.map(\.heading).uniqued.map { heading in own.filter { $0.heading == heading } }
-      return byOwner.filter { $0.count > 2 }.flatMap(\.self) + byOwner.filter { $0.count <= 2 }.flatMap(\.self).map { item in
-        var item = item
-        item.heading = "Others"
-        return item
-      }
-    }
+    let owned = Set(shelf.listed.flatMap(\.tokens) + AppTokens.shared)
+    return items(AppTokens.Wrapping.all.filter { !owned.contains($0) }, in: .type, under: "Line breaks")
+      + items(AppTokens.Size.all, in: .sizes, under: "Shared") + items(AppTokens.sizes.filter { !owned.contains($0) }, in: .sizes, under: "The page")
+      + items(AppTokens.Motion.all, in: .motion, under: "How far and how late")
   }
 
   private static let motions: [CatalogItem] = MotionToken.all.map {
@@ -277,10 +241,10 @@ final class Catalog {
         for token in style.tokens { names[token.name] = "\(story.info.name.asWords) · \(style.title(of: token))" }
       }
     }
-    for color in AppTokens.namedColors {
+    for token in AppTokens.shared { names[token.name] = token.label }
+    for color in AppTokens.Palette.all.hues {
       for part in color.parts { names[part.name] = "\(color.label) · \(part.label)" }
     }
-    for strength in AppTokens.strengths { names[strength.name] = "\(strength.label) · Strength" }
     for style in AppTokens.Text.all + KitTokens.texts {
       for part in style.parts { names[part.name] = "\(style.label) · \(part.label)" }
     }

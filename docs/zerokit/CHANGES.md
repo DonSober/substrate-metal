@@ -377,3 +377,7 @@ blur on small groups.
 102. **`ElementTree`** has what a kit drew in its last frame, once `kit.tree` is set. `kit.box` takes `as`, `look` and `part` to say what it is there.
 103. **`StyleLibrary.saved` and `save(to:)`**, to tell what isn't saved yet, and `style.written(…)`, what the code says under a change. `StyleValue` is
     `Equatable`. `States.named` lists the states with their names. A popup's durations can be made of two `MotionPreset`s from outside the kit.
+104. **`Palette`, `Swatch` and `ColorRole`** replace `InkSet`, `InkChoice` and `InkUse`. A palette is some hues, each at the strengths an app has.
+    A role takes one, with others for `hover` and `selected`, and `TokenLibrary.set(_:to:)` changes which. A `StateStyle`'s ink is `.role(…)`, was `.use(…)`.
+105. **A state's value can be a `Token` or a `ColorRole`** (`StateValue`), followed until it's tuned. `StateStyle.with(ink:)` is the same style
+    with another ink at rest, for an icon beside a word. `TextToken` has `.strong` and `.tabular`, and no letter spacing to tune.

@@ -76,8 +76,8 @@ struct DocTableScene {
     case .table: draw(in: ctx)
     case .sectionHeader: drawLabel(ctx)
     case .columnHeader:
-      ctx.addRect(frame.headerRow.insetBy(dx: -M.trayInset, dy: -M.trayInset), radiusPt: Float(M.trayRadius), fill: Theme.tray,
-                  border: Theme.hairline, borderWidthPt: Theme.hairlineWidth, clipPt: clip)
+      ctx.addRect(frame.headerRow.insetBy(dx: -M.trayInset, dy: -M.trayInset), radiusPt: Float(M.trayRadius), fill: Theme.color(.container.background.recessed),
+                  border: Theme.color(.container.border.faint), borderWidthPt: Theme.hairlineWidth, clipPt: clip)
       drawHeader(ctx, layout.tracks(from: frame.tracksX))
     }
   }
@@ -85,9 +85,9 @@ struct DocTableScene {
   func draw(in ctx: RenderContext) {
     guard frame.tray.maxY > clip.minY, frame.top < clip.maxY else { return }
     drawLabel(ctx)
-    ctx.addRect(frame.tray, radiusPt: Float(M.trayRadius), fill: Theme.tray, border: Theme.hairline,
+    ctx.addRect(frame.tray, radiusPt: Float(M.trayRadius), fill: Theme.color(.container.background.recessed), border: Theme.color(.container.border.faint),
                 borderWidthPt: Theme.hairlineWidth, clipPt: clip)
-    ctx.addRect(frame.card, radiusPt: Float(M.cardRadius), fill: Theme.card, border: Theme.hairline,
+    ctx.addRect(frame.card, radiusPt: Float(M.cardRadius), fill: Theme.color(.container.background.raised), border: Theme.color(.container.border.subtle),
                 borderWidthPt: Theme.hairlineWidth, clipPt: clip)
     let columns = layout.tracks(from: frame.tracksX)
     drawHeader(ctx, columns)
@@ -145,12 +145,12 @@ struct DocTableScene {
     // Laid out for the new texts from the first frame, as the row cells are.
     var x = frame.label.minX + M.labelInset
     let titleWidth = width(label.title, M.sectionTitle)
-    show(.title, at: x, end: x + titleWidth, color: AppTokens.Inks.headingTitle.color)
+    show(.title, at: x, end: x + titleWidth, color: Theme.color(.heading.text.primary))
     x += titleWidth + M.titleGap
-    text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.headingDivider)
+    text(ctx, "|", M.sectionTitle, x: x, capsOn: capsY, color: Theme.color(.heading.border.soft))
     x += width("|", M.sectionTitle) + M.titleGap
-    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: AppTokens.Inks.headingSubtitle.color)
-    // `DateRange`, right-aligned: the dates at 60% ink, "to" at 40%, each snapped. Dates on their
+    show(.subtitle, at: x, end: x + width(label.subtitle, M.sectionTitle), color: Theme.color(.heading.text.tertiary))
+    // `DateRange`, right-aligned, each part snapped. Dates on their
     // way out keep the old layout.
     let rangeParts: [SectionLabel.Part] = [.start, .to, .end]
     var texts = rangeParts.map { label.text($0) }
@@ -159,7 +159,7 @@ struct DocTableScene {
     let widths = texts.map { width($0, M.dateRange) }
     var rx = frame.label.maxX - M.labelInset - widths.reduce(0, +) - M.titleGap * CGFloat(rangeParts.count - 1)
     for (part, w) in zip(rangeParts, widths) {
-      show(part, at: rx, end: rx + w, color: part == .to ? Theme.faintInk : AppTokens.Inks.headingDates.color)
+      show(part, at: rx, end: rx + w, color: part == .to ? Theme.color(.heading.text.tertiary) : Theme.color(.heading.text.secondary))
       rx += w + M.titleGap
     }
   }
@@ -181,7 +181,7 @@ struct DocTableScene {
                               isLast: Bool) {
     let label = column.title
     let labelWidth = snapWidth(M.header.width(label, ctx.atlas))
-    let ink = Theme.ink(controls?.states.held[AppTokens.States.headerLabel.id].map {
+    let ink = Theme.black(controls?.states.held[AppTokens.States.headerLabel.id].map {
       Float(AppTokens.States.headerLabel.settled(.ink, in: $0).value)
     } ?? header.labelInk(column))
     let pad = M.headerPadding(column)
@@ -203,7 +203,7 @@ struct DocTableScene {
     ctx.drawText(label, xPt: Float(labelX), yPt: Float(style.top(lineTop: top + (M.headerRowHeight - 12) / 2, lineHeight: 12, scale: CGFloat(ctx.scale))),
                  role: style.role, sizePt: style.size, color: ink, clipPt: clip, features: style.features)
     if column != .client {
-      ctx.addRect(CGRect(x: minX, y: top + M.dividerTop, width: 1, height: M.dividerHeight), fill: Theme.divider,
+      ctx.addRect(CGRect(x: minX, y: top + M.dividerTop, width: 1, height: M.dividerHeight), fill: Theme.color(.data.border.subtle),
                   opacity: header.dividerOpacity(column), clipPt: clip)
     }
     if let key = column.sortKey {
@@ -228,18 +228,18 @@ struct DocTableScene {
     let row = frame.headerRow
     let rect = CGRect(x: row.minX + f.x, y: row.minY, width: f.width, height: M.headerRowHeight)
     let start = Float(f.startRadius), end = Float(f.endRadius)
-    ctx.addRect(rect, radiusPt: max(start, end), fill: Theme.headerTabFill(tab.fillProgress), border: Theme.hairline,
+    ctx.addRect(rect, radiusPt: max(start, end), fill: Theme.headerTabFill(tab.fillProgress), border: Theme.color(.container.border.faint),
                 borderWidthPt: Theme.hairlineWidth, opacity: tab.opacity, clipPt: clip,
                 cornerRadiiPt: SIMD4(start, end, end, start))
   }
 
   /// The clearing line's dust, following the glyph's box, over everything and outside every clip
-  /// (the web draws it on a fixed canvas over the page). Specks are the ink the line was.
+  /// (the web draws it on a fixed canvas over the page). Specks are as black as the line was.
   private func drawDust(_ ctx: RenderContext, _ dust: Dust, center: CGPoint) {
     let size = dust.size
     dust.forEachSpeck { p, opacity in
       ctx.addRect(CGRect(x: center.x + p.x - size / 2, y: center.y + p.y - size / 2, width: size, height: size),
-                  fill: Theme.ink, opacity: opacity, layer: .overlay)
+                  fill: Theme.black, opacity: opacity, layer: .overlay)
     }
   }
 
@@ -248,7 +248,7 @@ struct DocTableScene {
   private func drawGlyph(_ ctx: RenderContext, _ g: HeaderMotion.GlyphMotion, clearInk: Float, box: CGRect) {
     let shown = Float(g.shown.value)
     guard shown > 0 else { return }
-    ctx.addRect(box, radiusPt: Float(AppTokens.TableHeader.glyphRadius.value), fill: Theme.ink(0.05), border: Theme.ink(0.05), borderWidthPt: Theme.hairlineWidth,
+    ctx.addRect(box, radiusPt: Float(AppTokens.TableHeader.glyphRadius.value), fill: Theme.color(.action.background.recessed), border: Theme.color(.container.border.faint), borderWidthPt: Theme.hairlineWidth,
                 opacity: shown, clipPt: clip)
     let center = CGPoint(x: box.midX, y: box.midY)
     let fade = Float(g.clearFade.value), scale = Float(g.clearScale.value)
@@ -260,11 +260,11 @@ struct DocTableScene {
     let arrowScale = 1 - 0.5 * scale, clearScale = 0.5 + 0.5 * scale
     ctx.withRigidBody(offsetPt: .zero, pivotPt: center, angleRad: Float(g.turn.value) * .pi) {
       ctx.drawSymbol(Icon.sortArrow.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                     pointSize: Icon.sortArrow.size, drawScale: arrowScale * size, color: Theme.ink(Float(g.arrowInk.value)),
+                     pointSize: Icon.sortArrow.size, drawScale: arrowScale * size, color: Theme.black(Float(g.arrowInk.value)),
                      opacity: shown * (1 - fade), clipPt: clip, blurPt: blur * fade * arrowScale)
     }
     ctx.drawSymbol(Icon.sortClear.symbolName, centerXPt: Float(center.x), centerYPt: Float(center.y),
-                   pointSize: Icon.sortClear.size, drawScale: clearScale * size, color: Theme.ink, opacity: shown * fade * clearInk,
+                   pointSize: Icon.sortClear.size, drawScale: clearScale * size, color: Theme.black, opacity: shown * fade * clearInk,
                    clipPt: clip, blurPt: blur * (1 - fade) * clearScale)
   }
 
@@ -289,7 +289,7 @@ struct DocTableScene {
     // The hovered row drops its stripe, so the hover fill is never stacked on one; once anything
     // is selected every row does, and the selection fills carry the table.
     if stripe, shown < 1 {
-      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.stripe, opacity: 1 - shown, clipPt: clip)
+      ctx.addRect(row, radiusPt: Float(M.rowRadius), fill: Theme.color(.data.background.base), opacity: 1 - shown, clipPt: clip)
     }
     // While selecting, a press anywhere on the row toggles it.
     if rowStates.isSelecting {
@@ -310,30 +310,28 @@ struct DocTableScene {
           RowParts.avatar(ctx, avatars, doc.clientId, in: avatar, clip: clip)
           let textX = avatar.maxX + M.avatarGap
           let room = minX + width - pad - textX
-          cell(.name, x: textX, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color, maxWidth: room)
-          text(ctx, doc.number, M.secondaryTracked, x: textX, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
+          cell(.name, x: textX, capsOn: primaryY, color: Theme.color(.data.text.primary), maxWidth: room)
+          text(ctx, doc.number, M.secondary, x: textX, capsOn: secondaryY, color: Theme.color(.data.text.secondary))
         case .amount:
-          cell(.amount, x: x, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color)
-          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
+          cell(.amount, x: x, capsOn: primaryY, color: Theme.color(.data.text.primary))
+          text(ctx, doc.cells.items, M.secondary, x: x, capsOn: secondaryY, color: Theme.color(.data.text.secondary))
         case .paid:
           RowParts.ring(ctx, center: CGPoint(x: x + M.ring / 2, y: midY), fraction: morph?.ring.value ?? doc.paidFraction,
                         clip: clip)
-          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: AppTokens.Inks.rowPaid.color)
+          cell(.paid, x: x + M.ring + M.ringGap, capsOn: midY, color: Theme.color(.data.text.secondary))
         case .status:
           // The label takes the new tone's colour at once; the icon swaps on its own.
-          let (color, opacity) = RowParts.statusInk(doc.tone)
           let iconTone = morph?.tone ?? doc.tone
-          let (iconColor, iconOpacity) = RowParts.statusInk(iconTone)
           let icon = Icon.status(iconTone)
           _ = ctx.drawSymbol(icon.symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(midY), pointSize: M.statusIcon,
-                         drawScale: Float(morph?.statusScale.value ?? 1), color: iconColor,
-                         opacity: iconOpacity * Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
-          cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: color * SIMD4(1, 1, 1, opacity))
+                         drawScale: Float(morph?.statusScale.value ?? 1), color: RowParts.colors(iconTone).icon,
+                         opacity: Float(morph?.statusOpacity.value ?? 1), clipPt: clip)
+          cell(.status, x: x + M.statusIcon + M.statusGap, capsOn: midY, color: RowParts.colors(doc.tone).text)
         case .issued:
           let right = minX + width - pad
-          let note = M.secondaryTracked.width(doc.cells.note, ctx.atlas)
-          cell(.issued, x: right, capsOn: primaryY, color: AppTokens.Inks.rowFirst.color)
-          text(ctx, doc.cells.note, M.secondaryTracked, x: right - note, capsOn: secondaryY, color: AppTokens.Inks.rowSecond.color)
+          let note = M.secondary.width(doc.cells.note, ctx.atlas)
+          cell(.issued, x: right, capsOn: primaryY, color: Theme.color(.data.text.primary))
+          text(ctx, doc.cells.note, M.secondary, x: right - note, capsOn: secondaryY, color: Theme.color(.data.text.secondary))
         }
       }
     }
@@ -369,7 +367,7 @@ struct DocTableScene {
 
   private func drawHoverFill(_ ctx: RenderContext, _ rect: CGRect, _ alpha: Float) {
     ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.rowHover, opacity: alpha, clipPt: clip)
-    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: .zero, border: Theme.rowHoverEdge,
+    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: .zero, border: Theme.color(.container.border.faint),
                 borderWidthPt: Theme.hairlineWidth, opacity: alpha, clipPt: clip)
   }
 
@@ -383,7 +381,7 @@ struct DocTableScene {
   }
 
   private func drawSelectionFill(_ ctx: RenderContext, _ rect: CGRect) {
-    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.selectedTint, clipPt: clip)
+    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.color(.data.background.base.selected), clipPt: clip)
     Chrome.wash(ctx, rect, radius: M.rowRadius, AppTokens.States.row.look(PartState(isOn: true)), clip: clip)
   }
 
@@ -451,22 +449,22 @@ struct DocTableScene {
       // `.doc-more:hover`: a white wash inside a hairline.
       let style = AppTokens.States.more, state = controls?.state(style, button.id) ?? .rest, look = style.look(state)
       if look.white > 0 || state.hover > 0 {
-        var edge = Theme.hairline
+        var edge = Theme.color(.container.border.faint)
         edge.w *= max(state.hover, state.press)
         ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.white(look.white), border: edge,
                     borderWidthPt: Theme.hairlineWidth, clipPt: clip)
       }
-      if look.shade > 0 { ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.ink(look.shade), clipPt: clip) }
+      if look.shade > 0 { ctx.addRect(box, radiusPt: Float(M.moreRadius), fill: Theme.black(look.shade), clipPt: clip) }
       let textWidth = M.more.width(button.label, ctx.atlas)
       let labelBox = textWidth + 2 * M.moreLabelPadding
       let start = box.midX - (labelBox + M.moreChevron) / 2
-      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.ink(look.ink))
+      text(ctx, button.label, M.more, x: start + M.moreLabelPadding, capsOn: box.midY, color: Theme.black(look.ink))
       // "Show less" points up (`scaleY(-1)`).
       let chevron = Icon.chevronDownSmall.symbolName + (button.up ? Icon.turnedSuffix : "")
       ctx.drawSymbol(chevron, centerXPt: Float(start + labelBox + M.moreChevron / 2), centerYPt: Float(box.midY),
-                     pointSize: Icon.chevronDownSmall.size, color: Theme.ink,
+                     pointSize: Icon.chevronDownSmall.size, color: Theme.black,
                      // As much darker than its own ink as the label is.
-                     opacity: min(1, max(0, AppTokens.Inks.moreChevron.alpha + look.ink - Float(style.rest(.ink)))), clipPt: clip)
+                     opacity: min(1, max(0, ColorRole.action.icon.secondary.alpha + look.ink - Float(style.rest(.ink)))), clipPt: clip)
       controls?.button(ctx, id: button.id, frame: box, label: button.label, clip: clip)
     }
   }

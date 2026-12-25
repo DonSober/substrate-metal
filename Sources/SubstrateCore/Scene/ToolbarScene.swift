@@ -55,7 +55,7 @@ struct ToolbarScene {
   nonisolated static func viewToggle(selected: LayoutMode, indicatorPosition: CGFloat) -> Tray {
     let icons: [LayoutMode: Icon] = [.list: .list, .grid: .grid, .timeline: .timeline]
     return Tray(LayoutMode.allCases.map { mode in
-      .pill(icons[mode] ?? .list, id: HitID.layout(mode), style: mode == selected ? AppTokens.States.pill : AppTokens.States.quiet,
+      .pill(icons[mode] ?? .list, id: HitID.layout(mode), style: mode == selected ? AppTokens.States.pillIcon : AppTokens.States.unpicked,
             isRaised: false)
     }, slide: indicatorPosition)
   }

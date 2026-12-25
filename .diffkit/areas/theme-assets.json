@@ -1,7 +1,7 @@
 {
   "name": "Look and theme",
   "tagline": "Colours, icons, fonts and avatars",
-  "summary": "The app's visual language: colours converted from the web's OKLCH palette, the shared chrome surfaces, icons, bundled Geist fonts and painted client avatars.",
+  "summary": "The app's visual language: a small palette and the named colours made from it, the shared chrome surfaces, icons, bundled Geist fonts and painted client avatars.",
   "paths": [
     "Sources/SubstrateCore/Scene/Theme.swift",
     "Sources/SubstrateCore/Scene/Appearance.swift",
@@ -15,7 +15,7 @@
     {
       "kind": "client",
       "label": "Theme colours",
-      "note": "Ink, hairlines, washes and fills come from the web palette."
+      "note": "Everything is drawn in a colour named for what it's for, which takes a value from the palette."
     },
     {
       "kind": "client",
@@ -31,7 +31,7 @@
   "features": [
     {
       "name": "Colour palette",
-      "summary": "The web's colours and ink strengths, as Display P3."
+      "summary": "Black and white at set strengths and a few hues, in Display P3."
     },
     {
       "name": "Chrome surfaces",

@@ -9,10 +9,10 @@ extension Tray.Kind {
 
   /// In the page's bars.
   static let standard = Tray.Kind(
-    "standard", height: AppTokens.Page.controlHeight.cg, padding: AppTokens.Tray.padding.cg,
-    pillHeight: AppTokens.Page.pillHeight.cg, pillPadding: AppTokens.Pill.padding.cg, gap: AppTokens.Pill.gap.cg,
-    wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: AppTokens.Inks.word.alpha, text: PeriodBarMetrics.text,
-    style: AppTokens.States.pill, ink: { _ in Theme.ink }, wash: { _ in Chrome.washColors },
+    "standard", height: AppTokens.Size.lg.cg, padding: AppTokens.Tray.padding.cg,
+    pillHeight: AppTokens.Size.sm.cg, pillPadding: AppTokens.Pill.padding.cg, gap: AppTokens.Pill.gap.cg,
+    wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: ColorRole.action.text.tertiary.alpha, text: PeriodBarMetrics.text,
+    style: AppTokens.States.pill, ink: { _ in Theme.black }, wash: { _ in Chrome.washColors },
     tray: { drawing, frame in
       switch drawing.finish {
       case .flat: Chrome.tray(drawing.ctx, frame, opacity: drawing.opacity, layer: drawing.layer)
@@ -33,11 +33,13 @@ extension Tray.Kind {
   static let floating = Tray.Kind(
     "floating", height: AppTokens.SelectionBar.height.cg, padding: AppTokens.SelectionBar.padding.cg,
     pillHeight: AppTokens.SelectionBar.buttonHeight.cg, pillPadding: AppTokens.SelectionBar.buttonPadding.cg,
-    gap: AppTokens.SelectionBar.gap.cg, wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: AppTokens.Inks.word.alpha,
-    text: PeriodBarMetrics.text, style: AppTokens.States.pill, ink: { _ in Theme.ink }, wash: { _ in Chrome.washColors },
+    gap: AppTokens.SelectionBar.gap.cg, wordPadding: AppTokens.Tray.wordPadding.cg, wordInk: ColorRole.action.text.tertiary.alpha,
+    text: PeriodBarMetrics.text, style: AppTokens.States.pill, ink: { _ in Theme.black }, wash: { _ in Chrome.washColors },
     tray: { drawing, frame in
       switch drawing.finish {
-      case .flat: lift(drawing, frame, [(0, 3, 2, 0.04), (0, 1, 0.5, 0.04)], fill: (0.6, 0.8), edge: 0.8009, opacity: drawing.opacity)
+      case .flat:
+        lift(drawing, frame, [(0, 3, 2), (0, 1, 0.5)], shadow: .overlay.shadow.raised, fill: (AppTokens.Palette.white(60).color, Theme.color(.overlay.background.raised)),
+             opacity: drawing.opacity)
       case .glass:
         Chrome.glass(drawing.ctx, frame, radius: frame.height / 2, style: GlassSurface.selectionBar.style, opacity: drawing.opacity,
                      layer: drawing.glass)
@@ -47,25 +49,26 @@ extension Tray.Kind {
       switch drawing.finish {
       case .flat:
         for pill in pills {
-          lift(drawing, pill.frame, [(0, 1, 0.5, 0.02), (1, 3, 2, 0.02)], fill: (0.4, 0.6), edge: 0.7880, opacity: drawing.opacity * pill.opacity)
+          lift(drawing, pill.frame, [(0, 1, 0.5), (1, 3, 2)], shadow: .action.shadow.raised,
+               fill: (AppTokens.Palette.white(40).color, AppTokens.Palette.white(60).color), opacity: drawing.opacity * pill.opacity)
         }
       case .glass: glassPills(drawing, pills)
       }
     })
 
-  /// Ink, with white on it: New invoice.
+  /// Black, with white on it: New invoice.
   static let dark = Tray.Kind(
-    "dark", height: AppTokens.Page.controlHeight.cg - 2, padding: 2, pillHeight: AppTokens.Page.pillHeight.cg,
+    "dark", height: AppTokens.Size.lg.cg - 2, padding: 2, pillHeight: AppTokens.Size.sm.cg,
     pillPadding: AppTokens.Pill.padding.cg, gap: AppTokens.Pill.gap.cg, wordPadding: AppTokens.Tray.wordPadding.cg,
-    wordInk: AppTokens.Inks.word.alpha, text: PeriodBarMetrics.text, style: AppTokens.States.pill, isAlwaysFlat: true,
-    ink: { _ in Theme.white }, wash: { _ in Chrome.washColors },
+    wordInk: ColorRole.action.text.tertiary.alpha, text: PeriodBarMetrics.text, style: AppTokens.States.pill, isAlwaysFlat: true,
+    ink: { _ in Theme.color(.action.icon.inverse) }, wash: { _ in Chrome.washColors },
     tray: { drawing, frame in
-      drawing.ctx.addRect(frame, radiusPt: Float(min(PeriodBarMetrics.trayRadius, frame.height / 2)), fill: Theme.darkTray,
-                          fillBottom: Theme.darkTrayFoot, gradientAxis: 0, opacity: drawing.opacity, layer: drawing.layer)
+      drawing.ctx.addRect(frame, radiusPt: Float(min(PeriodBarMetrics.trayRadius, frame.height / 2)), fill: Theme.color(.action.background.inverse),
+                          opacity: drawing.opacity, layer: drawing.layer)
     },
     pills: { drawing, pills in
       for pill in pills {
-        drawing.ctx.addRect(pill.frame, radiusPt: Float(pill.frame.height / 2), fill: Theme.darkPill,
+        drawing.ctx.addRect(pill.frame, radiusPt: Float(pill.frame.height / 2), fill: AppTokens.Palette.white(5).color,
                             opacity: drawing.opacity * pill.opacity, layer: drawing.layer)
       }
     })
@@ -76,25 +79,17 @@ extension Tray.Kind {
                        layer: drawing.glass)
   }
 
-  /// The web's floating pill: shadows, white brightening toward the foot, and a hairline from a light
-  /// grey at the top to ink at the bottom. ZeroKit's borders take one colour, so that's drawn in bands.
-  /// (The web also blurs what's behind by 4 px; ZeroKit has no backdrop blur yet.)
+  /// A floating pill: shadows, white brightening toward the foot, and a line round it.
   @MainActor
-  private static func lift(_ drawing: Tray.Drawing, _ rect: CGRect, _ shadows: [(x: Float, y: Float, sigma: Float, ink: Float)],
-                           fill: (top: Float, bottom: Float), edge: Float, opacity: Float) {
+  private static func lift(_ drawing: Tray.Drawing, _ rect: CGRect, _ shadows: [(x: Float, y: Float, sigma: Float)], shadow: ColorRole,
+                           fill: (top: SIMD4<Float>, bottom: SIMD4<Float>), opacity: Float) {
     let ctx = drawing.ctx, layer = drawing.layer, radius = Float(rect.height / 2)
-    for shadow in shadows {
-      ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: shadow.sigma, offsetYPt: shadow.y, offsetXPt: shadow.x,
-                        color: Theme.ink(shadow.ink), opacity: opacity, clipsToShape: true, layer: layer)
+    for cast in shadows {
+      ctx.addSoftShadow(rect, radiusPt: radius, sigmaPt: cast.sigma, offsetYPt: cast.y, offsetXPt: cast.x, color: Theme.color(shadow),
+                        opacity: opacity, clipsToShape: true, layer: layer)
     }
-    ctx.addRect(rect, radiusPt: radius, fill: Theme.white(fill.top), fillBottom: Theme.white(fill.bottom), gradientAxis: 0,
-                opacity: opacity, layer: layer)
-    let bands = 8, band = rect.height / CGFloat(bands), top = SIMD4<Float>(edge, edge, edge, 0.2), bottom = Theme.ink(0.2)
-    for i in 0..<bands {
-      let clip = CGRect(x: rect.minX - 1, y: rect.minY + CGFloat(i) * band, width: rect.width + 2, height: band)
-      ctx.addRect(rect, radiusPt: radius, fill: .zero, border: top + (bottom - top) * ((Float(i) + 0.5) / Float(bands)),
-                  borderWidthPt: Theme.hairlineWidth, opacity: opacity, clipPt: clip, layer: layer)
-    }
+    ctx.addRect(rect, radiusPt: radius, fill: fill.top, fillBottom: fill.bottom, gradientAxis: 0, border: Theme.color(.overlay.border.soft),
+                borderWidthPt: Theme.hairlineWidth, opacity: opacity, layer: layer)
   }
 }
 
@@ -112,7 +107,7 @@ extension Box where Content == Element {
 
   static func pill(_ icon: Icon, id: String? = nil, label: String? = nil, style: StateStyle? = nil, isRaised: Bool = true,
                    in tray: Tray.Kind = .standard) -> Box {
-    pill(icon.symbol, id: id, label: label, style: style, isRaised: isRaised, in: tray)
+    pill(icon.symbol, id: id, label: label, style: style ?? AppTokens.States.pillIcon, isRaised: isRaised, in: tray)
   }
 
   static func pill(_ text: String, _ measurer: TextMeasuring, id: String? = nil, label: String? = nil) -> Box {

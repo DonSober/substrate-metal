@@ -47,12 +47,11 @@ struct Change {
   }
 
   private static func uses(_ old: Tuning, _ new: Tuning) -> [Change] {
-    func label(_ token: String) -> String { AppTokens.Inks.choices.first { $0.token == token }?.label ?? token }
-    return AppTokens.Inks.all.compactMap { use in
-      let name = use.name
+    ColorRole.everyRole.compactMap { role in
+      let name = role.name
       guard old.uses[name] != new.uses[name] else { return nil }
-      return Change(id: "use.\(name)", title: "\(use.label) ink (\(name))", from: label(old.uses[name] ?? use.fallback),
-                    to: label(new.uses[name] ?? use.fallback)) { $0.uses[name] = $1.uses[name] }
+      func label(_ tuning: Tuning) -> String { (tuning.uses[name].flatMap { AppTokens.Palette.all[$0] } ?? role.fallback).label }
+      return Change(id: "use.\(name)", title: name, from: label(old), to: label(new)) { $0.uses[name] = $1.uses[name] }
     }
   }
 
@@ -255,6 +254,6 @@ enum StyleFile {
 
   /// Returns what it couldn't use.
   @MainActor static func load(_ data: Data) throws -> [String] {
-    try StyleLibrary.shared.load(data, tokens: .init(sizes: AppTokens.saved, colors: AppTokens.namedColors, texts: AppTokens.Text.all + KitTokens.texts))
+    try StyleLibrary.shared.load(data, tokens: .init(sizes: AppTokens.saved, colors: AppTokens.Palette.all.hues, texts: AppTokens.Text.all + KitTokens.texts))
   }
 }

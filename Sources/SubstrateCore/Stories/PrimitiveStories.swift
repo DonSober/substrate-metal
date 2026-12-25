@@ -3,6 +3,7 @@ import Foundation
 import ZeroKitMotion
 import ZeroKitComponents
 import ZeroKitCore
+import ZeroKitStyle
 
 @MainActor
 final class StatusIconStory: ComponentStory {
@@ -13,7 +14,6 @@ final class StatusIconStory: ComponentStory {
   private var labels = true
   private var icons = tones.map(StatusSwap.init)
 
-  let swaps = Swaps(inks: [AppTokens.Inks.statusQuiet])
 
   var controls: [StoryControl] {
     [
@@ -22,14 +22,12 @@ final class StatusIconStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { [AppTokens.DocRow.statusIcon, AppTokens.DocRow.statusGap, AppTokens.DocRow.statusScale] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary),
-    ]
+  var tokens: [Token] { [AppTokens.Size.icon, AppTokens.DocRow.statusGap, AppTokens.DocRow.statusScale] }
+  var colors: [ColorRole] {
+    [.data.text.secondary, .data.icon.secondary, .data.text.negative.primary, .data.icon.negative.primary,
+     .data.text.positive.primary, .data.icon.positive.primary]
   }
-  var styles: [TextToken] { [AppTokens.Text.inline] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] { [AppMotion.statusOut, AppMotion.statusIn] }
 
   func set(_ key: String, to value: Double) {
@@ -53,13 +51,13 @@ final class StatusIconStory: ComponentStory {
     let widths = names.map { M.statusIcon + ($0.isEmpty ? 0 : M.statusGap + M.inline.width($0, ctx.atlas)) }
     var x = (stage.midX - (widths.reduce(0, +) + gap * CGFloat(widths.count - 1)) / 2).rounded()
     for (i, tone) in Self.tones.enumerated() {
-      let (color, opacity) = RowParts.statusInk(tone)
+      let colors = RowParts.colors(tone)
       ctx.drawSymbol(Icon.status(tone).symbolName, centerXPt: Float(x + M.statusIcon / 2), centerYPt: Float(stage.midY),
-                     pointSize: M.statusIcon, drawScale: Float(icons[i].scale.value), color: color,
-                     opacity: opacity * Float(icons[i].opacity.value))
+                     pointSize: M.statusIcon, drawScale: Float(icons[i].scale.value), color: colors.icon,
+                     opacity: Float(icons[i].opacity.value))
       ctx.drawText(names[i], xPt: Float(x + M.statusIcon + M.statusGap),
                    yPt: Float(M.inline.top(centringCapsOn: stage.midY, scale: CGFloat(ctx.scale))), role: M.inline.role,
-                   sizePt: M.inline.size, color: color, opacity: opacity, features: M.inline.features)
+                   sizePt: M.inline.size, color: colors.text, features: M.inline.features)
       x += widths[i] + gap
     }
   }
@@ -80,11 +78,8 @@ final class PaidRingStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.ring] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .color(P.overdue), .strength(P.ringTrack),
-    ]
+  var colors: [ColorRole] {
+    [.data.icon.negative.primary, .data.background.recessed]
   }
   var motions: [MotionPreset] { [AppMotion.ringSweep] }
 
@@ -123,7 +118,9 @@ final class ClientAvatarStory: ComponentStory {
   }
 
   var tokens: [Token] { [AppTokens.DocRow.avatar] }
-  var paints: [StoryPaint] { [.color(AppTokens.Palette.avatarFill), .strength(AppTokens.Palette.avatarRing)] }
+  var colors: [ColorRole] {
+    [.data.border.soft, .data.background.recessed]
+  }
 
   func set(_ key: String, to value: Double) {
     if key == "client" {
@@ -172,17 +169,13 @@ final class CheckboxStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { [AppTokens.DocRow.checkbox, AppTokens.DocRow.checkboxRadius] }
+  var tokens: [Token] { [AppTokens.Size.icon, AppTokens.DocRow.checkboxRadius] }
   let states = [AppTokens.States.checkbox]
   var stateSources: [ControlStates] { [buttons.states] }
   func prepare(for style: StateStyle) { set("shown", to: 1) }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.checked), .strength(P.hairline),
-      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
-      .strength(P.unchecked),
-    ]
+  var colors: [ColorRole] {
+    [.input.background.recessed, .input.background.recessed.selected, .input.icon.primary.selected, .input.border.subtle,
+     .container.border.faint]
   }
   private lazy var buttons = env.pageControls(info.id) { [unowned self] _ in set("checked", to: checked ? 0 : 1) }
   var motions: [MotionPreset] { [AppMotion.rowHoverFade, AppMotion.hoverFade, AppMotion.pressFade] }

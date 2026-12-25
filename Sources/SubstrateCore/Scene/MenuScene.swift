@@ -19,12 +19,12 @@ enum MenuScene {
     $0.inset = Size { PeriodBarMetrics.inset }
     $0.minWidth = Size(T.minWidth)
     $0.radius = Size(T.radius)
-    $0.rowHeight = Size(T.rowHeight)
+    $0.rowHeight = Size(AppTokens.Size.md)
     $0.rowGap = Size(T.rowGap)
     $0.rowPadding = Size(T.rowPadding)
     $0.detailGap = Size(T.detailGap)
-    $0.drift = Size(T.drift)
-    $0.stagger = Size(T.stagger)
+    $0.drift = Size(AppTokens.Motion.distance)
+    $0.stagger = Size(AppTokens.Motion.stagger)
     $0.headingHeight = Size(C.heading)
     $0.triggerHeight = Size { PeriodBarMetrics.pillHeight }
     // Past the filter button's icon.
@@ -33,9 +33,9 @@ enum MenuScene {
     $0.fieldHeight = Size(C.field)
     $0.fieldWidth = Size(C.width)
     $0.rowsShown = Size(C.rows)
-    $0.text = Lettering(AppTokens.Text.menu)
-    $0.detail = Lettering(AppTokens.Text.menuDetail)
-    $0.heading = Lettering(AppTokens.Text.menuHeading)
+    $0.text = Lettering(AppTokens.Text.body)
+    $0.detail = Lettering(AppTokens.Text.label.tabular)
+    $0.heading = Lettering(AppTokens.Text.caption)
     $0.motions.morph = AppMotion.menuMorph
     $0.motions.follow = AppMotion.menuFollow
     $0.motions.pillFade = AppMotion.menuPillFade
@@ -51,15 +51,15 @@ enum MenuScene {
       row: AppTokens.States.menuRow, glass: glass, content: content, empty: "No commands match.", lineWidth: Theme.hairlineLength,
       wash: { _ in Chrome.washColors },
       inks: { _ in
-        .init(row: Theme.ink, destructive: Theme.ink, detail: AppTokens.Inks.menuRowEnd.color, heading: AppTokens.Inks.commandsHeading.color,
-              empty: Theme.mutedInk, line: Theme.hairline)
+        .init(row: Theme.black, destructive: Theme.black, detail: Theme.color(.action.text.tertiary), heading: Theme.color(.action.text.tertiary),
+              empty: Theme.color(.action.text.tertiary), line: Theme.color(.overlay.border.faint))
       },
       house: { shape in
         let ctx = shape.ctx, radius = Float(shape.radius), panel = GlassSurface.menuPanel.style
         Chrome.glass(ctx, shape.frame, radius: shape.radius, style: closed.map { .mix($0.style, panel, shape.open) } ?? panel,
                      opacity: shape.opacity, shadows: closed == nil ? shape.open : 1, layer: shape.glass)
         if appearance.buttons == .web {
-          ctx.addRect(shape.frame, radiusPt: radius, fill: Theme.groupFill, border: Theme.hairline, borderWidthPt: Theme.hairlineWidth,
+          ctx.addRect(shape.frame, radiusPt: radius, fill: Theme.color(.overlay.background.base), border: Theme.color(.overlay.border.faint), borderWidthPt: Theme.hairlineWidth,
                       opacity: shape.opacity, layer: shape.glass)
         }
         let veil = Float(AppTokens.Menu.veil.value) * shape.open

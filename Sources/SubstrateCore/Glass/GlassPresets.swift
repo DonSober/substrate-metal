@@ -37,19 +37,19 @@ public struct GlassPreset: Equatable, Identifiable, Sendable {
 
   public static let house = GlassPreset(id: "house", name: "House", style: GlassStyle(material: houseMaterial))
 
-  /// The house's glass with `0 8px 24px` of ink at 12% under it.
+  /// The house's glass with `0 8px 24px` of black at 12% under it.
   public static let floating = GlassPreset(
     id: "floating", name: "Floating",
-    style: GlassStyle(material: houseMaterial, shadows: [GlassShadow(y: 8, blur: 24, opacity: 0.12, lightness: 0.3092, color: "color.ink")]))
+    style: GlassStyle(material: houseMaterial, shadows: [GlassShadow(y: 8, blur: 24, opacity: 0.12, color: "palette.black")]))
 
   /// Clear, a 33% white tint, a little chromatic dispersion, and `0 1px 1px` and `1px 3px 4px` of
-  /// ink at 2%.
+  /// black at 2%.
   public static let pill: GlassPreset = {
     var m = GlassMaterial.liquidField(frost: Chrome.glassFrost, tint: Chrome.glassTint)
     m.innerRefraction.w = 0.06
     return GlassPreset(id: "pill", name: "Pill", style: GlassStyle(material: m, shadows: [
-      GlassShadow(y: 1, blur: 1, opacity: 0.02, color: "color.ink"),
-      GlassShadow(x: 1, y: 3, blur: 4, opacity: 0.02, color: "color.ink"),
+      GlassShadow(y: 1, blur: 1, opacity: 0.02, color: "palette.black"),
+      GlassShadow(x: 1, y: 3, blur: 4, opacity: 0.02, color: "palette.black"),
     ]))
   }()
 

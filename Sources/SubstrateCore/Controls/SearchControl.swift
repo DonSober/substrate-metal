@@ -22,7 +22,7 @@ final class SearchControl {
   private static let text = "search.text"
   /// The magnifying glass, then the text in what room is left.
   private static var tray: Tray {
-    Tray([.slot { $0.icon(.search, ink: AppTokens.Inks.searchIcon.alpha) }, Box(Element(id: text)).sized(width: .fill, height: .fill)])
+    Tray([.slot { $0.icon(.search, ink: ColorRole.input.icon.primary.alpha) }, Box(Element(id: text)).sized(width: .fill, height: .fill)])
   }
 
   func draw(_ ctx: RenderContext, field frame: CGRect, _ finish: Finish, layer: RenderLayer = .baseChrome) {
@@ -36,11 +36,11 @@ final class SearchControl {
     Chrome.wash(ctx, frame, radius: min(PeriodBarMetrics.trayRadius, frame.height / 2), states.look(state), layer: content)
     Tray.draw(ctx, placed, kind: tray.kind, finish, layer: layer)
     field.draw(frame: frame, style: TextEditorStyle {
-      $0.fontSizePt = AppTokens.SearchField.textSize.cg // `.search-field-input`: 400 12px
+      $0.fontSizePt = AppTokens.Text.label.value.size
       $0.drawsField = false
       // ZeroKit starts text 12 pt from the field's edge.
       $0.leadingInsetPt = placed.frame(Self.text).minX - frame.minX - 12
-      $0.colors = Theme.fieldColors(ctx)
+      $0.colors = Theme.fieldColors
     }, layer: content)
   }
 }

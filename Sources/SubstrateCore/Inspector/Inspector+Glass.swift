@@ -72,7 +72,7 @@ extension Inspector {
   private func linkRows(_ form: InspectorForm, _ key: String, _ linked: String?, covers ids: [String], _ link: @escaping (String?) -> Void) {
     let color = AppTokens.color(named: linked)
     form.b.caption("Color: \(color?.label ?? "its own")")
-    form.swatches("gl.color.\(key)", [("own", "Its own", nil)] + AppTokens.namedColors.map { ($0.name, $0.label, $0.value) }, selected: color?.name ?? "own",
+    form.swatches("gl.color.\(key)", [("own", "Its own", nil)] + AppTokens.Palette.all.hues.map { ($0.name, $0.label, $0.value) }, selected: color?.name ?? "own",
                   help: "Linked, a change to the color changes the glass too. Its strength stays here.") { link(AppTokens.color(named: $0)?.name) }
   }
 
@@ -94,7 +94,7 @@ extension Inspector {
     }
     if preset.style.shadows.count < GlassStyle.maxShadows {
       form.buttons([("gl.addShadow", "Add shadow", "Adds a soft shadow.", .plain, {
-        library.update(id) { $0.shadows.append(GlassShadow(y: 8, blur: 24, opacity: 0.12, color: "color.ink")) }
+        library.update(id) { $0.shadows.append(GlassShadow(y: 8, blur: 24, opacity: 0.12, color: "palette.black")) }
       })])
     } else {
       form.note("Glass casts two shadows at most.")

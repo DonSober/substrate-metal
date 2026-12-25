@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ZeroKitMotion
 import ZeroKitCore
+import ZeroKitStyle
 import ZeroKitUI
 
 /// What a table drawn for a story shows: which invoices, and the row states its controls set.
@@ -42,8 +43,6 @@ final class DocRowStory: ComponentStory {
 
   private var isSelecting: Bool { selecting || !selected.isEmpty }
 
-  let swaps = Swaps(inks: [AppTokens.Inks.rowFirst, AppTokens.Inks.rowSecond, AppTokens.Inks.rowPaid,
-                           AppTokens.Inks.rowMore])
 
   var controls: [StoryControl] {
     let first = docs.first
@@ -57,21 +56,14 @@ final class DocRowStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.DocRow.own }
+  var tokens: [Token] { AppTokens.DocRow.own + [AppTokens.Size.sm, AppTokens.Motion.pressScale] }
   let states = [AppTokens.States.row, AppTokens.States.rowMenu]
   var stateSources: [ControlStates] { [rows.states] }
   var parts: [String] { ["statusIcon", "paidRing", "clientAvatar", "checkbox"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .color(P.overdue), .color(P.paid), .color(P.checked), .color(P.selected),
-      .strength(P.secondary), .strength(P.hairline), .strength(P.card), .strength(P.stripe),
-      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
-      .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
-      .strength(P.muted), .strength(P.ringTrack),
-    ]
+  var colors: [ColorRole] {
+    [.data.text.primary, .data.text.secondary, .data.icon.primary, .data.background.base, .data.background.base.selected]
   }
-  var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.secondary, AppTokens.Text.number, AppTokens.Text.inline] }
+  var styles: [TextToken] { [AppTokens.Text.body, AppTokens.Text.caption] }
   var motions: [MotionPreset] {
     [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep, AppMotion.hoverFade, AppMotion.pressFade]
   }
@@ -140,8 +132,7 @@ final class SelectionBarStory: ComponentStory {
   private var backdrop = StoryBackdrop.invoices
   private var motion = SelectionBarMotion()
   private var lastPress: String?
-  let swaps = Swaps(glass: [.selectionBar, .pill],
-                    inks: [AppTokens.Inks.barCount, AppTokens.Inks.barButton])
+  let swaps = Swaps(glass: [.selectionBar, .pill])
 
   init(_ env: StoryEnvironment) {
     self.env = env
@@ -158,17 +149,15 @@ final class SelectionBarStory: ComponentStory {
 
   var parts: [String] { ["tray"] }
   /// How far it floats above the page's edge takes a page to see, so Shape and space tunes it.
-  var tokens: [Token] { AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset } }
+  var tokens: [Token] { AppTokens.SelectionBar.all.filter { $0 != AppTokens.SelectionBar.bottomInset } + [AppTokens.Motion.distance, AppTokens.Motion.enterScale] }
   let states = [AppTokens.States.selectionButton]
   var stateSources: [ControlStates] { [buttons.states] }
   func prepare(for style: StateStyle) { set("shown", to: 1) }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.label), .strength(P.secondary),
-    ]
+  var colors: [ColorRole] {
+    [.overlay.text.primary, .overlay.text.secondary, .overlay.icon.primary, .overlay.background.raised,
+     .overlay.border.soft, .overlay.shadow.raised]
   }
-  var styles: [TextToken] { [AppTokens.Text.count, AppTokens.Text.action] }
+  var styles: [TextToken] { [AppTokens.Text.label] }
   var motions: [MotionPreset] { [AppMotion.selectionEnter, AppMotion.selectionExit, AppMotion.selectionFade, AppMotion.hoverFade, AppMotion.pressFade] }
   /// The fade is what reduced motion plays in place of the springs.
   private var demoesFade = false
@@ -237,7 +226,7 @@ final class SearchFieldStory: ComponentStory {
   private var width: CGFloat = 320
   private var backdrop = StoryBackdrop.canvas
   private var field: CGRect = .zero
-  let swaps = Swaps(glass: [.tray], inks: [AppTokens.Inks.searchIcon])
+  let swaps = Swaps(glass: [.tray])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -250,15 +239,12 @@ final class SearchFieldStory: ComponentStory {
     ]
   }
 
-  var tokens: [Token] { AppTokens.SearchField.all }
+  var tokens: [Token] { [AppTokens.Size.lg] }
   var parts: [String] { ["tray"] }
   let states = [AppTokens.States.searchField]
   var stateSources: [ControlStates] { [search.states] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.muted),
-    ]
+  var colors: [ColorRole] {
+    [.input.text.primary, .input.text.secondary, .input.icon.primary]
   }
 
   var note: String? {

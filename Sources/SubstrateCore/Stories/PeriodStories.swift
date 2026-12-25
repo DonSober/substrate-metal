@@ -1,6 +1,7 @@
 import CoreGraphics
 import ZeroKitMotion
 import ZeroKitCore
+import ZeroKitStyle
 
 /// The period bar's state and motion for the stories that show it: the app's own `PageState`, so
 /// presses and keys mean what they do on the page.
@@ -125,18 +126,15 @@ final class PeriodSelectStory: ComponentStory {
   }
 
   var controls: [StoryControl] { [control.unit, control.open, StoryBackdrop.control(backdrop)] }
-  var tokens: [Token] { AppTokens.PeriodSelect.all }
+  var tokens: [Token] { AppTokens.PeriodSelect.all + [AppTokens.Motion.distance, AppTokens.Motion.stagger] }
   let states = [AppTokens.States.periodRow]
   var parts: [String] { ["tray"] }
   var stateSources: [ControlStates] { [control.selectControls.states] }
   func prepare(for style: StateStyle) { control.setOpen(true) }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.label),
-    ]
+  var colors: [ColorRole] {
+    [.action.text.primary, .action.text.primary.hover, .action.icon.secondary]
   }
-  var styles: [TextToken] { [AppTokens.Text.bar] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] {
     [AppMotion.selectMorph, AppMotion.selectFollow, AppMotion.selectRowIn, AppMotion.selectInk, AppMotion.selectIcon,
      AppMotion.reshape, AppMotion.hoverFade, AppMotion.pressFade]
@@ -205,13 +203,10 @@ final class PeriodBarStory: ComponentStory {
   let states = [AppTokens.States.newInvoice]
   var stateSources: [ControlStates] { [buttons.states] }
   var parts: [String] { ["tray", "periodSelect"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.label), .strength(P.muted), .strength(P.hairline), .strength(P.group),
-    ]
+  var colors: [ColorRole] {
+    [.action.text.primary, .action.text.tertiary, .action.icon.primary, .action.background.inverse, .action.icon.inverse]
   }
-  var styles: [TextToken] { [AppTokens.Text.bar] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] { [AppMotion.reshape, AppMotion.barLabels, AppMotion.barRange, AppMotion.selectMorph, AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
     fadeDemo(transition, [HitID.periodPrevious, HitID.periodNext, HitID.newInvoice], { [unowned self] in buttons })
@@ -280,11 +275,8 @@ final class LayoutToggleStory: ComponentStory {
   }
 
   var parts: [String] { ["tray"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.hairline), .strength(P.group),
-    ]
+  var colors: [ColorRole] {
+    [.action.icon.primary, .action.icon.tertiary]
   }
   var motions: [MotionPreset] { [AppMotion.layoutToggle, AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
@@ -325,7 +317,6 @@ final class RailStory: ComponentStory {
   private lazy var buttons = env.pageControls(info.id) { [unowned self] id in
     if let item = NavItem.allCases.first(where: { HitID.nav($0) == id }) { section = item }
   }
-  let swaps = Swaps(inks: [AppTokens.Inks.railIcon])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -335,10 +326,13 @@ final class RailStory: ComponentStory {
     }]
   }
 
-  var tokens: [Token] { [AppTokens.Page.railRadius] }
+  var tokens: [Token] { [AppTokens.Page.railRadius, AppTokens.Size.focusRing, AppTokens.Motion.pressScale] }
   let states = [AppTokens.States.rail]
   var stateSources: [ControlStates] { [buttons.states] }
-  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink), .strength(AppTokens.Palette.focusRing)] }
+  var colors: [ColorRole] {
+    [.navigation.icon.primary, .navigation.icon.secondary, .navigation.background.base.selected, .navigation.border.soft,
+     .action.border.focused]
+  }
   var motions: [MotionPreset] { [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
     fadeDemo(transition, [HitID.nav(.home), HitID.nav(.inbox), HitID.nav(.clients)], { [unowned self] in buttons }) ?? []

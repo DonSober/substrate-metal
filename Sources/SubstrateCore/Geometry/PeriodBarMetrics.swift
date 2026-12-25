@@ -11,18 +11,17 @@ public func snapX(_ x: CGFloat) -> CGFloat { x.rounded() }
 
 /// The period bar's fixed metrics, from the deployed page's `styles.css`.
 public enum PeriodBarMetrics {
-  public static var height: CGFloat { AppTokens.Page.controlHeight.cg }
+  public static var height: CGFloat { AppTokens.Size.lg.cg }
   /// How near its edge a tray, and an open list, lets what it holds.
   public static var inset: CGFloat { AppTokens.Tray.padding.cg }
-  public static var pillHeight: CGFloat { AppTokens.Page.pillHeight.cg }
+  public static var pillHeight: CGFloat { AppTokens.Size.sm.cg }
   /// How far down its tray a pill sits, so it's centred at any height.
   public static var pillTop: CGFloat { (height - pillHeight) / 2 }
   /// How far that is past the inset every open list keeps: nothing at the built-in heights.
   static var pillLead: CGFloat { pillTop - inset }
   public static var groupGap: CGFloat { AppTokens.PeriodBar.groupGap.cg }
   public static var trayRadius: CGFloat { AppTokens.Page.controlRadius.cg }
-  /// `.sort-trigger`, `.period-dates`: `500 13px`, `letter-spacing: 0.12px`, tabular figures.
-  public static var text: TextStyle { AppTokens.Text.bar.value }
+  public static var text: TextStyle { AppTokens.Text.body.tabular.value }
 
   /// How wide a label is on a pill: to the nearest pixel, as the design has it, so what's beside it starts on one.
   static func width(_ label: String, _ measurer: TextMeasuring) -> CGFloat { text.width(label, measurer).rounded() }
@@ -39,8 +38,6 @@ public enum PeriodSelectMetrics {
   public static var openWidth: CGFloat { AppTokens.PeriodSelect.openWidth.cg }
   /// Open, the check sits this far inside the row's right end.
   public static var rowPaddingRight: CGFloat { AppTokens.PeriodSelect.checkInset.cg }
-  /// How far rows drift toward the selected one as they fade in, and back as they leave.
-  public static var rowDrift: CGFloat { AppTokens.PeriodSelect.rowDrift.cg }
   /// The caret's and the check's three points in their 8 × 9 box, so one tweens into the other.
   public static let caret: [CGPoint] = [CGPoint(x: 0.75, y: 3), CGPoint(x: 4, y: 6.25), CGPoint(x: 7.25, y: 3)]
   public static let check: [CGPoint] = [CGPoint(x: 0.75, y: 4.25), CGPoint(x: 3, y: 6.75), CGPoint(x: 7.25, y: 1.25)]

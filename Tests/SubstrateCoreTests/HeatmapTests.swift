@@ -118,7 +118,7 @@ final class HeatmapTests: XCTestCase {
     XCTAssertEqual(busy, DisplayColor.oklch(0.7392, 0.1576, 235.34))
     XCTAssertGreaterThan(busy.x, 0.2, "sRGB would have clipped red to 0")
     XCTAssertLessThan(busy.z, 1)
-    XCTAssertEqual(HeatColors.fill(nil), Theme.ink(0.04))
+    XCTAssertEqual(HeatColors.fill(nil), Theme.color(.chart.background.recessed))
   }
 
   // MARK: Motion

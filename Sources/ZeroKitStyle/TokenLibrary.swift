@@ -89,17 +89,30 @@ public final class TokenLibrary: Sendable {
     }
     /// The overrides as last loaded or saved.
     var saved: [String: Double] = [:]
-    /// Which ink each swapped use takes, by name: now, and as last loaded or saved.
+    /// Which of the palette's values each swapped role takes, by name: now, and as last loaded or saved.
     var uses: [String: String] = [:] {
-      didSet { revision += 1 }
+      didSet {
+        revision += 1
+        colors = [:]
+      }
     }
     var savedUses: [String: String] = [:]
     var revision = 0
-    /// Colours and text styles made from `values`, kept until it changes.
+    /// Colours and text styles made from `values` and `uses`, kept until they change.
     var colors: [String: SIMD4<Float>] = [:]
     var styles: [String: TextStyle] = [:]
 
     func value(_ token: Token) -> Double { values[token.name] ?? token.fallback }
+
+    mutating func color(_ token: ColorToken) -> SIMD4<Float> {
+      if values.isEmpty { return token.fallback }
+      if let made = colors[token.name] { return made }
+      let made = token.parts.allSatisfy { value($0) == $0.fallback }
+        ? token.fallback
+        : DisplayColor.oklch(value(token.l), value(token.c), value(token.h), alpha: Float(token.alpha.map(value) ?? 1))
+      colors[token.name] = made
+      return made
+    }
   }
 
   private let state = OSAllocatedUnfairLock(initialState: State())
@@ -132,12 +145,12 @@ public final class TokenLibrary: Sendable {
 
   // MARK: Uses
 
-  /// The name a use was swapped to, or nil for its default.
+  /// The name a role was swapped to, or nil for its default.
   public func use(_ name: String) -> String? { state.withLock { $0.uses.isEmpty ? nil : $0.uses[name] } }
 
   /// Only a name that differs from the default is kept.
-  public func set(use: InkUse, to name: String) {
-    state.withLock { $0.uses[use.name] = name == use.fallback ? nil : name }
+  public func set(_ role: ColorRole, to swatch: Swatch) {
+    state.withLock { $0.uses[role.name] = swatch == role.fallback ? nil : swatch.name }
   }
 
   public var uses: [String: String] { state.withLock { $0.uses } }
@@ -147,19 +160,17 @@ public final class TokenLibrary: Sendable {
     state.withLock { if $0.uses != uses { $0.uses = uses } }
   }
 
-  public func isUnsaved(_ use: InkUse) -> Bool {
-    state.withLock { $0.uses[use.name] != $0.savedUses[use.name] }
+  public func isUnsaved(_ role: ColorRole) -> Bool {
+    state.withLock { $0.uses[role.name] != $0.savedUses[role.name] }
   }
 
-  public func color(_ token: ColorToken) -> SIMD4<Float> {
+  public func color(_ token: ColorToken) -> SIMD4<Float> { state.withLock { $0.color(token) } }
+
+  public func color(_ role: ColorRole) -> SIMD4<Float> {
     state.withLock { s in
-      if s.values.isEmpty { return token.fallback }
-      if let made = s.colors[token.name] { return made }
-      let made = token.parts.allSatisfy { s.value($0) == $0.fallback }
-        ? token.fallback
-        : DisplayColor.oklch(s.value(token.l), s.value(token.c), s.value(token.h),
-                             alpha: Float(token.alpha.map(s.value) ?? 1))
-      s.colors[token.name] = made
+      if let made = s.colors[role.name] { return made }
+      let swatch = role.swatch(named: s.uses[role.name]), made = swatch.solid(s.color(swatch.hue))
+      s.colors[role.name] = made
       return made
     }
   }
@@ -167,12 +178,13 @@ public final class TokenLibrary: Sendable {
   public func style(_ token: TextToken) -> TextStyle {
     state.withLock { s in
       if s.values.isEmpty { return token.fallback }
-      if let made = s.styles[token.name] { return made }
+      let key = token.key
+      if let made = s.styles[key] { return made }
       let made = token.parts.allSatisfy { s.value($0) == $0.fallback }
         ? token.fallback
-        : TextStyle(TextToken.role(weight: s.value(token.weight)), CGFloat(s.value(token.size)),
-                    tracking: CGFloat(s.value(token.tracking)), tabular: token.fallback.features.tabularFigures)
-      s.styles[token.name] = made
+        : TextStyle(token.isStrong ? .semibold : TextToken.role(weight: s.value(token.weight)), CGFloat(s.value(token.size)),
+                    tracking: token.fallback.features.trackingPt, tabular: token.fallback.features.tabularFigures)
+      s.styles[key] = made
       return made
     }
   }
@@ -195,7 +207,7 @@ public final class TokenLibrary: Sendable {
 
   // MARK: The tokens file
 
-  /// `{"tokens": {"docRow.height": 52, …}, "uses": {"sectionHeader.subtitle": "color.secondary"}}`
+  /// `{"tokens": {"docRow.height": 52, …}, "uses": {"color.heading.text.tertiary": "palette.black.50"}}`
   /// `null` is a state's value taken away where the app is built with one.
   private struct File: Codable {
     var tokens: [String: Double?]

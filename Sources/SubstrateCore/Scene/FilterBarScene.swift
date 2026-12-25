@@ -31,7 +31,7 @@ struct FilterBarScene {
   nonisolated private static var clear: Box<Element> {
     .slot(id: HitID.filterClear, style: AppTokens.States.chipClear) { pen in
       pen.ctx.draw(.clearFilters, center: CGPoint(x: pen.frame.midX, y: pen.frame.midY),
-                   color: Theme.mix(Theme.ink(pen.look.ink), AppTokens.Palette.clear.value, pen.look.tint), opacity: pen.opacity, layer: pen.layer)
+                   color: Theme.mix(Theme.black(pen.look.ink), Theme.color(.action.icon.negative.primary), pen.look.tint), opacity: pen.opacity, layer: pen.layer)
     }
   }
 
@@ -39,13 +39,13 @@ struct FilterBarScene {
 
   /// A pill of its own kind: a × you can press, then the filter's name.
   nonisolated private static func chip(_ status: Doc.Status, _ measurer: TextMeasuring) -> Box<Element> {
-    let style = AppTokens.Text.chip.value, name = status.filterLabel
+    let style = AppTokens.Text.body.value, name = status.filterLabel
     let remove = Element(id: HitID.filterRemove(status), style: AppTokens.States.chipRemove) { pen in
-      pen.ctx.draw(.closeTiny, center: CGPoint(x: pen.frame.maxX - T.remove.cg / 2 + 0.5, y: pen.frame.midY), color: Theme.ink,
+      pen.ctx.draw(.closeTiny, center: CGPoint(x: pen.frame.maxX - T.remove.cg / 2 + 0.5, y: pen.frame.midY), color: Theme.black,
                    opacity: pen.look.ink * pen.opacity, layer: pen.layer)
     }
     let label = Element { pen in
-      pen.text(name, style, x: pen.frame.minX + T.labelInset.cg, ink: AppTokens.Inks.chipName.alpha)
+      pen.text(name, style, x: pen.frame.minX + T.labelInset.cg, ink: ColorRole.action.text.secondary.alpha)
     }
     return Box(.row, [
       // The × reaches the pill's end, so there's more of it to press.
@@ -94,15 +94,11 @@ struct FilterBarScene {
   }
 
   private func drawChips(_ ctx: RenderContext, shown: Float) {
-    let red = AppTokens.Palette.clear.value
     // The web lays a red gradient over the bar's left half with an overlay blend; this is that
     // blend's result over the canvas, as a plain wash.
-    let wash = Float(T.wash.value)
-    if wash > 0 {
-      ctx.addRect(CGRect(x: bar.minX, y: bar.minY, width: bar.width / 2, height: bar.height), radiusPt: Float(min(M.trayRadius, bar.height / 2)),
-                  fill: SIMD4(red.x, red.y, red.z, wash), fillBottom: SIMD4(red.x, red.y, red.z, 0), gradientAxis: 1,
-                  opacity: shown, layer: layer)
-    }
+    let wash = Theme.color(.action.background.negative)
+    ctx.addRect(CGRect(x: bar.minX, y: bar.minY, width: bar.width / 2, height: bar.height), radiusPt: Float(min(M.trayRadius, bar.height / 2)),
+                fill: wash, fillBottom: SIMD4(wash.x, wash.y, wash.z, 0), gradientAxis: 1, opacity: shown, layer: layer)
     // Clear all and + keep to the bar's ends as it changes width; the chips are on their way between them.
     let isOn = !motion.statuses.isEmpty
     let ends = Tray([Self.clear.with { $0.label = isOn ? "Clear all filters" : nil }, .space,

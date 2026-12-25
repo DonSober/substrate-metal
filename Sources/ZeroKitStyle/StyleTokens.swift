@@ -36,15 +36,17 @@ public struct ColorToken: Sendable {
   public var value: SIMD4<Float> { TokenLibrary.shared.color(self) }
 }
 
-/// A named text style: weight, size and letter spacing, each an ordinary token.
+/// A named text style: its weight and size, each an ordinary token. Its letters are spaced as the font has them.
+/// `body.tabular` and `body.strong` are the same style, with figures of one width or heavier.
 public struct TextToken: Sendable {
   public let name: String
   public let label: String
   public let weight: Token
   public let size: Token
-  public let tracking: Token
-  public let fallback: TextStyle
+  public private(set) var fallback: TextStyle
   public let help: String
+  /// Heavier than its own weight.
+  public private(set) var isStrong = false
 
   /// The weights Geist is drawn at, as CSS numbers.
   public static let weights: [(number: Double, role: FontRole)] = [
@@ -60,83 +62,34 @@ public struct TextToken: Sendable {
     weight = Token("\(name).weight", "Weight", number, 400...700, step: 50, unit: "", choices: Self.weights.map(\.number),
                    help: "How heavy the letters are.")
     size = Token("\(name).size", "Size", Double(fallback.size), 7...28, step: 0.5, help: "The text's size.")
-    tracking = Token("\(name).tracking", "Tracking", Double(fallback.features.trackingPt), -0.5...1.5, step: 0.01,
-                     help: "The extra space after each letter.")
   }
 
-  public var parts: [Token] { [weight, size, tracking] }
+  /// With figures all one width, for amounts and dates that change in place.
+  public var tabular: TextToken {
+    var token = self
+    token.fallback = TextStyle(fallback.role, fallback.size, tracking: fallback.features.trackingPt, tabular: true)
+    return token
+  }
+
+  /// Semibold.
+  public var strong: TextToken {
+    var token = self
+    token.isStrong = true
+    token.fallback = TextStyle(.semibold, fallback.size, tracking: fallback.features.trackingPt, tabular: fallback.features.tabularFigures)
+    return token
+  }
+
+  /// Which of its kinds it is, as a file names it: "text.body.tabular".
+  public var key: String { name + (isStrong ? ".strong" : "") + (fallback.features.tabularFigures ? ".tabular" : "") }
+  /// It, and it with each modifier.
+  var kinds: [TextToken] { [self, tabular, strong, strong.tabular] }
+
+  public var parts: [Token] { [weight, size] }
   /// "500  13 pt".
   public var summary: String { String(format: "%.0f  %g pt", weight.value, size.value) }
   public var value: TextStyle { TokenLibrary.shared.style(self) }
 
   public static func role(weight: Double) -> FontRole {
     weights.min { abs($0.number - weight) < abs($1.number - weight) }!.role
-  }
-}
-
-/// An ink a text or an icon can be drawn in: full ink, or one of the strengths.
-public struct InkChoice: Sendable {
-  /// The name of the token it stands for, which a swap is saved under.
-  public let token: String
-  public let label: String
-  /// Nil: full ink.
-  public let strength: Token?
-
-  public init(token: String, label: String, strength: Token?) {
-    self.token = token
-    self.label = label
-    self.strength = strength
-  }
-}
-
-/// An app's ink, and the strengths of it that text and icons can take.
-public struct InkSet: Sendable {
-  public let color: ColorToken
-  public let choices: [InkChoice]
-
-  public init(_ color: ColorToken, _ choices: [InkChoice]) {
-    self.color = color
-    self.choices = choices
-  }
-}
-
-/// The ink one piece of text or an icon is drawn in. Which strength it takes is stored by name, so
-/// tuning that strength later still reaches it.
-public struct InkUse: Hashable, Sendable {
-  public let name: String
-  public let label: String
-  public let fallback: String
-  public let help: String
-  /// What it can be swapped between.
-  public let inks: InkSet
-
-  /// `fallback`: the token of the choice it takes until it's swapped.
-  public init(name: String, label: String, fallback: String, in inks: InkSet, help: String) {
-    self.name = name
-    self.label = label
-    self.fallback = fallback
-    self.inks = inks
-    self.help = help
-  }
-
-  public static func == (a: InkUse, b: InkUse) -> Bool { a.name == b.name }
-  public func hash(into hasher: inout Hasher) { hasher.combine(name) }
-
-  /// The strength picked, by its token's name. A name no longer known is the default.
-  public var picked: String {
-    guard let name = TokenLibrary.shared.use(self.name), inks.choices.contains(where: { $0.token == name }) else { return fallback }
-    return name
-  }
-
-  /// How strongly it shows, 0 to 1.
-  public var alpha: Float {
-    let picked = picked
-    return Float(inks.choices.first { $0.token == picked }?.strength?.value ?? 1)
-  }
-
-  public var color: SIMD4<Float> {
-    var color = inks.color.value
-    color.w = alpha
-    return color
   }
 }

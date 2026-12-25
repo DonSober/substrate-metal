@@ -36,7 +36,7 @@ final class Heatmap {
   static let movingSpeed = 0.1
   static let dayLabels = ["S", "M", "T", "W", "T", "F", "S"]
   /// `.hm-months span`, `.hm-rows span`: 500 11px, 0.022em, ink at 50%.
-  static var label: TextStyle { AppTokens.Text.mapLabel.value }
+  static var label: TextStyle { AppTokens.Text.caption.value }
 
   private(set) var strip: HeatStrip
   /// Each strip day's fill.

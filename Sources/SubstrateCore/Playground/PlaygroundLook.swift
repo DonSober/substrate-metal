@@ -5,7 +5,7 @@ import ZeroKitStyle
 
 /// The playground's own looks. They aren't in its list of what to tune.
 enum PlaygroundLook {
-  static let ink = Paint { _ in Theme.ink }, quiet = ink.opacity(0.6), faint = ink.opacity(0.42), line = ink.opacity(0.08), wash = ink.opacity(0.04)
+  static let ink = Paint { _ in Theme.black }, quiet = ink.opacity(0.6), faint = ink.opacity(0.42), line = ink.opacity(0.08), wash = ink.opacity(0.04)
   static let edge = ink.opacity(0.2), card = Paint(0xffffff, 0.7)
   static let changed = Paint(0x267aff)
 

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ZeroKitCore
+import ZeroKitStyle
 import ZeroKitUIAdapter
 
 /// Text over several lines, as ZeroKit sets it, beside the same text with each line simply filled. What the wrapping weighs is
@@ -47,7 +48,9 @@ final class ParagraphStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.Wrapping.all }
-  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink)] }
+  var colors: [ColorRole] {
+    [.data.text.primary]
+  }
 
   func set(_ key: String, to value: Double) {
     switch key {
@@ -80,7 +83,7 @@ final class ParagraphStory: ComponentStory {
       case .name(let lines):
         ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), widthPt: frame.width, color: DialStyle.textSecondary)
       case .text(let lines):
-        ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), widthPt: frame.width, color: Theme.ink)
+        ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), widthPt: frame.width, color: Theme.black)
         set.append(lines)
       }
     }

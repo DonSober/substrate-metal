@@ -122,8 +122,6 @@ func fadeDemo(_ transition: String, _ ids: [String], _ controls: @escaping @Main
 struct Swaps {
   /// The pieces of glass it draws, whose presets can be picked.
   var glass: [GlassSurface] = []
-  /// The text and icons whose ink strength can be picked.
-  var inks: [InkUse] = []
 }
 
 /// A component by itself, drawn by the app's own code, and everything it's made of. The playground shows it and the inspector's
@@ -135,10 +133,10 @@ struct Swaps {
 protocol ComponentStory: AnyObject {
   var info: StoryInfo { get }
   var controls: [StoryControl] { get }
-  /// The design values it's made of, tuned here and read by the app.
+  /// The design values it's made of, tuned here and read by the app: its own, and those it shares (`AppTokens.shared`).
   var tokens: [Token] { get }
-  /// The colours it's drawn in, and the strengths of its inks.
-  var paints: [StoryPaint] { get }
+  /// The named colours it's drawn in.
+  var colors: [ColorRole] { get }
   /// The text styles it sets.
   var styles: [TextToken] { get }
   /// The transitions it plays.
@@ -188,7 +186,7 @@ protocol ComponentStory: AnyObject {
 extension ComponentStory {
   func demo(_ transition: String) -> [DemoStep] { [] }
   var tokens: [Token] { [] }
-  var paints: [StoryPaint] { [] }
+  var colors: [ColorRole] { [] }
   var styles: [TextToken] { [] }
   var motions: [MotionPreset] { [] }
   var states: [StateStyle] { [] }

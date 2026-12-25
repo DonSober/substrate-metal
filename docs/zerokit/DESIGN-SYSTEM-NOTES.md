@@ -41,7 +41,7 @@ Each is a `kit.box`. The first two are worth adding if another page wants them.
 6. **Fonts.** The design is in Inter and SF Mono. `FontRole` has only the bundled families, so the pages are in Geist, which is narrower,
    and a few lines break elsewhere.
 7. **Tab order follows drawing order.** Drawing the page before the sidebar sent Tab out of the panel. Nothing warns of it.
-8. **The app's own `Paint` hid ZeroKit's.** It's `StoryPaint` now.
+8. **The app's own `Paint` hid ZeroKit's.** It's gone: stories list the `ColorRole`s they're drawn in.
 
 ## Added since
 

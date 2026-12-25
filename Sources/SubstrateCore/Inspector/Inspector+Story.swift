@@ -10,13 +10,11 @@ import ZeroKitUI
 extension Inspector {
   /// Which section a value of a story's own is in, so that each is in one.
   static func section(of token: Token) -> InspectorSection {
-    switch CatalogGroup(token) {
-    case .radius: .shape
-    case .motion: .motion
-    case .colors: .color
-    case .type: .text
-    default: .layout
-    }
+    let last = token.name.split(separator: ".").last.map { $0.lowercased() } ?? ""
+    if token.name.hasPrefix("wrap.") { return .text }
+    if ["ms", "×"].contains(token.unit) || ["stagger", "spread", "distance"].contains(where: last.contains) { return .motion }
+    if token.unit.isEmpty { return .color }
+    return last.contains("radius") ? .shape : .layout
   }
 
   private func own(_ section: InspectorSection, _ story: any ComponentStory) -> [Token] { story.tokens.filter { Self.section(of: $0) == section } }
@@ -45,11 +43,10 @@ extension Inspector {
       for surface in story.swaps.glass { glassRow(form, surface) }
       if radii.isEmpty, story.swaps.glass.isEmpty { form.note("It has no corners or glass of its own.") }
     case .color:
-      for paint in story.paints { paintRow(form, paint) }
-      for use in story.swaps.inks { inkRow(form, use) }
+      for role in story.colors { roleRow(form, role) }
       let strengths = own(.color, story)
       for token in strengths { form.token(token) }
-      if story.paints.isEmpty, story.swaps.inks.isEmpty, strengths.isEmpty { form.note("It has no colors of its own.") }
+      if story.colors.isEmpty, strengths.isEmpty { form.note("It has no colors of its own.") }
     case .text:
       let tokens = own(.text, story)
       textRows(form, story.styles)
@@ -88,17 +85,6 @@ extension Inspector {
     tunedRows(form, style, part: part(style))
   }
 
-  private func paintRow(_ form: InspectorForm, _ paint: StoryPaint) {
-    switch paint {
-    case .strength(let token): form.token(token, label: paint.label)
-    case .color(let color):
-      group(form, "color.\(color.name)", color.label, detail: "", swatch: color.value, help: "\(color.help) A change shows everywhere it's used.",
-            covers: color.parts.map { "token.\($0.name)" }) {
-        colorRows(form, color)
-      }
-    }
-  }
-
   func colorRows(_ form: InspectorForm, _ color: ColorToken) {
     let library = TokenLibrary.shared
     form.cover(color.parts.map { "token.\($0.name)" })
@@ -109,14 +95,18 @@ extension Inspector {
     }
   }
 
-  private func inkRow(_ form: InspectorForm, _ use: InkUse) {
-    let picked = use.picked
-    group(form, "ink.\(use.name)", use.label, detail: use.inks.choices.first { $0.token == picked }?.label ?? "", swatch: use.color, help: use.help, covers: ["use.\(use.name)"]) {
-      for choice in use.inks.choices {
-        form.listRow("ink.\(use.name).\(choice.token)", choice.label, isSelected: choice.token == picked, help: "Draws it in this strength.") {
-          TokenLibrary.shared.set(use: use, to: choice.token)
-        }
-      }
+  private func roleRow(_ form: InspectorForm, _ role: ColorRole) {
+    group(form, "role.\(role.name)", String(role.name.dropFirst("color.".count)), detail: role.swatch.label, swatch: role.color,
+          help: "\(role.help) A change shows everywhere it's used.", covers: ["use.\(role.name)"]) { roleRows(form, role) }
+  }
+
+  /// Which of the palette's values it takes.
+  func roleRows(_ form: InspectorForm, _ role: ColorRole) {
+    let key = "role.\(role.name)"
+    form.cover(["use.\(role.name)"])
+    form.readout("\(key).now", "From the palette", role.swatch.label, help: "The value it takes. The palette's colors are in the playground.")
+    form.swatches(key, role.choices.map { ($0.name, $0.label, $0.color) }, selected: role.swatch.name, help: "Draws it in this.") { picked in
+      if let swatch = role.choices.first(where: { $0.name == picked }) { TokenLibrary.shared.set(role, to: swatch) }
     }
   }
 

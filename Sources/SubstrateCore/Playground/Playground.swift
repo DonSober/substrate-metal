@@ -168,7 +168,7 @@ final class Playground: PanelPage {
           kit.label(item.name, PlaygroundLook.name, ink: PlaygroundLook.ink, width: 1).sized(width: .fill)
           dot(item, changes)
         }
-        kit.label(item.detail(namesOwner: item.heading != item.owner), PlaygroundLook.small, ink: PlaygroundLook.faint, width: 1, height: 15).sized(width: .fill)
+        kit.label(item.value, PlaygroundLook.small, ink: PlaygroundLook.faint, width: 1, height: 15).sized(width: .fill)
       }
     }
   }
@@ -215,8 +215,8 @@ final class Playground: PanelPage {
         kit.spacer()
       }
       kit.row(PlaygroundLook.head) {
-        kit.label(item.name, PlaygroundLook.title, ink: PlaygroundLook.ink, height: 28)
-        kit.label(item.detail(namesOwner: true), PlaygroundLook.name, ink: PlaygroundLook.faint, height: 28)
+        kit.label(item.title, PlaygroundLook.title, ink: PlaygroundLook.ink, height: 28)
+        kit.label(item.value, PlaygroundLook.name, ink: PlaygroundLook.faint, height: 28)
         dot(item, changes())
         kit.spacer()
       }
@@ -256,7 +256,7 @@ final class Playground: PanelPage {
 
   private func drawStage(_ ctx: RenderContext, _ item: CatalogItem, in stage: CGRect) {
     if case .glass(let id) = item.kind { return drawGlass(ctx, item, id, in: stage) }
-    ctx.addRect(stage, radiusPt: 14, fill: .zero, border: Theme.ink(0.08), borderWidthPt: 1)
+    ctx.addRect(stage, radiusPt: 14, fill: .zero, border: Theme.black(0.08), borderWidthPt: 1)
     let inside = stage.insetBy(dx: 1, dy: 1)
     glassFrame = .zero
     ctx.withClip(stage) {
@@ -268,7 +268,7 @@ final class Playground: PanelPage {
         putOn(nil)
         Specimen(ctx: ctx, box: inside, isSmall: false).draw(item, preview, lanes)
       case .glass: break
-      case .color, .strength, .text, .size, .motion: drawToken(ctx, item, in: inside)
+      case .color, .role, .text, .size, .motion: drawToken(ctx, item, in: inside)
       }
     }
     if case .motion(let preset) = item.kind, played != preset.spec { play(item) }
@@ -282,7 +282,7 @@ final class Playground: PanelPage {
     putOn(user)
     guard let user else { return }
     let line = stage.minY + height
-    ctx.addRect(CGRect(x: stage.minX, y: line, width: stage.width, height: 1), fill: Theme.ink(0.08))
+    ctx.addRect(CGRect(x: stage.minX, y: line, width: stage.width, height: 1), fill: Theme.black(0.08))
     let rest = CGRect(x: stage.minX, y: line + 48, width: stage.width, height: max(0, stage.maxY - line - 48))
     ctx.withClip(rest) { drawLive(ctx, in: rest) }
     chrome.draw(userBar(item, user, users.map { ($0.id, $0.name) }, "In use"), in: CGRect(x: stage.minX + 12, y: line + 8, width: stage.width - 24, height: 32))

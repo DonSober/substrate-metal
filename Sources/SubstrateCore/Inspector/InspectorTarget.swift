@@ -52,7 +52,7 @@ struct InspectorTarget {
     switch kind {
     case .element(let node, _): node.title
     case .story(_, let story): story.info.name
-    case .item(let item): item.name
+    case .item(let item): item.title
     }
   }
 

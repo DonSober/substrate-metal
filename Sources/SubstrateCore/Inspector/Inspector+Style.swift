@@ -222,7 +222,7 @@ extension Inspector {
       }
       var items: [(id: String, label: String, color: SIMD4<Float>?)] = [("none", "None", nil)]
       items += Paint.Name.allCases.map { ($0.rawValue, $0.label, painted(Paint($0), form.b.ctx)) }
-      items += AppTokens.namedColors.map { ($0.name, $0.label, $0.value) }
+      items += AppTokens.Palette.all.hues.map { ($0.name, $0.label, $0.value) }
       var selected: String? = own == nil ? "none" : nil
       switch own?.source {
       case .palette(let name)?: selected = name.rawValue

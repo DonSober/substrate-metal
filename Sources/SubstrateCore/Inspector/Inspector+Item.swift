@@ -10,7 +10,7 @@ import ZeroKitUIAdapter
 extension Inspector {
   func sections(for item: CatalogItem) -> [InspectorSection] {
     switch item.kind {
-    case .color, .strength: return [.color]
+    case .color, .role: return [.color]
     case .text: return [.text]
     case .size(let token): return [Self.section(of: token)]
     case .motion: return [.motion]
@@ -24,7 +24,7 @@ extension Inspector {
       var sections: [InspectorSection] = story.controls.isEmpty ? [] : [.content]
       if kinds.contains(.layout) || !story.parts.isEmpty { sections.append(.layout) }
       if kinds.contains(.shape) || !story.swaps.glass.isEmpty { sections.append(.shape) }
-      if kinds.contains(.color) || !story.paints.isEmpty || !story.swaps.inks.isEmpty { sections.append(.color) }
+      if kinds.contains(.color) || !story.colors.isEmpty { sections.append(.color) }
       if kinds.contains(.text) || !story.styles.isEmpty { sections.append(.text) }
       if !story.states.isEmpty { sections.append(.states) }
       if kinds.contains(.motion) || !story.motions.isEmpty { sections.append(.motion) }
@@ -38,7 +38,8 @@ extension Inspector {
       colorRows(form, color)
       form.token(color.l)
       form.token(color.c)
-    case .strength(let token), .size(let token): form.token(token)
+    case .role(let role): roleRows(form, role)
+    case .size(let token): form.token(token)
     case .text(let style):
       for part in style.parts { form.token(part, label: part.choices.isEmpty ? nil : "") }
     case .motion(let preset): motionRows(form, preset)

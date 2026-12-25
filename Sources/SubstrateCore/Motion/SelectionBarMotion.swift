@@ -17,8 +17,8 @@ struct SelectionBarMotion {
   /// `{ duration: 0.15, ease: "easeOut" }`, with reduced motion.
   static var fade: MotionTransition { AppMotion.selectionFade.transition }
   /// Where it comes from and goes to: `{ opacity: 0, y: 12, scale: 0.96 }`.
-  static var awayY: Double { AppTokens.SelectionBar.travel.value }
-  static var awayScale: Double { AppTokens.SelectionBar.awayScale.value }
+  static var awayY: Double { AppTokens.Motion.distance.value }
+  static var awayScale: Double { AppTokens.Motion.enterScale.value }
 
   /// Shown, or still leaving.
   private(set) var isDocked = false

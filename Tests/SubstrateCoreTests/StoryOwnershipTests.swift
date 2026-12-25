@@ -20,27 +20,35 @@ final class StoryOwnershipTests: XCTestCase {
   private lazy var catalog = Catalog(shelf)
   private var stories: [any ComponentStory] { shelf.listed }
 
-  /// A value is a page of its own, once, or it belongs to a state, which has a page's States.
+  /// A value has a page of its own, once, or it's on the page of what it's part of.
   func testEverySavedValueHasAPage() {
-    var pages: [String: Int] = [:], states = Set<String>()
+    var pages: [String: Int] = [:], parts = Set<String>()
     for item in catalog.items {
       switch item.kind {
-      case .story(let story): states.formUnion(story.states.flatMap(\.tokens).map { "token.\($0.name)" })
-      case .primitive(let primitive): states.formUnion(primitive.states.flatMap(\.tokens).map { "token.\($0.name)" })
+      case .story(let story): parts.formUnion((story.tokens + story.states.flatMap(\.tokens)).map { "token.\($0.name)" })
+      case .primitive(let primitive): parts.formUnion((primitive.sizes + primitive.states.flatMap(\.tokens)).map { "token.\($0.name)" })
       default: for id in item.changes { pages[id, default: 0] += 1 }
       }
     }
     for token in AppTokens.saved {
       let id = "token.\(token.name)"
-      XCTAssertEqual(pages[id, default: 0], states.contains(id) ? 0 : 1, "\(token.name) should have one page in the playground")
+      XCTAssertTrue(pages[id] == 1 || pages[id] == nil && parts.contains(id), "\(token.name) should be on one page in the playground")
     }
+    for role in ColorRole.everyRole { XCTAssertEqual(pages["use.\(role.name)"], 1, "\(role.name) should have one page in the playground") }
     for preset in AppMotion.all { XCTAssertEqual(pages["motion.\(preset.name)"], 1, "\(preset.name) should have one page in the playground") }
     XCTAssertEqual(Set(catalog.items.map(\.id)).count, catalog.items.count, "Two things have one id")
   }
 
-  func testEverySizeBelongsToOneComponentAtMost() {
+  /// A named colour nothing lists is one nothing is drawn in, or one you can't get to from what is.
+  func testEveryColorIsInAStory() {
+    let listed = Set(stories.flatMap(\.colors))
+    for role in ColorRole.everyRole where role != .container.background.base { XCTAssertTrue(listed.contains(role), "No story lists \(role.name)") }
+  }
+
+  /// What's shared is in every component that has it. The rest are one's own.
+  func testEverySizeIsSharedOrOneComponents() {
     let listed = Dictionary(grouping: stories.flatMap { s in s.tokens.map { (token: $0.name, story: s.info.id) } }, by: \.token)
-    for (token, owners) in listed { XCTAssertEqual(owners.count, 1, "\(token) is in \(owners.map(\.story))") }
+    for (token, owners) in listed where !AppTokens.shared.contains(where: { $0.name == token }) { XCTAssertEqual(owners.count, 1, "\(token) is in \(owners.map(\.story))") }
   }
 
   /// What a kit control is made of, but no page of one lists, can't be found from the control.

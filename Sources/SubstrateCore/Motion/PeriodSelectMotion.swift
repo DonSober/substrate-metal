@@ -139,15 +139,14 @@ struct PeriodSelectMotion {
   private mutating func playRows(open: Bool, reduceMotion: Bool) {
     for row in 0..<count where row != selected {
       let distance = Double(abs(row - selected))
-      let drift = Double(row < selected ? M.rowDrift : -M.rowDrift)
+      let drift = row < selected ? AppTokens.Motion.distance.value : -AppTokens.Motion.distance.value
       if open {
         rowOpacity[row].snap(to: 0)
         if reduceMotion {
           rowOpacity[row].animate(to: 1, spec: .tween(120, .easeOut), holdsFirstFrame: false)
           rowDrift[row].snap(to: 0)
         } else {
-          let spec = AppMotion.selectRowIn.spec.delayed(by: AppTokens.PeriodSelect.delay.value
-                                                                + distance * AppTokens.PeriodSelect.stagger.value)
+          let spec = AppMotion.selectRowIn.spec.delayed(by: (1 + distance) * AppTokens.Motion.stagger.value)
           rowOpacity[row].animate(to: 1, spec: spec, holdsFirstFrame: false)
           rowDrift[row].snap(to: drift)
           rowDrift[row].animate(to: 0, spec: spec, holdsFirstFrame: false)

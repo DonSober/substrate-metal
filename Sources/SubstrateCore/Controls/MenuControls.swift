@@ -213,7 +213,7 @@ final class MenuControls {
       $0.fontSizePt = size
       $0.drawsField = false
       $0.leadingInsetPt = leadingInset
-      $0.colors = Theme.fieldColors(ctx)
+      $0.colors = Theme.fieldColors
     }
     ui.textEditor(part, frame: frame, text: palette.api.text, layer: layer, style: style) { [unowned self] in
       palette.api.setText($0)

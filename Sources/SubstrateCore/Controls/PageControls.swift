@@ -202,6 +202,6 @@ final class PageControls: ElementControls {
   private func ring(_ ctx: RenderContext, _ look: PartVisuals, radius: CGFloat? = nil, layer: RenderLayer = .overlay) {
     guard look.showsFocus else { return }
     ctx.addRect(look.frame, radiusPt: Float(radius ?? min(look.frame.width, look.frame.height) / 2), fill: .zero,
-                border: Theme.focusRing, borderWidthPt: Float(AppTokens.Page.focusWidth.value), layer: layer)
+                border: Theme.color(.action.border.focused), borderWidthPt: Float(AppTokens.Size.focusRing.value), layer: layer)
   }
 }

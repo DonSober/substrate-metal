@@ -1,6 +1,7 @@
 import CoreGraphics
 import ZeroKitMotion
 import ZeroKitCore
+import ZeroKitStyle
 
 /// A status to filter invoices by, or all of them.
 enum StatusFilter {
@@ -39,15 +40,11 @@ final class TimelineStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.Timeline.all }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    typealias H = AppTokens.HeatPalette
-    return [
-      .color(H.brush), .color(H.brushEdge), .strength(H.brushHatch), .strength(H.tick), .strength(H.year),
-      .strength(H.currentYear), .strength(P.card), .strength(P.hairline), .strength(P.group),
-    ]
+  var colors: [ColorRole] {
+    [.chart.background.raised, .chart.background.base.selected, .chart.border.subtle, .chart.border.subtle.selected,
+     .chart.border.soft.selected, .chart.text.primary, .chart.text.secondary, .action.shadow.raised]
   }
-  var styles: [TextToken] { [AppTokens.Text.year] }
+  var styles: [TextToken] { [AppTokens.Text.caption] }
   var motions: [MotionPreset] { [AppMotion.brushGrip] }
 
   /// The brush taken hold of and let go.
@@ -105,8 +102,7 @@ final class HeatmapStory: ComponentStory {
   private var status = 0
   private var width: CGFloat = 640
   private lazy var map = makeMap()
-  let swaps = Swaps(glass: [.heatmapTooltip],
-                    inks: [AppTokens.Inks.mapLabels, AppTokens.Inks.tipNames, AppTokens.Inks.tipAmounts])
+  let swaps = Swaps(glass: [.heatmapTooltip])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -124,15 +120,11 @@ final class HeatmapStory: ComponentStory {
 
   var tokens: [Token] { AppTokens.Heatmap.all }
   var parts: [String] { ["timelineScrubber"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    typealias H = AppTokens.HeatPalette
-    return [
-      .color(H.quiet), .color(H.busy), .strength(H.empty), .strength(H.edge), .strength(H.outline),
-      .strength(H.hatch), .color(P.ink), .strength(P.muted), .strength(P.secondary),
-    ]
+  var colors: [ColorRole] {
+    [.chart.background.low, .chart.background.high, .chart.background.recessed, .chart.border.subtle,
+     .chart.border.subtle.hover, .chart.text.secondary, .data.text.primary, .data.text.secondary]
   }
-  var styles: [TextToken] { [AppTokens.Text.mapLabel, AppTokens.Text.tipTitle, AppTokens.Text.tipLabel, AppTokens.Text.tipValue] }
+  var styles: [TextToken] { [AppTokens.Text.caption, AppTokens.Text.label] }
   var motions: [MotionPreset] {
     [AppMotion.tilePop, AppMotion.tileRest, AppMotion.tipIn, AppMotion.tipOut, AppMotion.tipLift, AppMotion.tipGlide]
   }

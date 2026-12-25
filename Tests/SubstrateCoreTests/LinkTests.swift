@@ -3,7 +3,7 @@ import ZeroKitMotion
 import ZeroKitCore
 @testable import SubstrateCore
 
-/// Guards what a link or an ink swap would get wrong without a sound: a tint that stops following
+/// Guards what a link or a swapped colour would get wrong without a sound: a tint that stops following
 /// its colour, a name that's gone, an old file drawn differently, and undo forgetting them.
 @MainActor
 final class LinkTests: XCTestCase {
@@ -20,16 +20,16 @@ final class LinkTests: XCTestCase {
 
   func testALinkedTintFollowsItsColour() {
     let own = tint
-    GlassPresetLibrary.shared.update("house") { $0.tintColor = "color.checked" }
-    XCTAssertEqual(tint.x, AppTokens.Palette.checked.value.x)
+    GlassPresetLibrary.shared.update("house") { $0.tintColor = "palette.blue" }
+    XCTAssertEqual(tint.x, AppTokens.Palette.blue.value.x)
     XCTAssertEqual(tint.w, own.w, "the strength stays the preset's")
-    TokenLibrary.shared.set(10, for: AppTokens.Palette.checked.h)
-    XCTAssertEqual(tint.x, AppTokens.Palette.checked.value.x)
+    TokenLibrary.shared.set(10, for: AppTokens.Palette.blue.h)
+    XCTAssertEqual(tint.x, AppTokens.Palette.blue.value.x)
   }
 
   func testAColourThatIsGoneLeavesThePresetsOwn() {
     let own = tint
-    GlassPresetLibrary.shared.update("house") { $0.tintColor = "color.gone" }
+    GlassPresetLibrary.shared.update("house") { $0.tintColor = "palette.gone" }
     XCTAssertEqual(tint, own)
   }
 
@@ -43,13 +43,13 @@ final class LinkTests: XCTestCase {
 
   func testUndoTakesBackASwapAndALink() {
     let history = TuningHistory()
-    let use = AppTokens.Inks.headingSubtitle
+    let role = ColorRole.heading.text.tertiary
     history.begin(at: "color")
-    TokenLibrary.shared.set(use: use, to: AppTokens.Palette.secondary.name)
-    GlassPresetLibrary.shared.update("house") { $0.tintColor = "color.paid" }
+    TokenLibrary.shared.set(role, to: AppTokens.Palette.black(60))
+    GlassPresetLibrary.shared.update("house") { $0.tintColor = "palette.green" }
     history.end()
     _ = history.undo()
-    XCTAssertEqual(use.picked, use.fallback)
+    XCTAssertEqual(role.swatch, role.fallback)
     XCTAssertNil(GlassPresetLibrary.shared.preset("house")?.style.tintColor)
   }
 }

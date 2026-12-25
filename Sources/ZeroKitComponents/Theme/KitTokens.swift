@@ -35,7 +35,7 @@ public enum KitTokens {
 
   /// How each control looks as it's hovered, pressed and so on.
   public enum States {
-    private static let dimmed: [StateProperty: Double] = [.opacity: 0.4]
+    private static let dimmed: [StateProperty: StateValue] = [.opacity: 0.4]
     private static let phases: [PartPhase] = [.hover, .pressed, .focused, .disabled]
     private static let all4: [PartPhase] = [.on, .hover, .pressed, .focused, .disabled]
 

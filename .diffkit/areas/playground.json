@@ -17,7 +17,7 @@
     {
       "kind": "component",
       "label": "Categories",
-      "note": "Colors, type, spacing, sizes, radius, glass, motion, icons, primitives and components, or a search over all of them."
+      "note": "Colors, type, shared sizes, glass, motion, icons, primitives and components, or a search over all of them."
     },
     {
       "kind": "component",

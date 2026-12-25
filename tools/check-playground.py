@@ -11,11 +11,10 @@ from pathlib import Path
 
 # What to open in each category, and every section its bar should have.
 ITEMS = {
-    "colors/color.ink": ["color"],
-    "type/text.primary": ["text"],
-    "spacing/docRow.avatarGap": ["layout"],
-    "sizes/commands.width": ["layout"],
-    "radius/tableHeader.tabRadius": ["shape"],
+    "colors/palette.blue": ["color"],
+    "colors/color.overlay.text.primary": ["color"],
+    "type/text.body": ["text"],
+    "sizes/size.lg": ["layout"],
     "glass/house": ["lens", "frost", "color", "edge", "shadow", "behind", "used"],
     "motion/motion.enter": ["motion"],
     "icons/Search": ["content"],

@@ -97,7 +97,7 @@ import ZeroKitCore
     public init(sizes: [Token] = [], colors: [ColorToken] = [], texts: [TextToken] = []) {
       self.sizes = Dictionary(sizes.map { ($0.name, $0) }) { $1 }
       self.colors = Dictionary(colors.map { ($0.name, $0) }) { $1 }
-      self.texts = Dictionary(texts.map { ($0.name, $0) }) { $1 }
+      self.texts = Dictionary(texts.flatMap(\.kinds).map { ($0.key, $0) }) { first, _ in first }
     }
   }
 
@@ -185,7 +185,7 @@ import ZeroKitCore
       if paint.strength != 1 { json["opacity"] = rounded(paint.strength) }
       return json
     case .text(let text):
-      if let token = text.token { return ["token": token.name] }
+      if let token = text.token { return ["token": token.key] }
       let style = text.value
       return ["weight": "\(style.role)", "size": Double(style.size), "tracking": Double(style.features.trackingPt), "tabular": style.features.tabularFigures]
     case .shadows(let shadows):

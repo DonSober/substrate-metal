@@ -5,22 +5,14 @@ import ZeroKitCore
 public enum DocTableMetrics {
   // MARK: Text
 
-  /// `.doc-primary`: 500 13px.
-  public static var primary: TextStyle { AppTokens.Text.primary.value }
-  /// `.doc-secondary`: 500 11px at 60% ink.
-  public static var secondary: TextStyle { AppTokens.Text.secondary.value }
-  /// `.doc-number`, `.doc-note`: secondary with 0.12 px tracking.
-  public static var secondaryTracked: TextStyle { AppTokens.Text.number.value }
-  /// `.doc-inline`: 500 13px, tabular figures.
-  public static var inline: TextStyle { AppTokens.Text.inline.value }
-  /// `.doc-th`: 500 12px, 0.24 px tracking, at 50% ink.
-  public static var header: TextStyle { AppTokens.Text.header.value }
-  /// `.section-title`: 500 12px, 0.24 px tracking.
-  public static var sectionTitle: TextStyle { AppTokens.Text.section.value }
-  /// `.date-range`: as the title, with tabular figures.
-  public static var dateRange: TextStyle { AppTokens.Text.range.value }
-  /// `.doc-more`: 500 13px, 0.12 px tracking, at 60% ink.
-  public static var more: TextStyle { AppTokens.Text.more.value }
+  public static var primary: TextStyle { AppTokens.Text.body.value }
+  public static var secondary: TextStyle { AppTokens.Text.caption.value }
+  /// The share paid and the status, on one line.
+  public static var inline: TextStyle { AppTokens.Text.body.tabular.value }
+  public static var header: TextStyle { AppTokens.Text.label.value }
+  public static var sectionTitle: TextStyle { AppTokens.Text.label.value }
+  public static var dateRange: TextStyle { AppTokens.Text.label.tabular.value }
+  public static var more: TextStyle { AppTokens.Text.body.value }
 
   // MARK: Section (`.group`, `.doc-pin`)
 
@@ -48,7 +40,7 @@ public enum DocTableMetrics {
   public static var headerRowHeight: CGFloat { AppTokens.TableHeader.height.cg }
   /// "Show more": 3 pt under the card, 28 tall.
   public static var moreGap: CGFloat { AppTokens.DocTable.moreGap.cg }
-  public static var moreHeight: CGFloat { AppTokens.DocTable.moreHeight.cg }
+  public static var moreHeight: CGFloat { AppTokens.Size.md.cg }
   /// Between "Show less" and "Show more" (`.doc-more-bar` gap).
   public static var moreButtonGap: CGFloat { AppTokens.DocTable.moreButtonGap.cg }
   /// `.doc-more` corners.
@@ -96,11 +88,11 @@ public enum DocTableMetrics {
   public static var avatarGap: CGFloat { AppTokens.DocRow.avatarGap.cg }
   public static var ring: CGFloat { AppTokens.DocRow.ring.cg }
   public static var ringGap: CGFloat { AppTokens.DocRow.ringGap.cg }
-  public static var statusIcon: CGFloat { AppTokens.DocRow.statusIcon.cg }
+  public static var statusIcon: CGFloat { AppTokens.Size.icon.cg }
   public static var statusGap: CGFloat { AppTokens.DocRow.statusGap.cg }
-  public static var checkbox: CGFloat { AppTokens.DocRow.checkbox.cg }
+  public static var checkbox: CGFloat { AppTokens.Size.icon.cg }
   public static var checkboxRadius: CGFloat { AppTokens.DocRow.checkboxRadius.cg }
-  public static let moreButton: CGFloat = 26
+  public static var moreButton: CGFloat { AppTokens.Size.sm.cg }
   public static var moreIconRight: CGFloat { AppTokens.DocRow.moreInset.cg }
   /// Two-line cells: capitals centred 18 and 34 pt down the 52 pt row; one-line cells at 26.
   public static var primaryCentre: CGFloat { AppTokens.DocRow.primaryCentre.cg }
@@ -121,7 +113,7 @@ public enum DocTableMetrics {
     let pad = cellPadding(c) * 2
     switch c {
     case .client:
-      return pad + avatar + avatarGap + max(primary.width(d.name, m), secondaryTracked.width(d.number, m))
+      return pad + avatar + avatarGap + max(primary.width(d.name, m), secondary.width(d.number, m))
     case .amount:
       return pad + max(primary.width(d.cells.amount, m), secondary.width(d.cells.items, m))
     case .paid:
@@ -129,7 +121,7 @@ public enum DocTableMetrics {
     case .status:
       return pad + statusIcon + statusGap + inline.width(d.cells.status, m)
     case .issued:
-      return pad + max(primary.width(d.cells.issued, m), secondaryTracked.width(d.cells.note, m))
+      return pad + max(primary.width(d.cells.issued, m), secondary.width(d.cells.note, m))
     }
   }
 

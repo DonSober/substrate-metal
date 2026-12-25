@@ -1,6 +1,7 @@
 import CoreGraphics
 import ZeroKitMotion
 import ZeroKitCore
+import ZeroKitStyle
 import ZeroKitUIAdapter
 
 /// The tray and what goes in one, where what every such control shares is tuned. Its content is picked
@@ -29,7 +30,7 @@ final class TrayStory: ComponentStory {
   private var places: [Kind] = [.text, .word, .icon, .quiet, .caret]
   private var kind = Tray.Kind.standard
   private lazy var buttons = env.pageControls(info.id) { _ in }
-  let swaps = Swaps(glass: [.tray, .pill], inks: [AppTokens.Inks.pill, AppTokens.Inks.quiet, AppTokens.Inks.word])
+  let swaps = Swaps(glass: [.tray, .pill])
 
   init(_ env: StoryEnvironment) { self.env = env }
 
@@ -43,19 +44,19 @@ final class TrayStory: ComponentStory {
     }
   }
 
-  /// The three sizes of the page's that only trays and pills have.
-  static let shared = [AppTokens.Page.controlHeight, AppTokens.Page.pillHeight, AppTokens.Page.controlRadius]
-  var tokens: [Token] { AppTokens.Tray.all + AppTokens.Pill.all + Self.shared }
+  var tokens: [Token] {
+    AppTokens.Tray.all + AppTokens.Pill.all + [AppTokens.Page.controlRadius, AppTokens.Size.lg, AppTokens.Size.sm, AppTokens.Size.hairline, AppTokens.Motion.pressScale]
+  }
   let states = [AppTokens.States.pill, AppTokens.States.quiet]
   var stateSources: [ControlStates] { [buttons.states] }
   func prepare(for style: StateStyle) {
     if !places.contains(style === AppTokens.States.pill ? .icon : .quiet) { places = [.text, .word, .icon, .quiet, .caret] }
   }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [.color(P.ink), .strength(P.label), .strength(P.muted), .strength(P.hairline), .strength(P.group)]
+  var colors: [ColorRole] {
+    [.action.text.primary, .action.icon.primary, .action.icon.secondary, .action.icon.tertiary, .action.text.tertiary,
+     .container.background.recessed, .container.border.faint, .action.background.raised, .action.shadow.raised]
   }
-  var styles: [TextToken] { [AppTokens.Text.bar] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] { [AppMotion.hoverFade, AppMotion.pressFade] }
   func demo(_ transition: String) -> [DemoStep] {
     fadeDemo(transition, places.indices.map(Self.id), { [unowned self] in buttons }) ?? []

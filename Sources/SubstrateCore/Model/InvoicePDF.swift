@@ -16,9 +16,9 @@ public enum InvoicePDF {
   /// US Letter.
   private static let page = CGRect(x: 0, y: 0, width: 612, height: 792)
   private static let margin: CGFloat = 56
-  private static var ink: CGColor { color(Theme.ink(0.9)) }
-  private static var quiet: CGColor { color(Theme.ink(0.55)) }
-  private static var rule: CGColor { color(Theme.ink(0.12)) }
+  private static var ink: CGColor { color(Theme.color(.data.text.primary)) }
+  private static var quiet: CGColor { color(Theme.color(.data.text.secondary)) }
+  private static var rule: CGColor { color(Theme.color(.data.border.subtle)) }
   private static func color(_ c: SIMD4<Float>) -> CGColor {
     CGColor(srgbRed: CGFloat(c.x), green: CGFloat(c.y), blue: CGFloat(c.z), alpha: CGFloat(c.w))
   }

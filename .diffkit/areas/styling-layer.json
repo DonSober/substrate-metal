@@ -35,6 +35,10 @@
       "summary": "Sizes, colours and text styles can change while the app runs, and be saved."
     },
     {
+      "name": "Named colours",
+      "summary": "A colour is named for what it's for, and takes one value of the app's palette, which can be changed."
+    },
+    {
       "name": "Looks per state",
       "summary": "Each state sets only what it changes, and the rest follows the resting look."
     },

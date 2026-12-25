@@ -152,7 +152,7 @@ def scenes():
         "heatmap-tooltip": [{"op": "hover", "x": 600, "y": 262}, {"op": "step", "frames": 60}],
         # A glass preset over the playground's backdrop, and other things open by themselves.
         "material": item("glass", "house"),
-        "playground-color": item("colors", "color.ink"),
+        "playground-color": item("colors", "palette.blue"),
         "playground-docrow": item("components", "docRow"),
         "playground-button": item("primitives", "button"),
     }

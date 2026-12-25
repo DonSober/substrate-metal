@@ -1030,11 +1030,11 @@ public final class Page {
 
   /// `.empty`: a search or filter that nothing matches.
   private func drawEmpty(_ ctx: RenderContext) {
-    let text = "No invoices match.", style = TextStyle(.book, 12)
+    let text = "No invoices match.", style = AppTokens.Text.label.value
     let y = ListLayout.top(layout) + 40 + 6
     ctx.drawText(text, xPt: Float(snapX(layout.column.midX - style.width(text, measurer) / 2)),
                  yPt: Float(style.top(centringCapsOn: y, scale: backingScale)), role: style.role, sizePt: style.size,
-                 color: Theme.secondaryInk, features: style.features)
+                 color: Theme.color(.data.text.secondary), features: style.features)
   }
 
   private func drawTable(_ ctx: RenderContext, _ group: DocGroup, _ frame: GroupFrame) {

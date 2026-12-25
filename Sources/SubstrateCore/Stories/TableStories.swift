@@ -2,6 +2,7 @@ import CoreGraphics
 import ZeroKitMotion
 import ZeroKitComponents
 import ZeroKitCore
+import ZeroKitStyle
 
 /// A table of invoices for a story: the app's own state, motion and drawing for one `TableSlot`,
 /// pressed, sorted, extended and folded as on the page.
@@ -423,7 +424,6 @@ final class SectionHeaderStory: ComponentStory {
     return SectionLabel(title: s.title, subtitle: s.subtitle, start: date(start), end: date(start + length))
   }
 
-  let swaps = Swaps(inks: [AppTokens.Inks.headingTitle, AppTokens.Inks.headingSubtitle, AppTokens.Inks.headingDates])
 
   var controls: [StoryControl] {
     [
@@ -436,14 +436,10 @@ final class SectionHeaderStory: ComponentStory {
   }
 
   var tokens: [Token] { AppTokens.SectionHeader.own }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.label), .strength(P.faint), .strength(P.secondary),
-      .strength(P.headingDivider),
-    ]
+  var colors: [ColorRole] {
+    [.heading.text.primary, .heading.text.secondary, .heading.text.tertiary, .heading.border.soft]
   }
-  var styles: [TextToken] { [AppTokens.Text.section, AppTokens.Text.range] }
+  var styles: [TextToken] { [AppTokens.Text.label] }
   var motions: [MotionPreset] { [AppMotion.letters] }
 
   func demo(_ transition: String) -> [DemoStep] {
@@ -493,13 +489,10 @@ final class TableHeaderStory: ComponentStory {
   var tokens: [Token] { AppTokens.TableHeader.all }
   let states = [AppTokens.States.headerLabel]
   var stateSources: [ControlStates] { [table.controls.states] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .strength(P.divider), .strength(P.tray), .strength(P.hairline),
-    ]
+  var colors: [ColorRole] {
+    [.data.text.tertiary, .data.border.subtle, .action.background.recessed]
   }
-  var styles: [TextToken] { [AppTokens.Text.header] }
+  var styles: [TextToken] { [AppTokens.Text.label] }
   var motions: [MotionPreset] {
     [AppMotion.headerFollow, AppMotion.headerFillIn, AppMotion.headerFillOut, AppMotion.headerFade, AppMotion.sortQuick,
      AppMotion.sortTurn, AppMotion.sortGlyphFade, AppMotion.columnSettleResize]
@@ -562,7 +555,6 @@ final class DocTableStory: ComponentStory {
                        limit: limit)
   }
 
-  let swaps = Swaps(inks: [AppTokens.Inks.tableMore, AppTokens.Inks.moreChevron])
 
   var controls: [StoryControl] {
     [
@@ -575,7 +567,7 @@ final class DocTableStory: ComponentStory {
   }
 
   /// The gap below it takes another table to see, so Shape and space tunes it.
-  var tokens: [Token] { [AppTokens.SectionHeader.gapBelow] + AppTokens.DocTable.all.filter { $0 != AppTokens.DocTable.gapBelow } }
+  var tokens: [Token] { [AppTokens.SectionHeader.gapBelow, AppTokens.Size.md, AppTokens.Motion.enterScale] + AppTokens.DocTable.all.filter { $0 != AppTokens.DocTable.gapBelow } }
   let states = [AppTokens.States.more]
   var stateSources: [ControlStates] { [table.controls.states] }
   /// Show more shows while there are rows to come.
@@ -583,19 +575,11 @@ final class DocTableStory: ComponentStory {
     if table.shownCount >= table.docs.count { set("limit", to: 1) }
   }
   var parts: [String] { ["sectionHeader", "tableHeader", "docRow"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [
-      .color(P.ink), .color(P.canvas), .color(P.selected), .strength(P.tray), .strength(P.card),
-      .strength(P.stripe), .strength(P.divider), .strength(P.hairline),
-      .strength(P.secondary),
-      .color(P.checkBorder), .color(P.checkedBorder), .color(P.tick),
-      .strength(P.unchecked), .color(P.avatarFill), .strength(P.avatarRing),
-      .strength(P.muted), .strength(P.ringTrack),
-      .strength(P.headingDivider),
-    ]
+  var colors: [ColorRole] {
+    [.container.background.recessed, .container.background.raised, .container.border.faint, .container.border.subtle,
+     .action.text.secondary, .action.icon.secondary]
   }
-  var styles: [TextToken] { [AppTokens.Text.more] }
+  var styles: [TextToken] { [AppTokens.Text.body] }
   var motions: [MotionPreset] {
     [AppMotion.rowBatch, AppMotion.sectionFold, AppMotion.columnSettle, AppMotion.columnSettleResize, AppMotion.rowHoverGlide,
      AppMotion.rowHoverFade, AppMotion.hoverFade, AppMotion.pressFade]
@@ -731,12 +715,13 @@ final class MorphingTableStory: ComponentStory {
   }
 
   var parts: [String] { ["docTable"] }
-  var paints: [StoryPaint] {
-    typealias P = AppTokens.Palette
-    return [.color(P.ink), .color(P.overdue), .color(P.paid), .strength(P.secondary), .strength(P.stripe),
-            .color(P.avatarFill), .strength(P.avatarRing), .strength(P.ringTrack), .strength(P.headingDivider)]
+  var colors: [ColorRole] {
+    [.data.text.primary, .data.text.secondary, .data.icon.primary, .data.background.base, .data.background.base.selected,
+     .data.icon.secondary, .data.text.negative.primary, .data.icon.negative.primary, .data.text.positive.primary,
+     .data.icon.positive.primary, .heading.text.primary, .heading.text.secondary, .heading.text.tertiary,
+     .heading.border.soft]
   }
-  var styles: [TextToken] { [AppTokens.Text.primary, AppTokens.Text.number, AppTokens.Text.secondary, AppTokens.Text.inline] }
+  var styles: [TextToken] { [AppTokens.Text.body, AppTokens.Text.caption] }
   var motions: [MotionPreset] {
     [AppMotion.letters, AppMotion.statusOut, AppMotion.statusIn, AppMotion.ringSweep, AppMotion.columnSettle, AppMotion.rowBatch]
   }

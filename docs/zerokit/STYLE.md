@@ -7,8 +7,9 @@ between them. It has no app's values in it: each app declares its own.
 | --- | --- | --- |
 | A size you can tune and save | `Token` | a custom property |
 | A colour, in OKLCH | `ColorToken` | a custom property |
-| A weight, size and letter spacing | `TextToken`, or a plain `TextStyle` | `font`, `letter-spacing` |
-| How strong an ink some text takes, by name | `InkUse`, from the app's `InkSet` | `color: var(…)` |
+| A weight and size, with `.strong` and `.tabular` | `TextToken`, or a plain `TextStyle` | `font` |
+| Every colour value there is, a few hues at set strengths | `Palette` of `Swatch`es | `--black-60` |
+| What a colour is for, by name | `ColorRole`, which takes one of the palette's | `color: var(--data-text-primary)` |
 | An element's looks and layout under one name, hover and the rest included | `Style` | a class |
 | Hover, press, focus, on and dimmed as values you tune and save | `StateStyle` | |
 | A row of controls | `Tray` of `Box<Element>` | a flex container |
@@ -141,6 +142,7 @@ changes one, and the next frame shows it. `try save(Design.all, to: Design.file.
 - **An element with an id and a label is a button.** `ElementButtons` gives it press, keyboard, focus ring and VoiceOver. An
   app that keeps its controls itself conforms to `ElementControls`: two calls. With no `controls`, a tray is only a picture.
 - **A state sets only what it changes.** The rest follows Rest. To hold one for a snapshot: `ui.hold(.hover, on: buttons.part("week"))`.
+- **A state can follow a value by name**: `.hover: [.ink: .role(…)]`, `.pressed: [.size: .token(…)]`. Tuning the state gives it a number of its own.
 - **Flat or glass** is the `Finish` you draw a tray with; its kind's closures draw both. `pills` gets all of them at once,
   because near pieces of glass lean into each other: hand them to `Surface.glassPills`. A `GlassStyle` that names a colour
   finds it with the `colors` you pass.

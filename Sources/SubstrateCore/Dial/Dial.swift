@@ -412,7 +412,7 @@ final class DialBuilder {
       var tx = row.minX + 8
       if let swatch {
         let chip = CGRect(x: tx, y: row.midY - 8, width: 16, height: 16)
-        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 5, fill: Self.backing(swatch), clipPt: clip)
         ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
         tx = chip.maxX + 8
       }
@@ -438,7 +438,7 @@ final class DialBuilder {
       var tx = row.minX + 10
       if let swatch {
         let chip = CGRect(x: tx, y: row.midY - 8, width: 16, height: 16)
-        ctx.addRect(chip, radiusPt: 5, fill: DialStyle.glass, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 5, fill: Self.backing(swatch), clipPt: clip)
         ctx.addRect(chip, radiusPt: 5, fill: swatch, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
         tx = chip.maxX + 8
       }
@@ -484,13 +484,18 @@ final class DialBuilder {
   // MARK: Colours
 
   /// Little squares to pick a colour from, in rows. One with no colour is None.
+  /// What a colour is shown on: a see-through dark one would be lost on the panel.
+  private static func backing(_ color: SIMD4<Float>) -> SIMD4<Float> {
+    color.w < 1 && max(color.x, color.y, color.z) < 0.5 ? SIMD4(1, 1, 1, 1) : DialStyle.glass
+  }
+
   func swatches(_ id: String, _ items: [(id: String, label: String, color: SIMD4<Float>?)], selected: String?) {
     let size: CGFloat = 22, columns = 10, step = (width - size) / CGFloat(columns - 1), top = y
     for (i, item) in items.enumerated() {
       let chip = CGRect(x: (x + CGFloat(i % columns) * step).rounded(), y: top + CGFloat(i / columns) * (size + 6), width: size, height: size)
       let itemID = "\(id).\(item.id)", isPicked = item.id == selected
       if isVisible(chip) {
-        ctx.addRect(chip, radiusPt: 6, fill: DialStyle.glass, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 6, fill: item.color.map(Self.backing) ?? DialStyle.glass, clipPt: clip)
         ctx.addRect(chip, radiusPt: 6, fill: item.color ?? DialStyle.surface, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
         if item.color == nil {
           _ = ctx.drawSymbol("nosign", centerXPt: Float(chip.midX), centerYPt: Float(chip.midY), pointSize: 11, role: .medium, color: DialStyle.textSecondary, clipPt: clip)

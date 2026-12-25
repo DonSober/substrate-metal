@@ -135,8 +135,8 @@ final class Menus {
     scene.closedPill = origin.width - 2 * MenuScene.inset
     scene.closedRadius = PeriodBarMetrics.trayRadius
     scene.trigger = .init(icon: (filtering ? Icon.plus : .filter).symbol, iconCentre: CGPoint(x: origin.width / 2, y: origin.height / 2),
-                          iconColor: Theme.ink, iconOpacity: AppTokens.Inks.pill.alpha, title: Self.filterTitle,
-                          color: AppTokens.Inks.menuButton.color)
+                          iconColor: Theme.black, iconOpacity: (filtering ? ColorRole.action.icon.secondary : .action.icon.primary).alpha, title: Self.filterTitle,
+                          color: Theme.color(.action.text.tertiary))
     return scene
   }
 
@@ -228,12 +228,12 @@ final class Menus {
     let paint = { [self] in
       scene.draw(in: ctx, clip: clip, parts: controls?.parts(of: .commands)) { [self] rect, opacity in
         ctx.withOpacity(opacity) {
-          let size = AppTokens.Text.menu.value.size, inset = AppTokens.Menu.rowPadding.cg - 12
+          let size = AppTokens.Text.body.value.size, inset = AppTokens.Menu.rowPadding.cg - 12
           if controls?.field(ctx, frame: rect, size: size, leadingInset: inset, layer: MenuScene.content) != true {
             _ = ctx.textEditor(id: HitID.commandField, rect: rect, state: state.commandQuery, placeholder: "Find a command",
                                role: .regular, fontSizePt: size, multiline: false, isFocused: false, drawsField: false,
                                axRole: .textField, leadingInsetPt: inset, layer: MenuScene.content, zOrder: MenuScene.zOrder + 1,
-                               colors: Theme.fieldColors(ctx))
+                               colors: Theme.fieldColors)
           }
         }
       }
