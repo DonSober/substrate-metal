@@ -145,6 +145,8 @@ extension ControlKeeper {
   public typealias CollapsibleInstance = PrimitiveInstance<CollapsibleOptions, CollapsibleState, CollapsibleApi, CollapsibleSlots>
   public typealias ScrollAreaInstance = PrimitiveInstance<ScrollAreaOptions, ScrollAreaState, ScrollAreaApi, ScrollAreaSlots>
   public typealias InputInstance = PrimitiveInstance<InputOptions, InputState, InputApi, InputSlots>
+  public typealias OTPInputInstance = PrimitiveInstance<OTPInputOptions, OTPInputState, OTPInputApi, OTPInputSlots>
+  public typealias TokenInputInstance = PrimitiveInstance<TokenInputOptions, TokenInputState, TokenInputApi, TokenInputSlots>
   public typealias FieldInstance = PrimitiveInstance<FieldOptions, FieldModel.State, FieldApi, FieldSlots>
   public typealias BadgeInstance = PrimitiveInstance<BadgeOptions, BadgeState, Void, BadgeSlots>
 
@@ -266,6 +268,56 @@ extension ControlKeeper {
         $0.isDisabled = isDisabled
         $0.field = field
       }
+    }
+  }
+
+  private struct OTPShape: Equatable {
+    var base: Shape
+    var length: Int
+    var isReadOnly, isRequired: Bool
+    var field: ObjectIdentifier?
+  }
+
+  /// A one-time code, one box for each character. Draw its `control` part with `ui.textEditor(_:frame:editing:)`.
+  public func otpInput(_ id: String, _ options: OTPInputOptions, staysKept: Bool = false) -> OTPInputInstance {
+    let shape = OTPShape(base: Shape(label: options.label, isDisabled: options.isDisabled, isControlled: options.value.isControlled),
+                         length: options.length, isReadOnly: options.isReadOnly, isRequired: options.isRequired,
+                         field: options.field.map(ObjectIdentifier.init))
+    return keep(id, ZeroKitUI.otpInput, shape: shape, input: options, staysKept: staysKept) { latest in
+      var made = options
+      made.value = latest.control { $0.value }
+      made.pattern = .matching { latest.input.pattern.fits(String($0)) }
+      return made
+    }
+  }
+
+  private struct TokenShape: Equatable {
+    var base: Shape
+    var placeholder: String?
+    var isReadOnly, isRequired, submits, submitsOnCommandReturn, makesTokens, hasCodec: Bool
+    var deletion: TokenDeletion
+    var separators: Set<Character>
+    var field: ObjectIdentifier?
+  }
+
+  /// Text with tokens in it, or a list of tags. Draw its `control` part with `ui.textEditor(_:frame:editing:)`.
+  public func tokenInput(_ id: String, _ options: TokenInputOptions, staysKept: Bool = false) -> TokenInputInstance {
+    let shape = TokenShape(
+      base: Shape(label: options.label, isDisabled: options.isDisabled, isControlled: options.value.isControlled), placeholder: options.placeholder,
+      isReadOnly: options.isReadOnly, isRequired: options.isRequired, submits: options.onSubmit != nil,
+      submitsOnCommandReturn: options.submitsOnCommandReturn, makesTokens: options.makeToken != nil, hasCodec: options.codec != nil,
+      deletion: options.deletion, separators: options.separators, field: options.field.map(ObjectIdentifier.init))
+    return keep(id, ZeroKitUI.tokenInput, shape: shape, input: options, staysKept: staysKept) { latest in
+      var made = options
+      made.value = latest.control { $0.value }
+      if options.onSubmit != nil { made.onSubmit = { latest.input.onSubmit?($0) } }
+      if options.makeToken != nil { made.makeToken = { latest.input.makeToken?($0, $1) } }
+      if options.codec != nil {
+        made.codec = TokenCodec(write: { latest.input.codec?.write($0) ?? "" }, read: { latest.input.codec?.read($0) ?? TokenText($0) })
+      }
+      made.tokenDescription = { latest.input.tokenDescription($0) }
+      made.removeLabel = { latest.input.removeLabel($0) }
+      return made
     }
   }
 

@@ -9,7 +9,7 @@ import ZeroKitUIAdapter
 /// `ComponentStory`: it draws its stage and says what its panel holds, and the browser keeps what
 /// they share (the list, undo, comparing, finding, zoom and which folders are open).
 @MainActor
-final class ComponentBrowser {
+final class ComponentBrowser: PanelPage {
   /// Every story, by id.
   let stories: [String: any ComponentStory]
   /// The sidebar: every story, by tier then name.
@@ -77,6 +77,7 @@ final class ComponentBrowser {
   /// The panel row a found value opened at, until the panel has scrolled to it and drawn it there.
   private var seeking: (row: String, hasScrolled: Bool, isLastTry: Bool)?
   private var lastArea: CGRect = .zero
+  private let systemReducesMotion: () -> Bool
 
   init(_ env: StoryEnvironment) {
     help = DialHelp()
@@ -86,6 +87,7 @@ final class ComponentBrowser {
     panel = PanelControls(ui: env.ui)
     var env = env
     let system = env.reduceMotion
+    systemReducesMotion = system
     env.reduceMotion = { [settings] in settings.reduceMotion ?? system() }
     host = StoryHost(settings: settings, panel: panel, reduceMotion: env.reduceMotion)
     material = MaterialView(env: env)
@@ -210,6 +212,10 @@ final class ComponentBrowser {
   // MARK: Drawing
 
   func draw(in ctx: RenderContext, area: CGRect) {
+    ctx.withClip(area) { drawPanels(in: ctx, area: area) }
+  }
+
+  private func drawPanels(in ctx: RenderContext, area: CGRect) {
     lastArea = area
     findUnsaved()
     panel.send = { [weak self] in self?.handle($0) }
@@ -522,7 +528,8 @@ final class ComponentBrowser {
 
   /// Returns whether the press landed on the browser. Every press inside it is claimed, so
   /// nothing on the stage reaches the app's own actions.
-  func pointerDown(at point: CGPoint, in area: CGRect) -> Bool {
+  func press(at point: CGPoint) -> Bool {
+    let area = lastArea
     pointer = point
     entry.pointer = point
     showSaved(false)
@@ -536,17 +543,13 @@ final class ComponentBrowser {
     return area.contains(point)
   }
 
-  /// A press with ⌘ held: picks a piece on a view's canvas.
-  func select(at point: CGPoint, in area: CGRect) -> Bool {
-    !sidebar(in: area).contains(point) && story.select(at: point)
-  }
+  var takesEveryPress: Bool { true }
 
-  /// A number key let go.
-  func releaseKeys() { story.releaseKeys() }
-
-  /// A press with Option held: what moves a piece on a view's canvas, or shows a toggle alone.
-  func beginMove(at point: CGPoint, in area: CGRect) -> Bool {
-    !sidebar(in: area).contains(point) && story.beginMove(at: point, zoom: zoom)
+  /// With Option held, takes hold of what moves a piece on a view's canvas, or shows a toggle alone. With ⌘, picks a piece on a
+  /// view's canvas, instead of using it.
+  func pressBeforeParts(at point: CGPoint, modifiers: KeyModifiers) -> Bool {
+    guard !sidebar(in: lastArea).contains(point) else { return false }
+    return modifiers.contains(.option) && story.beginMove(at: point, zoom: zoom) || modifiers.contains(.command) && story.select(at: point)
   }
 
   /// What a panel's control asked for.
@@ -593,41 +596,95 @@ final class ComponentBrowser {
     history.end()
   }
 
-  func pointerDragged(to point: CGPoint) {
+  func drag(to point: CGPoint) -> Bool {
     pointer = point
     entry.pointer = point
     story.canvasDragged(to: point, held: holdsStage, zoom: zoom, hits: hits)
+    return true
   }
 
-  func pointerUp(at point: CGPoint) {
+  func release(at point: CGPoint) -> Bool {
     let held = holdsStage
     holdsStage = false
     story.canvasReleased(at: point, held: held)
     if !isSliding { history.end() }
+    return true
   }
 
-  func scroll(by dy: CGFloat, in area: CGRect) -> Bool {
+  func scroll(by dy: CGFloat, wheel: Bool, momentum: Bool) -> Bool {
     guard let p = pointer else { return false }
     // The panels scroll as parts; this is what the stage does with the rest.
     if zoom.isZoomed, zoom.stage.contains(p) { return zoom.pan(dx: 0, dy: dy) }
     return zoom.stage.contains(p) && story.scroll(by: dy)
   }
 
-  /// A sideways swipe over the story's heat map or timeline. Returns whether to draw.
-  func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
-    story.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
+  /// A sideways swipe over the zoomed stage, or over the story's heat map or timeline.
+  func swipe(_ swipe: PanelSwipe) -> Bool {
+    if swipe.zone == StageZoom.zoneID { return zoom.pan(dx: swipe.dx, dy: 0) }
+    let onTimeline = swipe.zone == Heatmap.timelineZoneID
+    guard onTimeline || swipe.zone == Heatmap.zoneID, !swipe.isMomentum else { return false }
+    return story.swipe(dx: swipe.dx, onTimeline: onTimeline, began: swipe.began, ended: swipe.ended, cancelled: swipe.cancelled)
   }
+
+  var zooms: Bool { true }
+
+  /// Zooms the stage about the pointer.
+  func zoom(by ratio: CGFloat) -> Bool { zoom.zoom(to: zoom.factor * ratio, at: pointer) }
 
   /// The pointer the story wants at `point`.
-  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? {
-    story.cursor(at: holdsStage ? point.map(zoom.content) : zoom.stagePoint(point))
+  func cursor(at point: CGPoint) -> TimelineCursor? {
+    story.cursor(at: holdsStage ? zoom.content(point) : zoom.stagePoint(point))
   }
 
-  /// A value is being typed: its keys come before the controls', so Tab goes on to the next slider.
-  var isTypingValue: Bool { entry.isEditing }
+  /// ⌘+, ⌘− and ⌘0 zoom the stage. The keys of a value being typed come before the controls', so Tab goes on to the next slider.
+  func keyBeforeParts(_ event: KeyEvent) -> Bool {
+    guard event.modifiers.contains(.command) else { return entry.isEditing && storyKey(event) }
+    switch event.charactersIgnoringModifiers {
+    case "=", "+": zoom.step(1, at: pointer)
+    case "-", "_": zoom.step(-1, at: pointer)
+    case "0": zoom.reset()
+    default: return entry.isEditing && storyKey(event)
+    }
+    return true
+  }
+
+  func key(_ event: KeyEvent) -> Bool {
+    if storyKey(event) { return true }
+    // Anything else typed in a field goes to the text system.
+    guard ui.activeEditor == nil, event.modifiers.isEmpty else { return false }
+    switch event.charactersIgnoringModifiers.lowercased() {
+    case "h":
+      // Held over the panel, it explains the control under the pointer.
+      help.reduceMotion = systemReducesMotion()
+      help.setHeld(true)
+    case "s":
+      // Held, it shows the saved values in place of the tuned ones. A press ends that: the key still held doesn't start it again.
+      if !event.isRepeat { showSaved(true) }
+    default: return false
+    }
+    return true
+  }
+
+  func keyUp(_ event: KeyEvent) -> Bool {
+    switch event.charactersIgnoringModifiers.lowercased() {
+    case "h": help.setHeld(false)
+    case "s": showSaved(false)
+    // A number may have held a toggle.
+    case let key where Int(key) != nil: story.releaseKeys()
+    default: return false
+    }
+    return true
+  }
+
+  /// What a key holds is let go: its release would go to the page that opens.
+  func leave() {
+    help.setHeld(false)
+    showSaved(false)
+    story.releaseKeys()
+  }
 
   /// A key press for the story showing. Returns whether it used it.
-  func key(_ event: KeyEvent) -> Bool {
+  private func storyKey(_ event: KeyEvent) -> Bool {
     if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k" {
       if !event.isRepeat { focusFind() }
       return true

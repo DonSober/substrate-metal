@@ -1,7 +1,7 @@
 {
   "name": "Components",
   "tagline": "Ready-made controls built on ZeroKitStyle",
-  "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look. The behaviour and the menu motion under them are usable alone, and Substrate draws its own controls on those.",
+  "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, tag and one-time-code inputs, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look. The behaviour and the menu motion under them are usable alone, and Substrate draws its own controls on those.",
   "paths": [
     "Sources/ZeroKitComponents/**",
     "Sources/ZeroKitUIAdapter/Keeper/**"

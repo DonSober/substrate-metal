@@ -94,7 +94,7 @@ public enum InputMap {
   static let homeKeyCode: UInt16 = 115
   static let endKeyCode: UInt16 = 119
 
-  /// The action a key press means, or `nil` to let the system have it.
+  /// The action a key press on the invoices means, or `nil` to let the system have it.
   ///
   /// As the web: in the search field, Escape clears the text if there is any (`search-field.tsx`)
   /// and typing goes to ZeroKit's text input. While the period select is open (`glass-select.tsx`)
@@ -109,11 +109,11 @@ public enum InputMap {
   /// Command-Z undoes the last change to the invoices and Shift-Command-Z puts it back, except while
   /// typing, when they are the text's.
   public static func action(forKey event: KeyEvent, in state: PageState) -> Action? {
-    if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k", state.showsInvoices {
+    if event.modifiers == .command, event.charactersIgnoringModifiers.lowercased() == "k" {
       return event.isRepeat ? nil : .toggleMenu(.commands)
     }
     if event.modifiers.subtracting(.shift) == .command, event.charactersIgnoringModifiers.lowercased() == "z",
-       state.showsInvoices, !state.isSearchFocused, state.menu != .commands {
+       !state.isSearchFocused, state.menu != .commands {
       return event.modifiers.contains(.shift) ? .redo : .undo
     }
     if state.menu != nil, event.modifiers.isEmpty {
@@ -136,7 +136,7 @@ public enum InputMap {
       default: break
       }
     }
-    guard state.activeNav != .designSystem, !event.isRepeat, event.modifiers.isEmpty else { return nil }
+    guard !event.isRepeat, event.modifiers.isEmpty else { return nil }
     let key = event.charactersIgnoringModifiers.lowercased()
     return PeriodKind.allCases.first { $0.shortcut == key }.map(Action.choosePeriod)
   }

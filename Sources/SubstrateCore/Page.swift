@@ -59,10 +59,10 @@ public final class Page {
   private let avatars = Avatars()
   /// The heat map in the hero.
   private let heatmap: Heatmap
-  /// The Liquid Glass lab, shown from the second rail item.
+  /// The component browser. The platform layer hands it a clipboard and an image chooser before it's opened.
   private lazy var browser: ComponentBrowser = makeBrowser()
-  /// The design system's pages, from the last rail item.
-  private lazy var designSystem = DesignSystem(ui: controls.ui) { [unowned self] in copyToClipboard?($0) }
+  /// What the rail's items have opened so far. Those without a page of their own yet share the invoices.
+  private var opened: [NavItem: any PanelPage] = [:]
   private var tokenRevision = TokenLibrary.shared.revision
   /// The backing scale every client's avatar has been painted at, ahead of being needed.
   private var avatarsWarmedScale: CGFloat = 0
@@ -237,7 +237,9 @@ public final class Page {
       default: nil
       }
     }()
+    let before = (item: state.activeNav, page: open)
     let changes = state.apply(action, sizes: sizeOf, menuItems: state.menu == nil ? [] : menus.items(state))
+    if state.activeNav != before.item { before.page.leave() }
     refreshMenus()
     var batchStarted: TableSlot?
     switch action {
@@ -406,21 +408,18 @@ public final class Page {
   public func pointerMoved(to point: CGPoint?, over region: String?) -> Bool {
     pointer = point
     rowHoverHeld = false
-    if isPlaygroundActive {
-      let changed = browser.pointerMoved(to: point)
-      guard region != hoveredID else { return changed }
-      hoveredID = region
-      return true
-    }
-    guard state.showsInvoices else { return false }
+    let changed = open.pointerMoved(to: point)
+    guard region != hoveredID else { return changed }
+    hoveredID = region
+    return true
+  }
+
+  func pointerMovedOverInvoices(to point: CGPoint?) -> Bool {
     var changed = refreshRowHover()
     if changed { refreshRows() }
     changed = refreshHeaders() || changed
     placeHeatmap()
-    changed = heatmap.pointerMoved(to: state.menu == nil ? point : nil) || changed
-    guard region != hoveredID else { return changed }
-    hoveredID = region
-    return true
+    return heatmap.pointerMoved(to: state.menu == nil ? point : nil) || changed
   }
 
   /// Puts each table's hover on the row under the pointer. Rows count only where they show:
@@ -532,13 +531,26 @@ public final class Page {
     }
   }
 
-  // MARK: Motion playground
+  // MARK: What fills the panel
 
-  /// Whether the motion playground is showing (the third rail item).
-  public var isPlaygroundActive: Bool { state.activeNav == .clients }
+  /// The page that's open. It takes all input the rail and its own parts leave.
+  public var open: any PanelPage {
+    let item = state.activeNav
+    if let page = opened[item] { return page }
+    let page = make(item)
+    opened[item] = page
+    return page
+  }
 
-  /// Whether the page that's open is made of ZeroKitUI's parts alone, which take all its input.
-  public var isMadeOfParts: Bool { state.activeNav == .designSystem }
+  private func make(_ item: NavItem) -> any PanelPage {
+    switch item {
+    case .clients: browser
+    case .designSystem: DesignSystem(ui: controls.ui) { [unowned self] in copyToClipboard?($0) }
+    case .home, .inbox, .invoices, .payments, .bills, .products: InvoicesPage(self)
+    }
+  }
+
+  // MARK: The component browser
 
   /// Loads `motion-presets.json`, `component-tokens.json` and `glass-presets.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
@@ -616,96 +628,6 @@ public final class Page {
     set { browser.material.chooseImage = newValue }
   }
 
-  public var isTypingPlaygroundValue: Bool { isPlaygroundActive && browser.isTypingValue }
-
-  /// A key press on the component browser's story. Returns whether it used it.
-  public func playgroundKey(_ event: KeyEvent) -> Bool {
-    isPlaygroundActive && browser.key(event)
-  }
-
-  @discardableResult
-  public func playgroundPointerDown(at point: CGPoint) -> Bool {
-    browser.pointerDown(at: point, in: layout.panel)
-  }
-
-  /// Option held: returns whether the press took hold of something the playground moves.
-  public func playgroundBeginMove(at point: CGPoint) -> Bool {
-    browser.beginMove(at: point, in: layout.panel)
-  }
-
-  /// ⌘ held: returns whether the press picked something on a view's canvas, or let it go.
-  public func playgroundSelect(at point: CGPoint) -> Bool {
-    browser.select(at: point, in: layout.panel)
-  }
-
-  /// A number key let go, which a view may have held a toggle by. Returns whether it was one.
-  public func toggleKeyUp(_ event: KeyEvent) -> Bool {
-    guard isPlaygroundActive, Int(event.charactersIgnoringModifiers) != nil else { return false }
-    browser.releaseKeys()
-    return true
-  }
-
-  public func playgroundPointerDragged(to point: CGPoint) {
-    browser.pointerDragged(to: point)
-  }
-
-  public func playgroundPointerUp(at point: CGPoint) {
-    browser.pointerUp(at: point)
-  }
-
-  /// The canvas's scroll-zone id for panning the zoomed stage sideways.
-  public static let stageZoomZoneID = StageZoom.zoneID
-
-  /// Zooms the component browser's stage by `ratio` about the pointer. Returns whether to draw.
-  public func zoomStage(by ratio: CGFloat) -> Bool {
-    guard isPlaygroundActive else { return false }
-    return browser.zoom.zoom(to: browser.zoom.factor * ratio, at: pointer)
-  }
-
-  public func panStage(dx: CGFloat) -> Bool {
-    isPlaygroundActive && browser.zoom.pan(dx: dx, dy: 0)
-  }
-
-  /// ⌘+, ⌘− and ⌘0 on the component browser's stage. Returns whether the key was one of them.
-  public func stageZoomKey(_ event: KeyEvent) -> Bool {
-    guard isPlaygroundActive, event.modifiers.contains(.command) else { return false }
-    switch event.charactersIgnoringModifiers {
-    case "=", "+": browser.zoom.step(1, at: pointer)
-    case "-", "_": browser.zoom.step(-1, at: pointer)
-    case "0": browser.zoom.reset()
-    default: return false
-    }
-    return true
-  }
-
-  /// H, held over the component browser's panel, explains the control under the pointer. Returns
-  /// whether the key was that one.
-  public func helpKey(_ event: KeyEvent, down: Bool) -> Bool {
-    guard event.charactersIgnoringModifiers.lowercased() == "h" else { return false }
-    guard down else {
-      browser.help.setHeld(false)
-      return true
-    }
-    guard isPlaygroundActive, event.modifiers.isEmpty else { return false }
-    browser.help.reduceMotion = reduceMotion
-    browser.help.setHeld(true)
-    return true
-  }
-
-  /// S, held in the component browser, shows the saved values in place of the tuned ones. Returns
-  /// whether the key was that one.
-  public func compareKey(_ event: KeyEvent, down: Bool) -> Bool {
-    guard event.charactersIgnoringModifiers.lowercased() == "s" else { return false }
-    guard down else {
-      browser.showSaved(false)
-      return true
-    }
-    guard isPlaygroundActive, event.modifiers.isEmpty else { return false }
-    // A press ends the comparison: the key still held doesn't start it again.
-    if !event.isRepeat { browser.showSaved(true) }
-    return true
-  }
-
   /// Leaves out the panel's line pointing to H (it has been used before).
   public func hideHelpHint() { browser.help.hideHint() }
 
@@ -721,51 +643,37 @@ public final class Page {
   public static let heatmapZoneID = Heatmap.zoneID
   public static let heatmapTimelineZoneID = Heatmap.timelineZoneID
 
-  /// A sideways swipe over the heat map (or, `onTimeline`, its timeline, where it moves the map a
-  /// fifth as far) moved `dx` points (positive: toward the future), handed over once per frame;
-  /// `ended` once the fingers lift. Returns whether to draw.
-  @discardableResult
-  public func swipeHeatmap(by dx: CGFloat, onTimeline: Bool = false, began: Bool, ended: Bool,
-                           cancelled: Bool) -> Bool {
-    if isPlaygroundActive {
-      return browser.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
-    }
-    guard !isMadeOfParts else { return false }
+  /// A sideways swipe over the heat map, or over its timeline, where it moves the map a fifth as far. macOS's momentum is ignored: on
+  /// lift the map coasts onto a week by itself. Returns whether to draw.
+  func swipeHeatmap(_ swipe: PanelSwipe) -> Bool {
+    let onTimeline = swipe.zone == Self.heatmapTimelineZoneID
+    guard onTimeline || swipe.zone == Self.heatmapZoneID, !swipe.isMomentum else { return false }
     placeHeatmap()
-    return heatmap.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)
+    return heatmap.swipe(dx: swipe.dx, onTimeline: onTimeline, began: swipe.began, ended: swipe.ended, cancelled: swipe.cancelled)
   }
 
   /// A press at `point`. On the moving heat map it brakes the map; on the timeline it grabs the
   /// brush or jumps there, and the press is held until `releaseHeatmap`. Returns whether it was
   /// used up.
-  public func pressHeatmap(at point: CGPoint) -> Bool {
+  func pressHeatmap(at point: CGPoint) -> Bool {
     placeHeatmap()
     return heatmap.pressTimeline(at: point) || heatmap.press(at: point)
   }
 
-  /// A press on the timeline being held: drags pass to `dragHeatmap`, the release to
-  /// `releaseHeatmap`.
-  public var isHoldingHeatmapTimeline: Bool { heatmap.isHoldingTimeline }
-
   /// The held press moved. Returns whether to draw.
-  public func dragHeatmap(to point: CGPoint) -> Bool {
-    guard !isMadeOfParts else { return false }
+  func dragHeatmap(to point: CGPoint) -> Bool {
     placeHeatmap()
     return heatmap.dragTimeline(to: point)
   }
 
   /// The held press let go. Returns whether to draw.
-  public func releaseHeatmap() -> Bool {
+  func releaseHeatmap() -> Bool {
     heatmap.releaseTimeline()
   }
 
   /// The pointer the heat map's timeline asks for at `point`: an open hand over the brush
   /// (`.grab`), a closed one while it's held (`.grabbing`), else nil.
-  public func heatmapCursor(at point: CGPoint?) -> HeatmapCursor? {
-    isPlaygroundActive ? browser.cursor(at: point) : isMadeOfParts ? nil : heatmap.cursor(at: point)
-  }
-
-  public typealias HeatmapCursor = TimelineCursor
+  func heatmapCursor(at point: CGPoint) -> TimelineCursor? { heatmap.cursor(at: point) }
 
   private func placeHeatmap() {
     heatmap.place(body: layout.heatmapBody, timeline: layout.heatmapTimeline, panel: layout.panel,
@@ -789,7 +697,7 @@ public final class Page {
     if moving { applyScroll() }
     moving = motion.advance(dtMs: dtMs) || moving
     moving = periodSelect.advance(dtMs: dtMs) || moving
-    if isPlaygroundActive { moving = browser.advance(dtMs: dtMs) || moving }
+    moving = open.advance(dtMs: dtMs) || moving
     moving = heatmap.advance(dtMs: dtMs) || moving
     moving = menus.advance(dtMs: dtMs) || moving
     if layout.filterWidth != menus.filterBar.width { layout = pageLayout(layout.viewport, scrollY: layout.scrollY) }
@@ -868,7 +776,7 @@ public final class Page {
       placeMenus()
       menus.relayout()
       layout = pageLayout(layout.viewport, scrollY: layout.scrollY)
-      browser.tokensChanged()
+      for page in opened.values { page.tokensChanged() }
     }
     if layout.viewport != viewport {
       layout = pageLayout(viewport, scrollY: layout.scrollY)
@@ -878,13 +786,10 @@ public final class Page {
     }
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, controls: controls).draw(in: ctx)
-    if isPlaygroundActive {
-      ctx.withClip(layout.panel) {
-        browser.draw(in: ctx, area: layout.panel)
-      }
-      return
-    }
-    if state.activeNav == .designSystem { return designSystem.draw(in: ctx, area: layout.panel) }
+    open.draw(in: ctx, area: layout.panel)
+  }
+
+  func drawInvoices(_ ctx: RenderContext) {
     // The panel's content scrolls inside its box (`.panel`: `overflow: hidden auto`).
     ctx.withClip(layout.panel) {
       PeriodBarScene(
@@ -972,9 +877,9 @@ public final class Page {
   /// momentum) moves it at once, a wheel notch eases in over the next frames. Returns whether a
   /// frame is needed.
   @discardableResult
-  public func scroll(by dy: CGFloat, wheel: Bool = false, momentum: Bool = false) -> Bool {
-    if isPlaygroundActive { return browser.scroll(by: dy, in: layout.panel) }
-    guard state.showsInvoices else { return false }
+  public func scroll(by dy: CGFloat) -> Bool { open.scroll(by: dy, wheel: false, momentum: false) }
+
+  func scrollInvoices(by dy: CGFloat, wheel: Bool, momentum: Bool) -> Bool {
     // The palette's list scrolls under the pointer; over the page, the page does. The other menus
     // belong to what they opened from, so a scroll closes them.
     if state.menu == .commands, let pointer, menuContains(pointer) { return menus.scroll(by: dy) }
@@ -993,8 +898,7 @@ public final class Page {
 
   /// The trackpad gesture ended (finger lifted, or its momentum ran out): past an edge, the panel
   /// springs back. Returns whether a frame is needed.
-  @discardableResult
-  public func endScroll() -> Bool {
+  func endInvoicesScroll() -> Bool {
     scroller.release()
     return applyScroll() || scroller.isMoving
   }

@@ -87,6 +87,8 @@ public struct Theme: Sendable {
   public var badges = Style.kitBadges
   /// A text field, and a select.
   public var field = Style.kitField
+  /// One box of a code, and a tag in a text field. Around the tags is `field`.
+  public var codeSlot = Style.kitCodeSlot, tag = Style.kitTag
   public var tooltip = Style.kitTooltip, dialog = Style.kitDialog, toast = Style.kitToast
 
   public var sliderHandle = Size(KitTokens.sliderHandle)

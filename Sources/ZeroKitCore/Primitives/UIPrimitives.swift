@@ -19,10 +19,11 @@ public extension RenderContext {
         multiline: Bool,
         fontSizePt: CGFloat,
         leadingInsetPt: CGFloat = 0,
-        trailingInsetPt: CGFloat = 0
+        trailingInsetPt: CGFloat = 0,
+        verticalInsetPt: CGFloat? = nil
     ) -> CGRect {
         let padX: CGFloat = 12
-        let padY = multiline ? 10 : CGFloat(max(6, (Float(rect.height) - Float(fontSizePt * 1.35)) * 0.5))
+        let padY = verticalInsetPt ?? (multiline ? 10 : CGFloat(max(6, (Float(rect.height) - Float(fontSizePt * 1.35)) * 0.5)))
         return CGRect(
             x: rect.minX + padX + leadingInsetPt,
             y: rect.minY + padY,
@@ -58,10 +59,13 @@ public extension RenderContext {
         layer: RenderLayer = .baseChrome,
         zOrder: Int = 12,
         nowWallTime: TimeInterval = Date().timeIntervalSinceReferenceDate,
-        colors: TextEditorColors = TextEditorColors()
+        colors: TextEditorColors = TextEditorColors(),
+        lineHeightPt: Float? = nil,
+        verticalInsetPt: CGFloat? = nil
     ) -> TextEditorLayout {
         let innerRect = Self.textEditorTextRect(in: rect, multiline: multiline, fontSizePt: fontSizePt,
-                                                leadingInsetPt: leadingInsetPt, trailingInsetPt: trailingInsetPt)
+                                                leadingInsetPt: leadingInsetPt, trailingInsetPt: trailingInsetPt,
+                                                verticalInsetPt: verticalInsetPt)
         let effectiveClip = clipPt.map { $0.intersection(innerRect) } ?? innerRect
         let focusBorder = focusBorderOverride?.color
             ?? SIMD4<Float>(palette.accent.x, palette.accent.y, palette.accent.z, 0.90)
@@ -89,7 +93,10 @@ public extension RenderContext {
             )
         }
 
-        let lh = atlas.lineHeight(role: role, sizePt: fontSizePt, multiplier: 1.42)
+        let textHeight = atlas.lineHeight(role: role, sizePt: fontSizePt, multiplier: 1.42)
+        let lh = max(textHeight, lineHeightPt ?? 0)
+        // Text keeps to the middle of a taller line.
+        let drop = (lh - textHeight) / 2
         let layout = TextEditorLayout.compute(
             text: state.text,
             atlas: atlas,
@@ -97,14 +104,15 @@ public extension RenderContext {
             fontSizePt: fontSizePt,
             lineHeightPt: lh,
             maxWidthPt: Float(innerRect.width),
-            multiline: multiline
+            multiline: multiline,
+            attachments: state.attachments
         )
 
         if state.text.isEmpty {
             drawText(
                 placeholder,
                 xPt: Float(innerRect.minX),
-                yPt: Float(innerRect.minY),
+                yPt: Float(innerRect.minY) + drop,
                 role: role,
                 sizePt: fontSizePt,
                 color: colors.placeholder ?? palette.textMuted,
@@ -127,8 +135,8 @@ public extension RenderContext {
                         let lo = max(line.utf16Range.lowerBound, mLo)
                         let hi = min(line.utf16Range.upperBound, mHi)
                         guard hi > lo else { continue }
-                        let x0 = Float(atlas.xOffset(in: line.text, utf16Index: lo - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
-                        let x1 = Float(atlas.xOffset(in: line.text, utf16Index: hi - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
+                        let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
+                        let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let y = Float(innerRect.minY) + line.yPt - state.scrollY
                         let r = CGRect(x: CGFloat(Float(innerRect.minX) + min(x0, x1) - state.scrollX), y: CGFloat(y), width: CGFloat(max(4, abs(x1 - x0))), height: CGFloat(line.heightPt))
                         addRect(r, radiusPt: 3, fill: matchFill, clipPt: effectiveClip, layer: layer)
@@ -144,8 +152,8 @@ public extension RenderContext {
                     let lo = max(line.utf16Range.lowerBound, state.selectionUTF16.lowerBound)
                     let hi = min(line.utf16Range.upperBound, state.selectionUTF16.upperBound)
                     guard hi > lo else { continue }
-                    let x0 = Float(atlas.xOffset(in: line.text, utf16Index: lo - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
-                    let x1 = Float(atlas.xOffset(in: line.text, utf16Index: hi - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
+                    let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
+                    let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                     let y = Float(innerRect.minY) + line.yPt - state.scrollY
                     let r = CGRect(x: CGFloat(Float(innerRect.minX) + min(x0, x1) - state.scrollX), y: CGFloat(y), width: CGFloat(max(4, abs(x1 - x0))), height: CGFloat(line.heightPt))
                     addRect(r, radiusPt: selStyle.radiusPt, fill: colors.selection ?? selStyle.fill, clipPt: effectiveClip, layer: layer)
@@ -166,8 +174,8 @@ public extension RenderContext {
                         let lo = max(line.utf16Range.lowerBound, clause.range.lowerBound)
                         let hi = min(line.utf16Range.upperBound, clause.range.upperBound)
                         guard hi > lo else { continue }
-                        let x0 = Float(atlas.xOffset(in: line.text, utf16Index: lo - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
-                        let x1 = Float(atlas.xOffset(in: line.text, utf16Index: hi - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
+                        let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
+                        let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let y = Float(innerRect.minY) + line.yPt - state.scrollY + line.heightPt - Float(thick)
                         let r = CGRect(x: CGFloat(Float(innerRect.minX) + min(x0, x1) - state.scrollX), y: CGFloat(y), width: CGFloat(max(4, abs(x1 - x0))), height: thick)
                         addRect(r, radiusPt: 1, fill: cColor, clipPt: effectiveClip, layer: layer)
@@ -179,22 +187,27 @@ public extension RenderContext {
             for line in layout.lines {
                 let y = Float(innerRect.minY) + line.yPt - state.scrollY
                 if y + line.heightPt < Float(innerRect.minY) - 8 || y > Float(innerRect.maxY) + 8 { continue }
-                drawText(
-                    line.text,
-                    xPt: Float(innerRect.minX) - state.scrollX,
-                    yPt: y,
-                    role: role,
-                    sizePt: fontSizePt,
-                    color: colors.text ?? palette.textPrimary,
-                    clipPt: effectiveClip,
-                    layer: layer
-                )
+                func draw(_ text: String, at x: Float) {
+                    drawText(
+                        text,
+                        xPt: Float(innerRect.minX) - state.scrollX + x,
+                        yPt: y + drop,
+                        role: role,
+                        sizePt: fontSizePt,
+                        color: colors.text ?? palette.textPrimary,
+                        clipPt: effectiveClip,
+                        layer: layer
+                    )
+                }
+                if line.attachmentWidths.isEmpty { draw(line.text, at: 0) } else {
+                    for piece in line.pieces(atlas, role: role, sizePt: fontSizePt) { if let text = piece.text { draw(text, at: piece.x) } }
+                }
                 if selStyle.invertSelectedText && !state.selectionUTF16.isEmpty {
                     let lo = max(line.utf16Range.lowerBound, state.selectionUTF16.lowerBound)
                     let hi = min(line.utf16Range.upperBound, state.selectionUTF16.upperBound)
                     if hi > lo {
-                        let x0 = Float(atlas.xOffset(in: line.text, utf16Index: lo - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
-                        let x1 = Float(atlas.xOffset(in: line.text, utf16Index: hi - line.utf16Range.lowerBound, role: role, sizePt: fontSizePt))
+                        let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
+                        let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let selClip = effectiveClip.intersection(CGRect(x: CGFloat(Float(innerRect.minX) + min(x0, x1) - state.scrollX), y: CGFloat(y), width: CGFloat(max(4, abs(x1 - x0))), height: CGFloat(line.heightPt)))
                         if !selClip.isNull && !selClip.isEmpty {
                             drawText(
@@ -218,7 +231,7 @@ public extension RenderContext {
             let caret = layout.caretPoint(forUTF16: state.caretUTF16, atlas: atlas)
             let cx = Float(innerRect.minX) + caret.xPt - state.scrollX
             let cy = Float(innerRect.minY) + caret.yPt - state.scrollY
-            let caretRect = CGRect(x: CGFloat(cx), y: CGFloat(cy + 1), width: 1.75, height: CGFloat(max(12, lh - 3)))
+            let caretRect = CGRect(x: CGFloat(cx), y: CGFloat(cy + drop + 1), width: 1.75, height: CGFloat(max(12, textHeight - 3)))
             addRect(caretRect, radiusPt: 0.8, fill: colors.caret ?? palette.accent, clipPt: effectiveClip, layer: layer)
         }
 

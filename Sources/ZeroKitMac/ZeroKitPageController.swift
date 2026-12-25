@@ -12,14 +12,17 @@ public struct ActiveTextInputContext {
     public let rectPt: CGRect
     public let layout: TextEditorLayout
     public let multiline: Bool
-    public let trailingInsetPt: CGFloat
+    /// Where the text is inside `rectPt`, which the caret and an input method's popup are placed by.
+    public let textRectPt: CGRect
 
-    public init(id: String, rectPt: CGRect, layout: TextEditorLayout, multiline: Bool, trailingInsetPt: CGFloat = 0) {
+    /// Without a `textRectPt` it's where `RenderContext.textEditor` puts the text in `rectPt`.
+    public init(id: String, rectPt: CGRect, layout: TextEditorLayout, multiline: Bool, trailingInsetPt: CGFloat = 0, textRectPt: CGRect? = nil) {
         self.id = id
         self.rectPt = rectPt
         self.layout = layout
         self.multiline = multiline
-        self.trailingInsetPt = trailingInsetPt
+        self.textRectPt = textRectPt ?? RenderContext.textEditorTextRect(
+            in: rectPt, multiline: multiline, fontSizePt: layout.fontSizePt, trailingInsetPt: trailingInsetPt)
     }
 }
 

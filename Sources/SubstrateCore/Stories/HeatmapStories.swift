@@ -87,7 +87,7 @@ final class TimelineStory: ComponentStory {
   func press(at point: CGPoint) { _ = map.pressTimeline(at: point) }
   func dragged(to point: CGPoint) { _ = map.dragTimeline(to: point) }
   func released() { _ = map.releaseTimeline() }
-  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? { map.cursor(at: point) }
+  func cursor(at point: CGPoint?) -> TimelineCursor? { map.cursor(at: point) }
 
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
     onTimeline && map.swipe(dx: dx, onTimeline: true, began: began, ended: ended, cancelled: cancelled)
@@ -183,7 +183,7 @@ final class HeatmapStory: ComponentStory {
   func press(at point: CGPoint) { if !map.pressTimeline(at: point) { _ = map.press(at: point) } }
   func dragged(to point: CGPoint) { _ = map.dragTimeline(to: point) }
   func released() { _ = map.releaseTimeline() }
-  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? { map.cursor(at: point) }
+  func cursor(at point: CGPoint?) -> TimelineCursor? { map.cursor(at: point) }
 
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool {
     map.swipe(dx: dx, onTimeline: onTimeline, began: began, ended: ended, cancelled: cancelled)

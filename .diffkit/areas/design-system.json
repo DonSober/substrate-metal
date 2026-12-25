@@ -39,7 +39,7 @@
     },
     {
       "name": "Working controls",
-      "summary": "Button, fields, select, combobox, checkbox, switch and segmented control can be tried in place."
+      "summary": "Button, fields, select, combobox, checkbox, switch, segmented control, tag input and one-time code can be tried in place."
     }
   ],
   "dependsOn": [

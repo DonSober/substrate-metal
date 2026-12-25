@@ -94,10 +94,9 @@ final class PageController: ZeroKitPageController {
   // MARK: Input
 
   func handleAction(id: String, pointPt: CGPoint, modifiers: KeyModifiers, clickCount: Int) {
-    // The component browser handles its own presses (VoiceOver's and the keyboard's come here), so
-    // a component shown there never acts on the page behind it.
-    if page.isPlaygroundActive, page.playgroundPointerDown(at: pointPt) {
-      page.playgroundPointerUp(at: pointPt)
+    // VoiceOver's presses and the keyboard's come here.
+    if page.open.takesEveryPress, page.open.press(at: pointPt) {
+      _ = page.open.release(at: pointPt)
       requestRender()
       return
     }
@@ -115,20 +114,19 @@ final class PageController: ZeroKitPageController {
   /// elastic only with `page.bounces` (the web sets `overscroll-behavior: none`).
   func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
                             viewportPt: CGSize) {
-    // ⌘-scroll zooms the component browser's stage; its momentum is dropped.
-    if page.isPlaygroundActive, NSEvent.modifierFlags.contains(.command) {
-      if !isMomentum, page.zoomStage(by: exp(CGFloat(-deltaY) * 0.01)) { requestRender() }
+    // ⌘-scroll zooms a page that can; its momentum is dropped.
+    if page.open.zooms, NSEvent.modifierFlags.contains(.command) {
+      if !isMomentum, page.open.zoom(by: exp(CGFloat(-deltaY) * 0.01)) { requestRender() }
       return
     }
     var needsFrame = false
-    // The playground's panels scroll as parts; what they don't take goes to the stage.
-    if page.isPlaygroundActive || page.isMadeOfParts,
-       page.ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum) {
+    // The parts first; what they don't take is the page's.
+    if page.ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum) {
       needsFrame = true
     } else if deltaY != 0 || !isPrecise {
-      needsFrame = page.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
+      needsFrame = page.open.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
     }
-    if ended { needsFrame = page.endScroll() || needsFrame }
+    if ended { needsFrame = page.open.endScroll() || needsFrame }
     if needsFrame { requestRender() }
   }
 
@@ -139,21 +137,11 @@ final class PageController: ZeroKitPageController {
 
   var verticalMomentumFriction: Double { page.momentumFriction }
 
-  /// Sideways swipes over the heat map or its timeline: the finger's movement, resampled to one
-  /// delta a frame by the canvas. macOS's momentum is ignored: on lift the map coasts onto a week
-  /// by itself.
+  /// Sideways swipes over a scroll zone: the finger's movement, resampled to one delta a frame by the canvas.
   func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
                               isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
-    if zoneID == Page.stageZoomZoneID {
-      if page.panStage(dx: CGFloat(deltaX)) { requestRender() }
-      return
-    }
-    let onTimeline = zoneID == Page.heatmapTimelineZoneID
-    guard zoneID == Page.heatmapZoneID || onTimeline, !isMomentum else { return }
-    if page.swipeHeatmap(by: CGFloat(deltaX), onTimeline: onTimeline, began: began, ended: ended,
-                         cancelled: cancelled) {
-      requestRender()
-    }
+    let swipe = PanelSwipe(zone: zoneID, dx: CGFloat(deltaX), began: began, ended: ended, isMomentum: isMomentum, cancelled: cancelled)
+    if page.open.swipe(swipe) { requestRender() }
   }
 
   func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
@@ -164,27 +152,9 @@ final class PageController: ZeroKitPageController {
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
-    if page.isPlaygroundActive {
-      // Option takes hold of a component to move it, before its own parts hear of the press.
-      if modifiers.contains(.option), page.playgroundBeginMove(at: pointPt) { return true }
-      // ⌘ picks a piece on a view's canvas, instead of using it.
-      if modifiers.contains(.command), page.playgroundSelect(at: pointPt) {
-        requestRender()
-        return true
-      }
-      // A story's parts first: its menus take their own presses.
-      if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) { return true }
-      if page.playgroundPointerDown(at: pointPt) {
-        perform(.blurSearch)
-        if page.heatmapCursor(at: pointPt) == .grabbing { NSCursor.closedHand.set() }
-        requestRender()
-        return true
-      }
-      return false
-    }
-    if page.isMadeOfParts {
-      perform(.blurSearch)
-      return page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers)
+    if page.open.pressBeforeParts(at: pointPt, modifiers: modifiers) {
+      requestRender()
+      return true
     }
     // A press on a control is the control's: it acts on release.
     if page.ui.pointerDown(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
@@ -193,85 +163,48 @@ final class PageController: ZeroKitPageController {
       return true
     }
     perform(.blurSearch)
-    // A press on the moving heat map brakes it, and does nothing else. A press on its timeline
-    // grabs the brush or jumps there, and is held until it lets go.
-    if page.pressHeatmap(at: pointPt) {
-      if page.isHoldingHeatmapTimeline { NSCursor.closedHand.set() }
-      requestRender()
-      return true
-    }
-    return false
+    guard page.open.press(at: pointPt) else { return false }
+    if page.open.cursor(at: pointPt) == .grabbing { NSCursor.closedHand.set() }
+    requestRender()
+    return true
   }
 
   func handlePointerDrag(pointPt: CGPoint) {
     page.ui.pointerDragged(to: pointPt)
-    if page.isPlaygroundActive {
-      page.playgroundPointerDragged(to: pointPt)
-      requestRender()
-    } else if page.dragHeatmap(to: pointPt) {
-      requestRender()
-    }
+    if page.open.drag(to: pointPt) { requestRender() }
   }
 
   func handlePointerUp(pointPt: CGPoint) {
     page.ui.pointerUp(at: pointPt)
-    if page.isPlaygroundActive {
-      let wasGrabbing = page.heatmapCursor(at: pointPt) == .grabbing
-      page.playgroundPointerUp(at: pointPt)
-      if wasGrabbing { (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set() }
-      requestRender()
-    } else if page.releaseHeatmap() {
-      // The canvas only updates the pointer on moves.
-      (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set()
-      requestRender()
-    }
+    let wasGrabbing = page.open.cursor(at: pointPt) == .grabbing
+    if page.open.release(at: pointPt) { requestRender() }
+    // The canvas only updates the pointer on moves.
+    if wasGrabbing { (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set() }
   }
 
   /// An open hand over the timeline's brush, a closed one while it's held.
   func preferredCursor(for hoveredID: String?, pointPt: CGPoint) -> NSCursor? {
-    switch page.heatmapCursor(at: pointPt) {
+    switch page.open.cursor(at: pointPt) {
     case .grab: .openHand
     case .grabbing: .closedHand
     case nil: nil
     }
   }
 
-  /// A pinch zooms the component browser's stage about the pointer.
+  /// A pinch zooms a page that can, about the pointer.
   func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {
-    if page.zoomStage(by: 1 + CGFloat(magnificationDelta)) { requestRender() }
+    if page.open.zoom(by: 1 + CGFloat(magnificationDelta)) { requestRender() }
   }
 
+  /// The focused part comes before the page. What neither takes is the text system's.
   func handleKeyDown(_ event: KeyEvent) -> Bool {
-    if page.stageZoomKey(event) {
-      requestRender()
-      return true
-    }
-    if page.isTypingPlaygroundValue, page.playgroundKey(event) {
-      requestRender()
-      return true
-    }
-    // The focused part first, then the component browser's story; anything else typed in its text field goes to the text system.
-    if page.ui.key(event, editing: readActiveTextEditor()) {
-      requestRender()
-      return true
-    }
-    if page.playgroundKey(event) {
-      requestRender()
-      return true
-    }
-    if (page.isPlaygroundActive || page.isMadeOfParts) && page.ui.activeEditor != nil { return false }
-    if page.helpKey(event, down: true) || page.compareKey(event, down: true) {
-      requestRender()
-      return true
-    }
-    guard let action = InputMap.action(forKey: event, in: page.state) else { return false }
-    perform(action)
-    return true
+    let isUsed = page.open.keyBeforeParts(event) || page.ui.key(event, editing: readActiveTextEditor()) || page.open.key(event)
+    if isUsed { requestRender() }
+    return isUsed
   }
 
   func handleKeyUp(_ event: KeyEvent) {
-    if page.helpKey(event, down: false) || page.compareKey(event, down: false)
-      || page.toggleKeyUp(event) { requestRender() }
+    if page.open.keyUp(event) { requestRender() }
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {
@@ -284,7 +217,7 @@ final class PageController: ZeroKitPageController {
 
   var activeTextInputContext: ActiveTextInputContext? {
     if let editor = page.ui.activeEditor {
-      return ActiveTextInputContext(id: editor.id, rectPt: editor.frame, layout: editor.layout, multiline: editor.isMultiline)
+      return ActiveTextInputContext(id: editor.id, rectPt: editor.frame, layout: editor.layout, multiline: editor.isMultiline, textRectPt: editor.textRect)
     }
     return nil
   }

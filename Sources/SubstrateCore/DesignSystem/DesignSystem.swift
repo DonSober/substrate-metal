@@ -7,11 +7,12 @@ import ZeroKitUIAdapter
 
 /// The design system's pages, from the last item in the rail: a sidebar of them, and the one that's open. All of it is
 /// `Kit` elements in `DesignLook`'s styles, saying what's in `DesignPage`.
-@MainActor final class DesignSystem {
+@MainActor final class DesignSystem: PanelPage {
   /// What's in the controls on the primitives' pages.
   private final class Demo {
     var name = "", notes = "", plan = "team", city = "", segment: String? = "day"
     var isTicked = true, isOn = true
+    var tags = TokenText(tags: ["Design", "Metal", "Swift"]), code = ""
   }
 
   private let kit: Kit
@@ -277,6 +278,8 @@ import ZeroKitUIAdapter
     case .checkbox: ("kit.checkbox", "checkbox")
     case .switch: ("kit.switchControl", "switchControl")
     case .segmentedControl: ("kit.segmented", "SegmentedControl.primitive")
+    case .tagInput: ("kit.tagInput", "tokenInput")
+    case .otpInput: ("kit.otpInput", "otpInput")
     default: nil
     }
   }
@@ -301,7 +304,12 @@ import ZeroKitUIAdapter
     case .switch: kit.switchControl("design/demo/switch", isOn: Control(demo, \.isOn), label: "Sync")
     case .segmentedControl:
       kit.segmented("design/demo/segment", [Segment("day", "Day"), Segment("week", "Week"), Segment("month", "Month")], value: Control(demo, \.segment), label: "Range")
-    case .tagInput, .otpInput: kit.label("ZeroKitUI doesn't have this one yet.", DesignLook.body, ink: DesignLook.muted)
+    case .tagInput:
+      kit.tagInput("design/demo/tags", Control(demo, \.tags), label: "Topics", placeholder: "Add a topic", help: "Press Return or type a comma to add one.", width: 320)
+    case .otpInput:
+      kit.otpInput("design/demo/code", Control(get: { [demo] in demo.code }, set: { [demo] code, _ in demo.code = code },
+                                               onCommit: { [kit] _, _ in kit.toast("Code entered") }),
+                   label: "Code", groups: [3, 3], help: "Type or paste the six digits.")
     default: []
     }
   }

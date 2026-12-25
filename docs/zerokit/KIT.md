@@ -27,6 +27,9 @@ The gallery's Components and More pages show every control.
 - What a popover or dialog holds is asked for only while it's open. It may have popups of its own, which open above it.
 - `kit.theme.finish = .glass` turns trays, pills and panels to glass. `kit.theme.isLight` keeps a page light or dark whatever the window is.
 
+`kit.otpInput(id, value, label:, groups: [3, 3])` takes a code. `kit.tagInput(id, tags, label:)` takes a list of tags, and
+`kit.tokenInput` takes text with tokens in it. Their looks are `theme.codeSlot` and `theme.tag`.
+
 Change its looks in `kit.theme`: a `Style` for most controls (`$0.field = $0.field.with { $0.radius = 4 }`), the kind of `Tray` a button
 uses, the text, the motion, and `house`, which draws what menus and dialogs lie on. The defaults are in `KitTokens`. A button that has to look different is a new `Tray.Kind`
 and a new `ButtonVariant`, not numbers at the call.

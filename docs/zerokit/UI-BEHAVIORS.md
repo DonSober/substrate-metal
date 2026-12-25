@@ -15,6 +15,7 @@ Paths are under `Sources/ZeroKitUI`; each file's header names the upstream sourc
 | **Text and shortcuts** | `Behaviors/Text`, `Behaviors/Shortcuts` |
 | `createTypeahead`, `isTypeaheadKey` | `Typeahead`, `Typeahead.takes` |
 | `createInputHistory` | `InputHistory` |
+| Token text and its codec | `TokenText`, `TokenCodec` |
 | `fuzzyScore`, `matchRanges`, `matchSegments` | the same names |
 | `registerShortcut`, `matchesShortcut`, `formatShortcut` | `ShortcutRegistry`, `matchesShortcut`, `formatShortcut` |
 | **Selection** | `Behaviors/Selection` |
@@ -72,7 +73,7 @@ Each `…Message` helper is a static `message` on its behavior (`connectMessage`
 
 | Folder | Primitives |
 | --- | --- |
-| `Primitives/Controls` | button, toggle, checkbox, checkboxGroup, switchControl, slider, numberInput, input, progress, meter, rating, collapsible, field, pagination, stepper |
+| `Primitives/Controls` | button, toggle, checkbox, checkboxGroup, switchControl, slider, numberInput, input, otpInput, tokenInput, progress, meter, rating, collapsible, field, pagination, stepper |
 | `Primitives/Navigation` | tabs, radioGroup, segmentedControl, toggleGroup, toolbar, accordion |
 | `Primitives/Lists` | listbox, tree |
 | `Primitives/Manipulation` | resizable |
@@ -83,8 +84,8 @@ Each `…Message` helper is a static `message` on its behavior (`connectMessage`
 ## Not ported
 
 - **Components:** autocomplete, avatar, calendar, carousel, color picker, date input, date picker, drawer,
-  file input, image cropper, label, navigation menu, OTP input, password input, scroll area, separator,
-  timeline, token input, trigger menu, waterfall.
+  file input, image cropper, label, navigation menu, password input, scroll area, separator,
+  timeline, trigger menu, waterfall. A token input has no trigger menu, drag and drop or tokens that resolve later.
 - **Foundations those need:** dates, color conversion, image cropping, files, bottom sheets.
 - **Watching changes:** `observe`, `createHistory`, `stageChanges` and the agent bridge.
 - **`createController`:** call an instance's `api` directly.

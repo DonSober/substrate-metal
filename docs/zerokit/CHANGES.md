@@ -360,3 +360,10 @@ blur on small groups.
 93. **`kit.theme.isLight`** draws a kit's page, and what opens over it, light or dark whatever the window is. `ctx.withAppearance` does it for any drawing.
 94. **`Style.ringIsInside`** draws the focus ring inside the edge, for rows that touch. `Paint(0x19191b, 0.5)` takes a colour in hex.
 95. `keeper.tabs` takes an `axis`, `keeper.combobox` is new, and a `collapsible` takes a `label` for its trigger.
+96. **Text can hold attachments**: `TextEditorState.attachments`, each one U+FFFC in the text, with a width and what copying it gives.
+    Lines break round them, the caret and selection step over them, and a word move or delete takes one whole. `Paragraph` takes `attachmentWidths`.
+97. **`TextEditing`** is how a primitive decides what an edit does: it's given the edit and answers with the new text and caret, and keeps its
+    own undo. `ui.textEditor(…, editing:)` draws one. `drawsText: false` leaves the drawing to `content`, as a code's boxes need.
+98. **`ActiveTextInputContext.textRectPt`** is where the text lies. The canvas guessed 12 and 10 points in, so input-method popups and VoiceOver were off
+    in any field with other insets. Pass `editor.textRect`.
+99. **`otpInput` and `tokenInput`** are ported, with `kit.otpInput`, `kit.tagInput` and `kit.tokenInput`. A tag input is a `tokenInput` with `makeToken`.

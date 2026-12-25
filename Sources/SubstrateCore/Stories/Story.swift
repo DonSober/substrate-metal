@@ -235,7 +235,7 @@ protocol ComponentStory: AnyObject {
   func dragged(to point: CGPoint)
   func released()
   /// The pointer the story wants at `point`.
-  func cursor(at point: CGPoint?) -> Page.HeatmapCursor?
+  func cursor(at point: CGPoint?) -> TimelineCursor?
   /// A sideways swipe over a scroll zone the story registered. Returns whether it moved anything.
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool
   /// A vertical scroll over the stage at 100% (zoomed, it pans). Returns whether it moved anything.
@@ -272,7 +272,7 @@ extension ComponentStory {
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}
   func released() {}
-  func cursor(at point: CGPoint?) -> Page.HeatmapCursor? { nil }
+  func cursor(at point: CGPoint?) -> TimelineCursor? { nil }
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool { false }
   func scroll(by dy: CGFloat) -> Bool { false }
   func key(_ event: KeyEvent) -> Bool { false }

@@ -138,14 +138,19 @@ final class ParagraphShape {
     private var layouts: [LayoutKey: ParagraphLayout] = [:]
     private var layoutsPrev: [LayoutKey: ParagraphLayout] = [:]
 
-    init(_ text: String, font: CTFont, attributes: [NSAttributedString.Key: Any], isMono: Bool, breaker: LineBreaker) {
+    init(_ text: String, font: CTFont, attributes: [NSAttributedString.Key: Any], isMono: Bool, breaker: LineBreaker, attachmentWidths: [Float] = []) {
         ascent = CTFontGetAscent(font)
         descent = CTFontGetDescent(font)
         let units = Array(text.utf16), attributes = attributes as CFDictionary
         length = units.count
         var segments: [Segment] = [], start = 0, at = 0
+        var widths = attachmentWidths[...]
         func add(_ end: Int, _ next: Int) {
-            segments.append(Segment(Array(units[start..<end]), at: start, end: next, font: font, attributes: attributes, isMono: isMono, breaker: breaker))
+            let units = Array(units[start..<end])
+            let count = widths.isEmpty ? 0 : units.reduce(0) { $0 + ($1 == TextAttachment.unit ? 1 : 0) }
+            segments.append(Segment(units, at: start, end: next, font: font, attributes: attributes, isMono: isMono, breaker: breaker,
+                                    attachmentWidths: Array(widths.prefix(count))))
+            widths = widths.dropFirst(count)
             start = next
         }
         while at < units.count {
@@ -246,7 +251,8 @@ final class Segment {
     private lazy var breaks = breaker.ends(in: CFAttributedStringGetString(string))
     private let hasTabs: Bool
 
-    init(_ units: [UInt16], at start: Int, end: Int, font: CTFont, attributes: CFDictionary, isMono: Bool, breaker: LineBreaker) {
+    init(_ units: [UInt16], at start: Int, end: Int, font: CTFont, attributes: CFDictionary, isMono: Bool, breaker: LineBreaker,
+         attachmentWidths: [Float]) {
         self.start = start
         self.end = end
         self.units = units
@@ -254,7 +260,8 @@ final class Segment {
         self.isMono = isMono
         self.breaker = breaker
         let count = units.count
-        string = CFAttributedStringCreate(nil, CFStringCreateWithCharacters(nil, units, count), attributes)
+        let plain: CFAttributedString = CFAttributedStringCreate(nil, CFStringCreateWithCharacters(nil, units, count), attributes)
+        string = attachmentWidths.isEmpty ? plain : Self.reserving(attachmentWidths, in: units, plain)
         typesetter = CTTypesetterCreateWithAttributedString(string)
         hasTabs = units.contains(9)
         // The typesetter has shaped it already, but remembers the tabs of a line it makes.
@@ -299,6 +306,21 @@ final class Segment {
             }
         }
         if !isPlain { isRTL = Self.startsRightToLeft(units) }
+    }
+
+    /// The same text with each attachment's room in it.
+    private static func reserving(_ widths: [Float], in units: [UInt16], _ string: CFAttributedString) -> CFAttributedString {
+        let string = CFAttributedStringCreateMutableCopy(nil, 0, string)!
+        for (at, width) in zip(units.indices.filter { units[$0] == TextAttachment.unit }, widths) {
+            var callbacks = CTRunDelegateCallbacks(
+                version: kCTRunDelegateVersion1, dealloc: { $0.deallocate() }, getAscent: { _ in 0 }, getDescent: { _ in 0 },
+                getWidth: { $0.load(as: CGFloat.self) })
+            let room = UnsafeMutableRawPointer.allocate(byteCount: MemoryLayout<CGFloat>.size, alignment: MemoryLayout<CGFloat>.alignment)
+            room.storeBytes(of: CGFloat(width), as: CGFloat.self)
+            guard let delegate = CTRunDelegateCreate(&callbacks, room) else { room.deallocate(); continue }
+            CFAttributedStringSetAttribute(string, CFRange(location: at, length: 1), kCTRunDelegateAttributeName, delegate)
+        }
+        return string
     }
 
     private static func isSpace(_ unit: UInt16) -> Bool {

@@ -34,17 +34,17 @@ Each is a `kit.box`. The first two are worth adding if another page wants them.
 
 1. **Icons.** Each needs an SVG in the app, an `Icon` prefix and, turned round, a second name. An icon set you register by folder, and
    `turned` on `kit.icon`, would remove most of it.
-2. **A page that takes over the panel.** `Page`, `PageController` and `InputMap` each ask `isMadeOfParts`, as they do for the playground.
-   This is the largest cost of a new page. One protocol for a page, with draw, scroll, press and key, would remove all of it.
-3. **Links.** There's no `link` primitive, so they are buttons, and VoiceOver says "button".
-4. **Rows that only play on hover.** A style's hover needs a part, so the row had to be a button. That did give the keyboard a way to play it.
-5. **Half-point rings and inner shadows.** They are 1-point borders in a fainter colour.
-6. **One corner or one side of a border.** The corner pictures are a larger bordered shape, cut off by a clip.
-7. **Fonts.** The design is in Inter and SF Mono. `FontRole` has only the bundled families, so the pages are in Geist, which is narrower,
+2. **Links.** There's no `link` primitive, so they are buttons, and VoiceOver says "button".
+3. **Rows that only play on hover.** A style's hover needs a part, so the row had to be a button. That did give the keyboard a way to play it.
+4. **Half-point rings and inner shadows.** They are 1-point borders in a fainter colour.
+5. **One corner or one side of a border.** The corner pictures are a larger bordered shape, cut off by a clip.
+6. **Fonts.** The design is in Inter and SF Mono. `FontRole` has only the bundled families, so the pages are in Geist, which is narrower,
    and a few lines break elsewhere.
-8. **Tab order follows drawing order.** Drawing the page before the sidebar sent Tab out of the panel. Nothing warns of it.
-9. **The app's own `Paint` hid ZeroKit's.** It's `StoryPaint` now.
+7. **Tab order follows drawing order.** Drawing the page before the sidebar sent Tab out of the panel. Nothing warns of it.
+8. **The app's own `Paint` hid ZeroKit's.** It's `StoryPaint` now.
 
-## Not built
+## Added since
 
-**Tag Input** and **OTP Input** are under "Not ported" in `AGENTS.md`, so their pages say ZeroKitUI doesn't have them yet.
+- **One type for a page.** `Page`, `PageController` and `InputMap` each asked which page was open. Now a page is a `PanelPage`
+  (`Sources/SubstrateCore/PanelPage.swift`): a class with a `draw`, and a line in `Page.make`.
+- **Tag Input and OTP Input** are ported, as `tokenInput` and `otpInput`, so both pages show a working one.

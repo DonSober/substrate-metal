@@ -1649,10 +1649,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
 
     private func ensureActiveEditorCaretVisible() {
         guard let ctx = controller?.activeTextInputContext else { return }
-        let padX: Float = 24
-        let padY: Float = ctx.multiline ? 20 : 12
-        let vpW = max(24, Float(ctx.rectPt.width - ctx.trailingInsetPt) - padX)
-        let vpH = max(18, Float(ctx.rectPt.height) - padY)
+        let vpW = Float(ctx.textRectPt.width), vpH = Float(ctx.textRectPt.height)
         controller?.mutateActiveTextEditor { editor in
             let updatedLayout = TextEditorLayout.compute(
                 text: editor.text,
@@ -1661,7 +1658,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
                 fontSizePt: ctx.layout.fontSizePt,
                 lineHeightPt: ctx.layout.lineHeightPt,
                 maxWidthPt: vpW,
-                multiline: ctx.multiline
+                multiline: ctx.multiline,
+                attachments: editor.attachments
             )
             editor.ensureCaretVisible(
                 viewportWidth: vpW,
@@ -1765,9 +1763,8 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         let p0 = ctx.layout.caretPoint(forUTF16: pos, atlas: compositor.atlas)
         let p1 = ctx.layout.caretPoint(forUTF16: endPos, atlas: compositor.atlas)
         let sameLine = (p0.lineIndex == p1.lineIndex)
-        let padY: CGFloat = ctx.multiline ? 10 : max(4, (ctx.rectPt.height - CGFloat(ctx.layout.lineHeightPt)) * 0.5)
-        let rawX = ctx.rectPt.minX + 12 + CGFloat(p0.xPt - ed.scrollX)
-        let rawY = ctx.rectPt.minY + padY + CGFloat(p0.yPt - ed.scrollY)
+        let rawX = ctx.textRectPt.minX + CGFloat(p0.xPt - ed.scrollX)
+        let rawY = ctx.textRectPt.minY + CGFloat(p0.yPt - ed.scrollY)
         let clampedX = max(ctx.rectPt.minX + 4, min(ctx.rectPt.maxX - 4, rawX))
         let clampedY = max(ctx.rectPt.minY + 2, min(ctx.rectPt.maxY - CGFloat(ctx.layout.lineHeightPt), rawY))
         let width = sameLine ? max(2, CGFloat(p1.xPt - p0.xPt)) : max(2, ctx.rectPt.maxX - clampedX - 8)
@@ -1783,7 +1780,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
               let win = window else { return NSNotFound }
         let winPt = win.convertPoint(fromScreen: point)
         let viewPt = convert(winPt, from: nil)
-        let localPt = CGPoint(x: viewPt.x - ctx.rectPt.minX - 12 + CGFloat(ed.scrollX), y: viewPt.y - ctx.rectPt.minY - 10 + CGFloat(ed.scrollY))
+        let localPt = CGPoint(x: viewPt.x - ctx.textRectPt.minX + CGFloat(ed.scrollX), y: viewPt.y - ctx.textRectPt.minY + CGFloat(ed.scrollY))
         return ctx.layout.utf16Offset(atLocalPoint: localPt, atlas: compositor.atlas)
     }
 
@@ -1860,7 +1857,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     @objc public func copy(_ sender: Any?) {
         if let ed = controller?.readActiveTextEditor(), !ed.selectedText.isEmpty {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(ed.selectedText, forType: .string)
+            NSPasteboard.general.setString(ed.copiedText, forType: .string)
             return
         }
         _ = controller?.copyReadOnlySelection()
@@ -1869,7 +1866,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
     @objc public func cut(_ sender: Any?) {
         guard let ed = controller?.readActiveTextEditor(), !ed.selectedText.isEmpty else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(ed.selectedText, forType: .string)
+        NSPasteboard.general.setString(ed.copiedText, forType: .string)
         controller?.mutateActiveTextEditor { $0.perform(.deleteBackward) }
         ensureActiveEditorCaretVisible()
         requestRender()
@@ -1879,7 +1876,7 @@ public final class ZeroKitCanvasView: NSView, @preconcurrency NSTextInputClient,
         guard let raw = NSPasteboard.general.string(forType: .string), !raw.isEmpty else { return }
         let multiline = controller?.activeTextInputContext?.multiline ?? true
         let s = multiline ? raw : raw.replacingOccurrences(of: "\r\n", with: " ").replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
-        controller?.mutateActiveTextEditor { $0.insertText(s) }
+        controller?.mutateActiveTextEditor { $0.paste(s) }
         ensureActiveEditorCaretVisible()
         requestRender()
     }

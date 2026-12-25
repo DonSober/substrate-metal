@@ -63,11 +63,74 @@ public struct MarkedClauseSpan: Equatable, Sendable {
     }
 }
 
+/// Something in an editor's text that isn't text, like a tag. It takes one place there, `TextAttachment.character`, and as much
+/// room as it says. The editor leaves that room empty for whoever put it there to draw in.
+public struct TextAttachment: Equatable, Sendable {
+    /// Stands for one in the text: U+FFFC, the object replacement character.
+    public static let character: Character = "\u{FFFC}"
+    static let unit: UInt16 = 0xFFFC
+    public var widthPt: Float
+    /// What copying it writes.
+    public var copiedText: String
+
+    public init(widthPt: Float, copiedText: String) {
+        self.widthPt = widthPt
+        self.copiedText = copiedText
+    }
+}
+
+/// The last thing that was asked of an editor's text, for an owner that has its own idea of what it does.
+public enum TextEditKind: Equatable, Sendable {
+    case insert, paste, delete, undo, redo
+}
+
+/// What an owner that keeps an editor's history itself can do with it. `undo` and `redo` then change nothing here.
+public struct TextHistory: Equatable, Sendable {
+    public var canUndo: Bool
+    public var canRedo: Bool
+    public init(canUndo: Bool, canRedo: Bool) {
+        self.canUndo = canUndo
+        self.canRedo = canRedo
+    }
+}
+
 public struct TextEditorVisualLine: Equatable, Sendable {
     public let text: String
     public let utf16Range: Range<Int>
     public let yPt: Float
     public let heightPt: Float
+    /// The widths of the attachments on it, in order.
+    public var attachmentWidths: [Float] = []
+
+    /// A stretch of the line: text, or one attachment.
+    struct Piece {
+        var range: Range<Int>
+        var text: String?
+        var x: Float
+        var width: Float
+    }
+
+    /// The line cut at its attachments, which CoreText knows nothing of.
+    func pieces(_ atlas: GlyphAtlas, role: FontRole, sizePt: CGFloat) -> [Piece] {
+        let ns = text as NSString
+        var pieces: [Piece] = [], start = 0, x: Float = 0, widths = attachmentWidths[...]
+        func addText(to end: Int) {
+            guard end > start else { return }
+            let part = ns.substring(with: NSRange(location: start, length: end - start))
+            let width = Float(atlas.measureWidth(text: part, role: role, sizePt: sizePt))
+            pieces.append(Piece(range: start..<end, text: part, x: x, width: width))
+            x += width
+        }
+        for i in 0..<ns.length where ns.character(at: i) == TextAttachment.unit {
+            guard let width = widths.popFirst() else { break }
+            addText(to: i)
+            pieces.append(Piece(range: i..<(i + 1), text: nil, x: x, width: width))
+            x += width
+            start = i + 1
+        }
+        addText(to: ns.length)
+        return pieces
+    }
 }
 
 public struct TextEditorLayout: Equatable, Sendable {
@@ -86,12 +149,14 @@ public struct TextEditorLayout: Equatable, Sendable {
         fontSizePt: CGFloat,
         lineHeightPt: Float,
         maxWidthPt: Float,
-        multiline: Bool = true
+        multiline: Bool = true,
+        attachments: [TextAttachment] = []
     ) -> TextEditorLayout {
         let safeW = max(24, maxWidthPt)
+        let widths = attachments.map(\.widthPt)
         if !multiline {
             let len = (text as NSString).length
-            let line = TextEditorVisualLine(text: text, utf16Range: 0..<len, yPt: 0, heightPt: lineHeightPt)
+            let line = TextEditorVisualLine(text: text, utf16Range: 0..<len, yPt: 0, heightPt: lineHeightPt, attachmentWidths: widths)
             return TextEditorLayout(
                 sourceText: text,
                 maxWidthPt: safeW,
@@ -108,6 +173,14 @@ public struct TextEditorLayout: Equatable, Sendable {
         var lines: [TextEditorVisualLine] = []
         var y: Float = 0
         var paraStart = 0
+        var used = 0
+        /// How many attachments the next stretch of text has, and their widths.
+        func take(_ text: String) -> [Float] {
+            guard used < widths.count else { return [] }
+            let count = min(text.utf16.reduce(0) { $0 + ($1 == TextAttachment.unit ? 1 : 0) }, widths.count - used)
+            defer { used += count }
+            return Array(widths[used..<(used + count)])
+        }
 
         while paraStart <= totalLen {
             let nlRange = ns.range(of: "\n", options: [], range: NSRange(location: paraStart, length: totalLen - paraStart))
@@ -118,15 +191,20 @@ public struct TextEditorLayout: Equatable, Sendable {
                 lines.append(TextEditorVisualLine(text: "", utf16Range: paraStart..<paraStart, yPt: y, heightPt: lineHeightPt))
                 y += lineHeightPt
             } else {
-                let paragraph = Paragraph(paraText, role: role, sizePt: fontSizePt, wrap: .stable)
+                var paragraph = Paragraph(paraText, role: role, sizePt: fontSizePt, wrap: .stable)
+                var inParagraph = take(paraText)[...]
+                paragraph.attachmentWidths = Array(inParagraph)
                 let para = paraText as NSString
                 // A return that isn't a "\n" and ends the text doesn't start a line of its own.
                 for line in atlas.layout(paragraph, widthPt: CGFloat(safeW)).lines where !line.utf16Range.isEmpty {
                     let range = line.utf16Range
+                    let text = para.substring(with: NSRange(location: range.lowerBound, length: range.count))
+                    let count = inParagraph.isEmpty ? 0 : text.utf16.reduce(0) { $0 + ($1 == TextAttachment.unit ? 1 : 0) }
                     lines.append(TextEditorVisualLine(
-                        text: para.substring(with: NSRange(location: range.lowerBound, length: range.count)),
-                        utf16Range: (paraStart + range.lowerBound)..<(paraStart + range.upperBound), yPt: y, heightPt: lineHeightPt
+                        text: text, utf16Range: (paraStart + range.lowerBound)..<(paraStart + range.upperBound), yPt: y,
+                        heightPt: lineHeightPt, attachmentWidths: Array(inParagraph.prefix(count))
                     ))
+                    inParagraph = inParagraph.dropFirst(count)
                     y += lineHeightPt
                 }
             }
@@ -168,15 +246,43 @@ public struct TextEditorLayout: Equatable, Sendable {
         let idx = lineIndex(forUTF16: offset)
         let line = lines[idx]
         let local = max(0, min((line.text as NSString).length, offset - line.utf16Range.lowerBound))
-        let x = Float(atlas.xOffset(in: line.text, utf16Index: local, role: role, sizePt: fontSizePt))
-        return (x, line.yPt, idx)
+        return (xPt(of: local, in: line, atlas: atlas), line.yPt, idx)
+    }
+
+    /// How far along its line a character starts, counted from the line's own start.
+    func xPt(of local: Int, in line: TextEditorVisualLine, atlas: GlyphAtlas) -> Float {
+        guard !line.attachmentWidths.isEmpty else {
+            return Float(atlas.xOffset(in: line.text, utf16Index: local, role: role, sizePt: fontSizePt))
+        }
+        let pieces = line.pieces(atlas, role: role, sizePt: fontSizePt)
+        guard let piece = pieces.first(where: { local < $0.range.upperBound }) else { return pieces.last.map { $0.x + $0.width } ?? 0 }
+        guard let text = piece.text else { return piece.x }
+        return piece.x + Float(atlas.xOffset(in: text, utf16Index: local - piece.range.lowerBound, role: role, sizePt: fontSizePt))
+    }
+
+    /// Which character boundary of a line is nearest to a point along it, counted from the line's own start.
+    func index(atXPt x: CGFloat, in line: TextEditorVisualLine, atlas: GlyphAtlas) -> Int {
+        guard !line.attachmentWidths.isEmpty else { return atlas.characterIndex(in: line.text, atXPt: x, role: role, sizePt: fontSizePt) }
+        let pieces = line.pieces(atlas, role: role, sizePt: fontSizePt)
+        guard let piece = pieces.first(where: { Float(x) < $0.x + $0.width }) else { return (line.text as NSString).length }
+        guard let text = piece.text else { return Float(x) < piece.x + piece.width / 2 ? piece.range.lowerBound : piece.range.upperBound }
+        return piece.range.lowerBound + atlas.characterIndex(in: text, atXPt: x - CGFloat(piece.x), role: role, sizePt: fontSizePt)
+    }
+
+    /// Where each attachment is, from the top left of the text, in order.
+    public func attachmentFrames(atlas: GlyphAtlas) -> [CGRect] {
+        lines.flatMap { line in
+            line.attachmentWidths.isEmpty ? [] : line.pieces(atlas, role: role, sizePt: fontSizePt).filter { $0.text == nil }.map {
+                CGRect(x: CGFloat($0.x), y: CGFloat(line.yPt), width: CGFloat($0.width), height: CGFloat(line.heightPt))
+            }
+        }
     }
 
     public func utf16Offset(atLocalPoint pt: CGPoint, atlas: GlyphAtlas) -> Int {
         guard !lines.isEmpty else { return 0 }
         let idx = max(0, min(lines.count - 1, Int(floorf(Float(pt.y) / max(1, lineHeightPt)))))
         let line = lines[idx]
-        let local = atlas.characterIndex(in: line.text, atXPt: pt.x, role: role, sizePt: fontSizePt)
+        let local = index(atXPt: pt.x, in: line, atlas: atlas)
         return line.utf16Range.lowerBound + local
     }
 }
@@ -201,6 +307,12 @@ public struct TextEditorState: Equatable, Sendable {
     public var scrollX: Float = 0
     public var scrollY: Float = 0
     public var lastEditWallTime: TimeInterval
+    /// What each `TextAttachment.character` in the text stands for, in order.
+    public var attachments: [TextAttachment] = []
+    /// Set by each edit. An owner that wants to know what one was clears it first.
+    public var lastEdit: TextEditKind?
+    /// Set by an owner that keeps the history itself: undo and redo then only say so in `lastEdit`.
+    public var ownedHistory: TextHistory?
 
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
@@ -214,8 +326,8 @@ public struct TextEditorState: Equatable, Sendable {
         selectionAnchorUTF16 == selectionUTF16.lowerBound ? selectionUTF16.upperBound : selectionUTF16.lowerBound
     }
     public var hasMarkedText: Bool { markedRangeUTF16 != nil }
-    public var canUndo: Bool { !undoStack.isEmpty }
-    public var canRedo: Bool { !redoStack.isEmpty }
+    public var canUndo: Bool { ownedHistory?.canUndo ?? !undoStack.isEmpty }
+    public var canRedo: Bool { ownedHistory?.canRedo ?? !redoStack.isEmpty }
 
     public init(text: String = "", now: TimeInterval = Date().timeIntervalSinceReferenceDate) {
         self.text = text
@@ -245,6 +357,27 @@ public struct TextEditorState: Equatable, Sendable {
         let lo = max(0, min(ns.length, selectionUTF16.lowerBound))
         let hi = max(lo, min(ns.length, selectionUTF16.upperBound))
         return ns.substring(with: NSRange(location: lo, length: hi - lo))
+    }
+
+    /// The selection as copying writes it: each attachment as its own text.
+    public var copiedText: String {
+        let selected = selectedText
+        guard !attachments.isEmpty, selected.contains(TextAttachment.character) else { return selected }
+        let before = substring(inUTF16Range: 0..<selectionUTF16.lowerBound).reduce(0) { $0 + ($1 == TextAttachment.character ? 1 : 0) }
+        var left = attachments.dropFirst(before)
+        return selected.reduce(into: "") { $0 += $1 == TextAttachment.character ? left.popFirst()?.copiedText ?? "" : String($1) }
+    }
+
+    /// Puts in what an owner made of the last edit, keeping the history that edit left.
+    public mutating func revise(text newText: String, selection: Range<Int>, anchor: Int) {
+        text = newText
+        setSelection(utf16Range: selection, anchor: anchor)
+    }
+
+    /// Inserts text from the clipboard.
+    public mutating func paste(_ string: String) {
+        insertText(string)
+        lastEdit = .paste
     }
 
     public func substring(inUTF16Range range: Range<Int>) -> String {
@@ -334,10 +467,12 @@ public struct TextEditorState: Equatable, Sendable {
             if s.unicodeScalars.allSatisfy({ ws.contains($0) }) { i = p } else { break }
         }
         guard i > 0 else { return 0 }
+        // An attachment is a word of its own.
+        if ns.character(at: i - 1) == TextAttachment.unit { return i == offset ? i - 1 : i }
         let firstP = prevGrapheme(from: i)
         let firstS = ns.substring(with: NSRange(location: firstP, length: i - firstP))
         let isWord = firstS.unicodeScalars.contains { word.contains($0) }
-        while i > 0 {
+        while i > 0, ns.character(at: i - 1) != TextAttachment.unit {
             let p = prevGrapheme(from: i)
             let s = ns.substring(with: NSRange(location: p, length: i - p))
             let match = isWord ? s.unicodeScalars.contains { word.contains($0) }
@@ -369,10 +504,11 @@ public struct TextEditorState: Equatable, Sendable {
             if s.unicodeScalars.allSatisfy({ ws.contains($0) }) { i = n } else { break }
         }
         guard i < ns.length else { return ns.length }
+        if ns.character(at: i) == TextAttachment.unit { return i == offset ? i + 1 : i }
         let firstN = nextGrapheme(from: i)
         let firstS = ns.substring(with: NSRange(location: i, length: firstN - i))
         let isWord = firstS.unicodeScalars.contains { word.contains($0) }
-        while i < ns.length {
+        while i < ns.length, ns.character(at: i) != TextAttachment.unit {
             let n = nextGrapheme(from: i)
             let s = ns.substring(with: NSRange(location: i, length: n - i))
             let match = isWord ? s.unicodeScalars.contains { word.contains($0) }
@@ -400,6 +536,8 @@ public struct TextEditorState: Equatable, Sendable {
 
     public mutating func undo(now: TimeInterval = Date().timeIntervalSinceReferenceDate) -> Bool {
         unmarkText()
+        lastEdit = .undo
+        guard ownedHistory == nil else { return false }
         guard let prev = undoStack.popLast() else { return false }
         redoStack.append(Snapshot(text: text, selectionUTF16: selectionUTF16, anchorUTF16: selectionAnchorUTF16))
         text = prev.text
@@ -412,6 +550,8 @@ public struct TextEditorState: Equatable, Sendable {
 
     public mutating func redo(now: TimeInterval = Date().timeIntervalSinceReferenceDate) -> Bool {
         unmarkText()
+        lastEdit = .redo
+        guard ownedHistory == nil else { return false }
         guard let next = redoStack.popLast() else { return false }
         undoStack.append(Snapshot(text: text, selectionUTF16: selectionUTF16, anchorUTF16: selectionAnchorUTF16))
         text = next.text
@@ -441,6 +581,7 @@ public struct TextEditorState: Equatable, Sendable {
             targetRange = selectionUTF16
         }
 
+        lastEdit = string.isEmpty ? .delete : .insert
         let coalesce = (markedRangeUTF16 == nil && targetRange.isEmpty && string.count == 1 && string != "\n")
         pushUndoSnapshot(coalesce: coalesce, now: now)
 
@@ -574,7 +715,10 @@ public struct TextEditorState: Equatable, Sendable {
             }
             scrollX = 0
         } else {
-            let lineW = layout.lines.first.map { Float(atlas.measureWidth(text: $0.text, role: layout.role, sizePt: layout.fontSizePt)) } ?? 0
+            let lineW = layout.lines.first.map { line in
+                line.attachmentWidths.isEmpty ? Float(atlas.measureWidth(text: line.text, role: layout.role, sizePt: layout.fontSizePt))
+                    : layout.xPt(of: (line.text as NSString).length, in: line, atlas: atlas)
+            } ?? 0
             let maxX = max(0, lineW - viewportWidth + 12)
             scrollX = max(0, min(maxX, scrollX))
             if pt.xPt < scrollX + 4 {
@@ -614,7 +758,7 @@ public struct TextEditorState: Equatable, Sendable {
                 let pt = layout.caretPoint(forUTF16: caret, atlas: atlas)
                 let nextLine = max(0, min(layout.lines.count - 1, pt.lineIndex + jump))
                 let target = layout.lines[nextLine]
-                let local = atlas.characterIndex(in: target.text, atXPt: CGFloat(pt.xPt), role: layout.role, sizePt: layout.fontSizePt)
+                let local = layout.index(atXPt: CGFloat(pt.xPt), in: target, atlas: atlas)
                 let pos = target.utf16Range.lowerBound + local
                 setSelection(utf16Range: pos..<pos, anchor: pos, now: now)
             }
@@ -677,7 +821,7 @@ public struct TextEditorState: Equatable, Sendable {
                     newHead = len
                 } else {
                     let target = layout.lines[nextLine]
-                    let local = atlas.characterIndex(in: target.text, atXPt: CGFloat(stickyX), role: layout.role, sizePt: layout.fontSizePt)
+                    let local = layout.index(atXPt: CGFloat(stickyX), in: target, atlas: atlas)
                     newHead = target.utf16Range.lowerBound + local
                 }
                 if modify {

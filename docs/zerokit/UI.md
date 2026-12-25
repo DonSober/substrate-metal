@@ -291,7 +291,7 @@ Return reach it. A page without it does that itself:
 
 ```swift
 var activeTextInputContext: ActiveTextInputContext? {
-  ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline) }
+  ui.activeEditor.map { ActiveTextInputContext(id: $0.id, rectPt: $0.frame, layout: $0.layout, multiline: $0.isMultiline, textRectPt: $0.textRect) }
 }
 func readActiveTextEditor() -> TextEditorState? { ui.activeEditor?.state }
 func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) { ui.editText(mutate) }

@@ -6,6 +6,7 @@
   "paths": [
     "Sources/SubstrateCore/Controls/PageControls.swift",
     "Sources/SubstrateCore/Page.swift",
+    "Sources/SubstrateCore/PanelPage.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",
     "Sources/SubstrateCore/Motion/Dust.swift",
@@ -55,6 +56,10 @@
     {
       "name": "Reduce motion",
       "summary": "The system's reduce-motion setting is respected."
+    },
+    {
+      "name": "Panel pages",
+      "summary": "What an item in the rail opens is one kind of thing: it draws the panel and takes the input its controls leave."
     },
     {
       "name": "Navigation rail",

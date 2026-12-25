@@ -40,6 +40,7 @@ final class CheckRun {
     try checkControls()
     try checkKitComponents()
     try checkKitLater()
+    try checkFields()
     try checkActions()
     try checkNavigation()
     try checkLists()

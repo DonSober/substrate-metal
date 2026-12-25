@@ -54,6 +54,8 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 | Choose from a visible list | `listbox` | Lists/ListboxPrimitive | ListsPage |
 | Browse a hierarchy | `tree` | Lists/TreePrimitive | ListsPage |
 | Enter text | `input` | Controls/InputPrimitive | ControlsPage |
+| Enter a one-time code | `otpInput` | Controls/OTPInput | FieldsPage |
+| Enter tags, or text with people or files in it | `tokenInput` | Controls/TokenInput | FieldsPage |
 | Enter a number | `numberInput` | Controls/NumberInput | ControlsPage |
 | Pick a number or range by dragging | `slider` | Controls/Slider | ControlsPage |
 | Pick a score | `rating` | Controls/Rating | ControlsPage |
@@ -90,8 +92,8 @@ canvas, or define a new primitive: `docs/zerokit/UI.md`.
 
 The gallery's own `modal` only stands in for `dialog`. Don't copy it.
 
-**Not ported:** date input (typing a date), color picker, file, password and one-time-code inputs, token
-input, trigger menu, navigation menu, carousel, image cropper, label, timeline, waterfall.
+**Not ported:** date input (typing a date), color picker, file and password inputs, trigger menu,
+navigation menu, carousel, image cropper, label, timeline, waterfall.
 
 For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, use a behavior from
 `Sources/ZeroKitUI/Behaviors` before writing your own.

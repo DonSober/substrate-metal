@@ -479,6 +479,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
 
     fileprivate var part: AnyPart? { node?.part }
     private var editor: TextEditorState? { canvas?.controller?.textEditorContext(forRegionID: regionID)?.state }
+    /// The text as it's read out. The part's own, where some of it isn't text, like a tag.
+    private var text: String? { editor.map { $0.attachments.isEmpty ? $0.text : semantics.value ?? $0.text } ?? semantics.value }
     /// The part is drawn as a text editor, focused or not.
     fileprivate private(set) var isText = false
     fileprivate var isOperable: Bool {
@@ -519,7 +521,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         // The bridge's text protocol reads the region, by role. Everything else is set below.
         update(from: HitRegion(id: regionID, rectPt: node.frame, clipRectPt: node.clip, zOrder: node.z,
                                role: isText ? role?.textRole ?? .textField : .group,
-                               label: name ?? "", value: isText ? editor?.text ?? semantics.value : nil),
+                               label: name ?? "", value: isText ? text : nil),
                parent: canvas)
         setAccessibilityRole(native.role)
         setAccessibilitySubrole(native.subrole)
@@ -581,7 +583,7 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
     }
 
     public override func accessibilityValue() -> Any? {
-        if isText { return editor?.text ?? semantics.value ?? "" }
+        if isText { return text ?? "" }
         if let number = semantics.numericValue { return NSNumber(value: number) }
         if role == .heading { return semantics.level.map { NSNumber(value: $0) } }
         // Options export as text, whose value is what's read.

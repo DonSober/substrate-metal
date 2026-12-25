@@ -79,6 +79,19 @@ extension Style {
     $0.tune(KitTokens.States.field)
   }
 
+  public static let kitCodeSlot = kitField.with { $0.padding(0); $0.gap = 8; $0.width = 36; $0.height = 42; $0.text = Lettering(KitTokens.title) }
+
+  public static let kitTag = Style {
+    $0.padding(x: 8, y: 0)
+    $0.gap = 4
+    $0.height = 20
+    $0.radius = 6
+    $0.fill = .subtle
+    $0.border = .border
+    $0.text = Lettering(KitTokens.small)
+    $0.on { $0.fill = .accent.opacity(0.2); $0.border = .accent }
+  }
+
   public static let kitTooltip = Style {
     $0.padding(x: 10, y: 6)
     $0.maxWidth = Size(KitTokens.tooltipWidth)

@@ -13,15 +13,22 @@ extension Kit {
     let field = keeper.field("\(id)/field", isDisabled: isDisabled, staysKept: keepsState), model = field.api.model
     let input = keeper.input("\(id)/input", value, label: label, placeholder: placeholder, isSearch: isSearch, isDisabled: isDisabled,
                              field: model, staysKept: keepsState)
-    model.setErrors(error.map { [$0] } ?? [])
+    let isMultiline = rows > 1, height = isMultiline ? CGFloat(rows) * 18 + 16 : theme.field.layout.height ?? 32
+    return fieldBox(field, label: showsLabel ? label : nil, help: help, error: error, isDisabled: isDisabled,
+                    size: CGSize(width: width, height: height)) { [self] ctx, area in
+      ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch, isMultiline: isMultiline) }
+    }
+  }
 
-    let name = showsLabel ? label : nil, note = error ?? help
+  /// A control of any kind with its name over it, and its help or its error under it.
+  func fieldBox(_ field: ControlKeeper.FieldInstance, label name: String?, help: String?, error: String?, isDisabled: Bool, size: CGSize,
+                _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) -> KitBox {
+    field.api.model.setErrors(error.map { [$0] } ?? [])
+    let note = error ?? help, width = size.width
     let gap: CGFloat = 5, nameHeight: CGFloat = name == nil ? 0 : 16 + gap
-    let height = rows > 1 ? CGFloat(rows) * 18 + 16 : theme.field.layout.height ?? 32
     let lines = note.flatMap { note in ui.context.map { $0.atlas.layout(Paragraph(note, theme.smallText), widthPt: width) } }
-    let size = CGSize(width: width, height: nameHeight + height + (lines.map { gap + $0.size.height } ?? 0))
-    return box(size) { [self] ctx, frame in
-      let area = CGRect(x: frame.minX, y: frame.minY + nameHeight, width: frame.width, height: height)
+    return box(CGSize(width: width, height: nameHeight + size.height + (lines.map { gap + $0.size.height } ?? 0))) { [self] ctx, frame in
+      let area = CGRect(x: frame.minX, y: frame.minY + nameHeight, width: frame.width, height: size.height)
       let dimmed = theme.field.settled(ctx, PartState(isDisabled: isDisabled), ink: .zero).opacity
       ui.part(field.part(\.root), frame: frame) { _ in
         if let name {
@@ -30,7 +37,7 @@ extension Kit {
             write(ctx, name, theme.smallText, x: line.minX, midY: line.midY, ctx.palette.textSecondary, opacity: dimmed)
           }
         }
-        ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch, isMultiline: rows > 1) }
+        draw(ctx, area)
         guard let lines else { return }
         let below = CGRect(x: frame.minX, y: area.maxY + gap, width: frame.width, height: lines.size.height)
         ui.part(error == nil ? field.part(\.description) : field.part(\.error, "", .init()), frame: below) { _ in

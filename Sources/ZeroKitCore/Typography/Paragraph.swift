@@ -38,6 +38,9 @@ public struct Paragraph: Sendable {
     /// The most lines it takes, the last ending in an ellipsis if there's more. 0: no limit. Text cut short fills
     /// each line whatever `wrap` says, since it has no last line to get right.
     public var maxLines: Int
+    /// How wide each U+FFFC in the text is, in order, for something else set among it. Only for finding where lines
+    /// break: `drawParagraph` leaves no room for them.
+    var attachmentWidths: [Float] = []
 
     public init(_ text: String, role: FontRole = .regular, sizePt: CGFloat = 13, features: TextFeatures = .none,
                 wrap: TextWrap = .pretty, align: TextAlign = .natural, lineHeightPt: CGFloat? = nil, maxLines: Int = 0) {
@@ -146,11 +149,13 @@ extension GlyphAtlas {
 
     private func paragraphShape(_ paragraph: Paragraph) -> ParagraphShape {
         let sizeTenths = Int((max(6, paragraph.sizePt * systemTextScale) * 10).rounded())
-        let key = ParagraphKey(text: paragraph.text, role: paragraph.role, sizeTenths: sizeTenths, features: paragraph.features)
+        let key = ParagraphKey(text: paragraph.text, role: paragraph.role, sizeTenths: sizeTenths, features: paragraph.features,
+                               attachmentWidths: paragraph.attachmentWidths)
         if let found = paragraphs.find(key) { return found }
         let shape = ParagraphShape(paragraph.text, font: font(role: paragraph.role, sizePt: paragraph.sizePt, tabularFigures: paragraph.features.tabularFigures),
                                    attributes: lineAttributes(role: paragraph.role, sizePt: paragraph.sizePt, features: paragraph.features),
-                                   isMono: paragraph.role == .mono || paragraph.role == .monoMedium, breaker: lineBreaker)
+                                   isMono: paragraph.role == .mono || paragraph.role == .monoMedium, breaker: lineBreaker,
+                                   attachmentWidths: paragraph.attachmentWidths)
         paragraphs.add(shape, key)
         return shape
     }
@@ -203,9 +208,11 @@ struct ParagraphKey: Hashable {
     let role: FontRole
     let sizeTenths: Int
     let features: TextFeatures
+    let attachmentWidths: [Float]
     private let textHash: UInt64
 
-    init(text: String, role: FontRole, sizeTenths: Int, features: TextFeatures) {
+    init(text: String, role: FontRole, sizeTenths: Int, features: TextFeatures, attachmentWidths: [Float] = []) {
+        self.attachmentWidths = attachmentWidths
         self.role = role
         self.sizeTenths = sizeTenths
         self.features = features
@@ -230,7 +237,8 @@ struct ParagraphKey: Hashable {
     }
 
     static func == (a: ParagraphKey, b: ParagraphKey) -> Bool {
-        guard a.textHash == b.textHash, a.role == b.role, a.sizeTenths == b.sizeTenths, a.features == b.features else { return false }
+        guard a.textHash == b.textHash, a.role == b.role, a.sizeTenths == b.sizeTenths, a.features == b.features,
+              a.attachmentWidths == b.attachmentWidths else { return false }
         let same = a.text.utf8.withContiguousStorageIfAvailable { x in
             b.text.utf8.withContiguousStorageIfAvailable { y in x.count == y.count && (x.count == 0 || memcmp(x.baseAddress!, y.baseAddress!, x.count) == 0) }
         }
