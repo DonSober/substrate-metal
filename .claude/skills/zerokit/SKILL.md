@@ -35,7 +35,7 @@ Read the source; it is the documentation.
   faces plus the variable face for in-between weights such as `.book` = 450): `GeistFonts.swift`
 - Text over several lines, `Paragraph` and `TextWrap`, drawn with `ctx.drawParagraph`: `Sources/ZeroKitCore/Typography/Paragraph.swift`.
   How `pretty` picks its lines, and the settings to tune: `LineSearch.swift` there. Never wrap text yourself. One line is `drawText`
-- Rows and columns that fit what's in them, text included: `Box` in `Sources/ZeroKitUIAdapter/Box.swift`
+- Rows, columns and stacks that fit what's in them, text included: `Box` in `Sources/ZeroKitUIAdapter/Box.swift`
 - Tokens, colours, text styles, looks per state, trays and pills, and the surfaces under them (`Surface`):
   `Sources/ZeroKitStyle`, `docs/zerokit/STYLE.md`. Substrate's own values: `Sources/SubstrateCore/Tokens`, `Scene/TrayKind.swift`, `Scene/Chrome.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`

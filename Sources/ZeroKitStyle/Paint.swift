@@ -1,0 +1,69 @@
+import CoreGraphics
+import ZeroKitCore
+
+/// A colour by what it's for. It's settled as it's drawn, so it follows light and dark, and a tuned token.
+public struct Paint: Sendable {
+  private enum Source: Sendable {
+    case named(Name)
+    case fixed(SIMD4<Float>)
+    case token(ColorToken)
+    case computed(@Sendable (RenderContext) -> SIMD4<Float>)
+  }
+  private enum Name: UInt8, Sendable {
+    case canvas, surface, elevated, subtle, border, borderStrong, primary, secondary, muted, accent, accentSoft, good, warn, danger
+  }
+
+  private var source: Source
+  private var strength: Float = 1
+
+  private init(_ name: Name) { source = .named(name) }
+  /// A colour of your own, the same in light and dark.
+  public init(_ color: SIMD4<Float>) { source = .fixed(color) }
+  public init(_ token: ColorToken) { source = .token(token) }
+  /// Anything worked out as it's drawn.
+  public init(_ compute: @escaping @Sendable (RenderContext) -> SIMD4<Float>) { source = .computed(compute) }
+
+  /// The palette's, for what's under everything, and what lies on that.
+  public static let canvas = Paint(.canvas), surface = Paint(.surface), elevated = Paint(.elevated), subtle = Paint(.subtle)
+  public static let border = Paint(.border), borderStrong = Paint(.borderStrong)
+  /// Text and icons.
+  public static let primary = Paint(.primary), secondary = Paint(.secondary), muted = Paint(.muted)
+  public static let accent = Paint(.accent), accentSoft = Paint(.accentSoft)
+  public static let good = Paint(.good), warn = Paint(.warn), danger = Paint(.danger)
+  public static let white = Paint(SIMD4(1, 1, 1, 1)), black = Paint(SIMD4(0, 0, 0, 1)), clear = Paint(SIMD4(0, 0, 0, 0))
+
+  /// The same colour, this strong.
+  public func opacity(_ strength: Float) -> Paint {
+    var paint = self
+    paint.strength *= strength
+    return paint
+  }
+
+  public func color(_ ctx: RenderContext) -> SIMD4<Float> {
+    var color: SIMD4<Float>
+    switch source {
+    case .fixed(let fixed): color = fixed
+    case .token(let token): color = token.value
+    case .computed(let compute): color = compute(ctx)
+    case .named(let name):
+      color = switch name {
+      case .canvas: ctx.palette.canvasBg
+      case .surface: ctx.palette.surface
+      case .elevated: ctx.palette.surfaceElevated
+      case .subtle: ctx.palette.surfaceSubtle
+      case .border: ctx.palette.border
+      case .borderStrong: ctx.palette.borderStrong
+      case .primary: ctx.palette.textPrimary
+      case .secondary: ctx.palette.textSecondary
+      case .muted: ctx.palette.textMuted
+      case .accent: ctx.palette.accent
+      case .accentSoft: ctx.palette.accentSoft
+      case .good: ctx.palette.good
+      case .warn: ctx.palette.warn
+      case .danger: ctx.palette.danger
+      }
+    }
+    color.w *= strength
+    return color
+  }
+}

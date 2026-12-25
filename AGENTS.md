@@ -9,7 +9,8 @@ the sizes in `ui.tokens` rather than your own numbers.
 state, and trays of pills. Use it for any size, colour or state that belongs to a design: `docs/zerokit/STYLE.md`. It holds no
 app's values. Substrate's are in `Sources/SubstrateCore/Tokens` and `Scene/TrayKind.swift`.
 
-`ZeroKitComponents` has ready-made controls on both, and the pieces to make your own of: `docs/zerokit/KIT.md`. An app with its
+`ZeroKitComponents` has ready-made controls on both, and `row`, `column` and `stack` to make your own of, each looking as a named
+`Style` says: `docs/zerokit/KIT.md`. An app with its
 own design, like Substrate, draws on `ControlKeeper` and `Panels`, which are the behaviour and motion without the looks.
 `ZeroKitMotion` is the springs and tweens. The framework never imports Substrate: what only the app needs stays in `SubstrateCore`. Other packages `import ZeroKit`, which is all of it.
 

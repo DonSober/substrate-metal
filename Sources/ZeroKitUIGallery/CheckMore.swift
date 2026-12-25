@@ -46,6 +46,7 @@ extension CheckRun {
     about("your own on the kit")
     try click("m-star/root")
     equal("a control of your own is pressed", model.isStarred, true)
+    try checkStyle()
     try click("m-day/trigger")
     try frames(0.4)
     try click("m-day.calendar/day:2026-10-20")
@@ -63,6 +64,26 @@ extension CheckRun {
     model.isGlass = true
     expect("a theme for one part changes it", difference(glass.0, flat.0) > 2)
     expect("and nothing beside it", difference(glass.1, flat.1) == 0, difference(glass.1, flat.1))
+  }
+
+  /// A style that's never applied, or never reaches what's in it, fails without a word. Looked at at a spot of its fill
+  /// and over its words, as each state comes.
+  private func checkStyle() throws {
+    func look(_ x: CGFloat) throws -> (fill: [UInt8], words: [UInt8]) {
+      try move(CGPoint(x: x, y: x == 4 ? 4 : frame("m-star/root").midY))
+      try frames(0.6)
+      let star = frame("m-star/root")
+      return try (pixels(in: CGRect(x: star.minX + 2, y: star.midY - 5, width: 7, height: 10)),
+                  pixels(in: CGRect(x: star.midX, y: star.minY + 4, width: star.width / 2 - 8, height: star.height - 8)))
+    }
+    let over = frame("m-star/root").midX
+    let on = try look(4)
+    try click("m-star/root")
+    let hovered = try look(over), off = try look(4)
+    expect("being on changes its fill", difference(on.fill, off.fill) > 8)
+    expect("and the words in it", difference(on.words, off.words) > 30)
+    expect("hover changes its fill", difference(hovered.fill, off.fill) > 1)
+    expect("and the words in it", difference(hovered.words, off.words) > 10)
   }
 
   /// A control is asked for afresh each frame, so what it was told first must never be what it does.

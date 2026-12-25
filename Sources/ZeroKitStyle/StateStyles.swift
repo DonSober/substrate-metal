@@ -70,6 +70,19 @@ public struct StateLook: Equatable, Sendable {
     self.size = size
     self.opacity = opacity
   }
+
+  /// Puts one back to what changes nothing.
+  mutating func reset(_ property: StateProperty) {
+    switch property {
+    case .white: white = 0
+    case .shade: shade = 0
+    case .edge: edge = 0
+    case .ink: ink = 1
+    case .tint: tint = 0
+    case .size: size = 1
+    case .opacity: opacity = 1
+    }
+  }
 }
 
 /// How one kind of control looks in each of its states: what it is at rest, and only what a state

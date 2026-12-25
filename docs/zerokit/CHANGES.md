@@ -346,3 +346,11 @@ blur on small groups.
 86. **`ControlKeeper` is in `ZeroKitUIAdapter`**, with `FieldControl`, and `ElementButtons` keeps its buttons in one.
     `sweep(unusedFor:)` lets go of what hasn't been asked for in some frames.
 87. **`ZeroKitMotion`** was `SubstrateMotion`. Substrate's presets file and where it's kept are in `SubstrateCore`; `MotionLibrary.save` takes a URL.
+88. **`Style` and `Paint`** (`ZeroKitStyle`): an element's layout, its looks, and what each state changes, under one name to use anywhere.
+    States ease by themselves. `Size` and `Lettering` moved there from the panels. `Paint` replaces the kit's `Ink`.
+89. **Elements.** `kit.row`, `column` and `stack` take a `Style`, a primitive's part and children, and place and draw them. State, ink and
+    text pass down to what's in them. `kit.icon`, `paragraph`, `spacer` and `attached` go with them. `Box` has a `stack` axis, `anchored` and `sealed`.
+90. **The kit is made of them**: `Theme` holds a `Style` for a checkbox, radio button, switch, badge, field, tooltip, dialog and toast, in
+    place of loose sizes. `drawWell` is gone. A dialog's buttons take focus in the order they're read, so Cancel comes first.
+91. **A cost limit.** The gallery's check fails if an element or a kit button costs over 5.5 times the same part and shapes drawn by hand.
+    Debug builds measure about 4 and 3.5; a release build, about 2.

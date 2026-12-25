@@ -43,7 +43,11 @@
     },
     {
       "name": "Controls of your own",
-      "summary": "The kit's own pieces make new controls and popups that sit beside the ready ones."
+      "summary": "A named style, a primitive and what goes inside make a new control, with no positions to write."
+    },
+    {
+      "name": "Cost limit",
+      "summary": "The gallery's check fails if one element gets much slower than drawing it by hand."
     },
     {
       "name": "Menu panels",

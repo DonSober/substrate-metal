@@ -18,7 +18,7 @@ extension Kit {
         ui.part(control.part(\.control), frame: frame) { _ in
           ui.part(control.part(\.track), frame: rail) { _ in
             let colors = ctx.palette, radius = Float(thickness / 2)
-            let opacity = theme.box.look(PartState(isDisabled: control.state.isDisabled)).opacity
+            let opacity = theme.sliderStates.look(PartState(isDisabled: control.state.isDisabled)).opacity
             // To the frame's ends, so the handle never hangs off it.
             let whole = rail.insetBy(dx: -side / 2, dy: 0), fill = control.api.fill(track: rail)
             ctx.addRect(whole, radiusPt: radius, fill: colors.surfaceSubtle, border: colors.border, borderWidthPt: 1, opacity: opacity)
@@ -29,7 +29,7 @@ extension Kit {
             let center = control.api.center(ofThumb: 0, size: CGSize(width: side, height: side), track: rail)
             let handle = CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
             ui.part(control.part(\.thumb, ""), frame: handle) { visuals in
-              let state = visuals.state, look = theme.box.look(state)
+              let state = visuals.state, look = theme.sliderStates.look(state)
               ctx.withScale(look.size, pivotPt: center) {
                 drawHandle(ctx, handle, opacity: opacity)
                 Surface.wash(ctx, handle, radius: side / 2, look, theme.segments.wash(ctx), opacity: opacity)

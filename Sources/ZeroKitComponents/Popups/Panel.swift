@@ -82,7 +82,7 @@ extension Kit {
       panel.motion.setScroll(scroll!.state.offset.y)
     }
     var scene = PanelScene(panel.motion, layout: layout, look: panelLook(), origin: panel.origin, topLeft: panel.topLeft)
-    scene.closedRadius = theme.fieldRadius.cg
+    scene.closedRadius = theme.fieldRadius
     let page = CGRect(origin: .zero, size: ctx.viewportPt)
     ui.floor(id) {
       if let spot {

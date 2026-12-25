@@ -39,6 +39,10 @@ public typealias KitBox = Box<Piece>
   /// The questions being asked, and those still fading out.
   var questions: [Question] = []
   var toastRegion: ToastRegionInstance?
+  /// The text style of the element being made, for what's in it.
+  var lettering: TextStyle?
+  /// The element being drawn, for what's in it.
+  public internal(set) var around = Around()
   private var widths: [Words: CGFloat] = [:]
 
   private struct Words: Hashable {
@@ -108,6 +112,9 @@ public typealias KitBox = Box<Piece>
     return body()
   }
 
+  /// The theme's text. Read this way, the rest of the theme isn't copied for every label.
+  var text: TextStyle { theme.textLettering.value }
+
   // MARK: Boxes
 
   /// A box you draw yourself. With a primitive from `keeper` and the drawing below, that's a control of your own.
@@ -127,24 +134,25 @@ public typealias KitBox = Box<Piece>
     box(tray.size) { [self] ctx, frame in tray.draw(ctx, in: frame, theme.finish, controls: controls) }
   }
 
-  /// A label as a piece, in the theme's text style.
-  public func label(_ text: String, _ style: TextStyle? = nil, ink: Ink = .primary, width: CGFloat? = nil, height: CGFloat = 18,
+  /// A line of text. Without a `style` or an `ink` it takes those of the element it's in, or the theme's.
+  public func label(_ words: String, _ style: TextStyle? = nil, ink: Paint? = nil, width: CGFloat? = nil, height: CGFloat = 18,
                     align: Box<Piece>.Align = .start) -> KitBox {
-    let style = style ?? theme.text
-    let measured = labelWidth(text, style)
+    let style = style ?? lettering ?? text
+    let measured = labelWidth(words, style)
     return box(CGSize(width: width ?? measured, height: height)) { [self] ctx, frame in
       let x: CGFloat = switch align {
       case .start: frame.minX
       case .center: (frame.midX - measured / 2).rounded()
       case .end: frame.maxX - measured
       }
-      write(ctx, text, style, x: x, midY: frame.midY, color(ink, ctx))
+      write(ctx, words, style, x: x, midY: frame.midY, ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary,
+            maxWidth: frame.width < measured - 0.5 ? frame.width : nil)
     }
   }
 
   /// How wide a line of text is, up to a whole point.
   public func labelWidth(_ text: String, _ style: TextStyle? = nil) -> CGFloat {
-    let style = style ?? theme.text
+    let style = style ?? self.text
     let key = Words(text: text, role: style.role, size: style.size, features: style.features)
     if let found = widths[key] { return found }
     guard let ctx = ui.context else { return 0 }
@@ -170,12 +178,6 @@ public typealias KitBox = Box<Piece>
     ui.drawFocusRing(frame, amount: amount, radius: Float(radius + ui.tokens.ringOutset), layer: layer)
   }
 
-  /// What a checkbox, a radio button and a field are drawn on.
-  public func drawWell(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, look: StateLook, border: SIMD4<Float>) {
-    ctx.addRect(frame, radiusPt: Float(radius), fill: ctx.palette.surface, border: border, borderWidthPt: 1, opacity: look.opacity)
-    Surface.wash(ctx, frame, radius: radius, look, theme.segments.wash(ctx), opacity: look.opacity)
-  }
-
   /// What everything that floats lies on. Draw what's on it with `ctx.raised`, so it's over the house's glass.
   public func drawHouse(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, open: Float = 1, opacity: Float = 1) {
     let layer = houseLayer
@@ -184,7 +186,7 @@ public typealias KitBox = Box<Piece>
 
   var houseLayer: RenderLayer { theme.finish.content(on: .baseChrome) }
 
-  public func color(_ ink: Ink, _ ctx: RenderContext) -> SIMD4<Float> { theme.color(ink, ctx.palette) }
+  public func color(_ paint: Paint, _ ctx: RenderContext) -> SIMD4<Float> { paint.color(ctx) }
 
   /// A value on its way to `target`, this frame. It's kept by `id` while you ask for it, and asks for frames while it
   /// moves. Asked for the first time it's there already, or sets off from `start`.

@@ -11,8 +11,7 @@ extension Kit {
                       isDisabled: Bool = false, keepsState: Bool = false, content: @escaping @MainActor () -> KitBox) -> KitBox {
     let control = keeper.popover(id, PopupOptions(open: isOpen, placement: below, animation: .init(enter: 0.15, exit: 0.15)), staysKept: keepsState)
     let face = ButtonFace(title: title, icon: icon, end: theme.icons.opens), style = theme[button: variant]
-    return box(size(face, style)) { [self] ctx, frame in
-      ui.part(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), frame: frame) { drawButton(ctx, $0, face, style) }
+    return attached(button(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), face, style)) { [self] _, _ in
       popup(id, control.api.popup, control.part(\.content, ""), position: { control.api.position(for: $0) }, content)
     }
   }
@@ -34,7 +33,7 @@ extension Kit {
 
     @MainActor func house(_ target: CGRect) -> CGRect {
       let shell = mix(panel.origin, target, grow)
-      let closed = min(theme.fieldRadius.cg, panel.origin.height / 2)
+      let closed = min(theme.fieldRadius, panel.origin.height / 2)
       let radius = min(closed + (style.radius.cg - closed) * CGFloat(open), shell.height / 2)
       drawHouse(ctx, shell, radius: radius, open: open, opacity: min(1, open * 5))
       return shell

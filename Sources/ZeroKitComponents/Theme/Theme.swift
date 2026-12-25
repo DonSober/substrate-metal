@@ -19,11 +19,6 @@ public struct ButtonVariant: Hashable, Sendable {
   public static let icon = ButtonVariant("icon")
 }
 
-/// Which palette colour a component draws its text in.
-public enum Ink: Sendable {
-  case primary, secondary, muted, accent, danger, white
-}
-
 /// A button's look. Its shapes, sizes, ink and text are its kind of tray's; a button that has to differ gets a kind
 /// of its own, not numbers.
 public struct ButtonStyle: Sendable {
@@ -34,11 +29,11 @@ public struct ButtonStyle: Sendable {
   /// How it looks in each state. Nil: as its kind's pills do.
   public var states: StateStyle?
   /// Nil: its kind's ink.
-  public var ink: Ink?
+  public var ink: Paint?
   /// The space on each side of what's on it. Nil: its kind's.
   public var padding: Size?
 
-  public init(_ kind: Tray.Kind = .kit, hasHouse: Bool = false, isRaised: Bool = true, states: StateStyle? = nil, ink: Ink? = nil,
+  public init(_ kind: Tray.Kind = .kit, hasHouse: Bool = false, isRaised: Bool = true, states: StateStyle? = nil, ink: Paint? = nil,
               padding: Size? = nil) {
     self.kind = kind
     self.hasHouse = hasHouse
@@ -80,26 +75,22 @@ public struct Theme: Sendable {
   /// Segments and tabs lie in one of these.
   public var segments = Tray.Kind.kit
   public var segment = KitTokens.States.segment
-  public var box = KitTokens.States.box
-  public var fieldStates = KitTokens.States.field
+  public var sliderStates = KitTokens.States.box
 
-  public var checkboxSize = Size(KitTokens.checkbox)
-  public var checkboxRadius = Size(KitTokens.checkboxRadius)
-  public var labelGap = Size(KitTokens.labelGap)
-  public var optionHeight = Size(KitTokens.optionHeight)
-  public var switchHeight = Size(KitTokens.switchHeight)
-  public var switchWidth = Size(KitTokens.switchWidth)
+  /// The rest are styles. Give one another, or `$0.field = $0.field.with { … }` to change some of it.
+  /// A checkbox with its words, a radio button with its, and the boxes themselves.
+  public var choice = Style.kitChoice, option = Style.kitOption, checkbox = Style.kitCheckbox, radio = Style.kitRadio
+  /// What a switch's handle runs in.
+  public var switchTrack = Style.kitSwitch
+  public var badges = Style.kitBadges
+  /// A text field, and a select.
+  public var field = Style.kitField
+  public var tooltip = Style.kitTooltip, dialog = Style.kitDialog, toast = Style.kitToast
+
   public var sliderHandle = Size(KitTokens.sliderHandle)
   public var sliderTrack = Size(KitTokens.sliderTrack)
-  public var fieldHeight = Size(KitTokens.fieldHeight)
-  public var fieldPadding = Size(KitTokens.fieldPadding)
-  public var fieldRadius = Size(KitTokens.fieldRadius)
   public var popoverPadding = Size(KitTokens.popoverPadding)
   public var popupOffset = Size(KitTokens.popupOffset)
-  public var dialogWidth = Size(KitTokens.dialogWidth)
-  public var dialogPadding = Size(KitTokens.dialogPadding)
-  public var dialogRadius = Size(KitTokens.dialogRadius)
-  public var tooltipWidth = Size(KitTokens.tooltipWidth)
 
   public var textLettering = Lettering(KitTokens.text)
   public var smallLettering = Lettering(KitTokens.small)
@@ -135,21 +126,12 @@ public struct Theme: Sendable {
 
   public init() {}
 
+  /// The corners a menu, a list and a popover grow out of.
+  var fieldRadius: CGFloat { field.draft.radius?.cg ?? 0 }
+
   public subscript(button variant: ButtonVariant) -> ButtonStyle {
     get { buttons[variant] ?? ButtonStyle() }
     set { buttons[variant] = newValue }
-  }
-
-  /// A control's ink in the palette.
-  public func color(_ ink: Ink, _ palette: ZeroKitPalette) -> SIMD4<Float> {
-    switch ink {
-    case .primary: palette.textPrimary
-    case .secondary: palette.textSecondary
-    case .muted: palette.textMuted
-    case .accent: palette.accent
-    case .danger: palette.danger
-    case .white: SIMD4(1, 1, 1, 1)
-    }
   }
 
   @MainActor private static func plainHouse(_ shape: PanelLook.Shape, _ finish: Finish) {

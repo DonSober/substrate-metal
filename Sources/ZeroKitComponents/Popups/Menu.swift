@@ -14,8 +14,7 @@ extension Kit {
     options.onAction = { key, _ in onAction(key) }
     let control = keeper.menu(id, options, staysKept: keepsState)
     let face = ButtonFace(title: title, icon: icon, end: theme.icons.opens), style = theme[button: variant]
-    return box(size(face, style)) { [self] ctx, frame in
-      ui.part(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), frame: frame) { drawButton(ctx, $0, face, style) }
+    return attached(button(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), face, style)) { [self] _, _ in
       drawMenu(id, control)
     }
   }

@@ -49,6 +49,7 @@ final class CheckRun {
     try checkPickers()
     try checkIdle()
     checkGrowth()
+    checkCost()
     let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]
     let json = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])

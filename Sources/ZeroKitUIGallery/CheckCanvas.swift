@@ -1,6 +1,8 @@
 import AppKit
 import ZeroKitCore
+import ZeroKitComponents
 import ZeroKitMac
+import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
 
@@ -85,6 +87,58 @@ extension CheckRun {
     for _ in 0..<8 { best = (min(best.few, few()), min(best.many, many())) }
     let growth = best.many / best.few
     expect("4 times the parts take under 8 times as long", growth < 8, "\(growth) times")
+  }
+
+  /// What an element of the kit may cost, set against the same part and shapes drawn by hand on this Mac at the same
+  /// moment, so a slow or busy one passes. It's there to catch a convenience that quietly copies or allocates.
+  func checkCost() {
+    about("cost")
+    let context = RenderContext(atlas: canvas.compositor.atlas), count = 400
+    let style = Style {
+      $0.padding(x: 12, y: 0)
+      $0.height = 26
+      $0.radius = .round
+      $0.fill = .elevated
+      $0.border = .border
+      $0.hover { $0.fill = .subtle }
+      $0.pressed { $0.scale = 0.96 }
+      $0.on { $0.fill = .accentSoft }
+    }
+    func time(_ ui: ZeroKitRenderer, _ body: () -> Void) -> Double {
+      context.beginFrame(viewportPt: GalleryPage.size, scale: 1, isLightMode: true, time: 0)
+      let start = CACurrentMediaTime()
+      ui.begin(context)
+      body()
+      ui.end()
+      return CACurrentMediaTime() - start
+    }
+    let kit = Kit(), bare = ZeroKitRenderer(), frame = CGRect(x: 0, y: 0, width: 66, height: 26), text = TextStyle(.medium, 13)
+    let buttons = (0..<count).map { button.make(id: "b\($0)", host: bare.runtime, options: ButtonOptions(.run { _ in }) { $0.label = "Button" }) }
+    var best = (hand: Double.infinity, element: Double.infinity, button: Double.infinity)
+    for _ in 0..<12 {
+      best.hand = min(best.hand, time(bare) {
+        for button in buttons {
+          bare.part(button.part(\.root), frame: frame) { _ in
+            let colors = context.palette
+            context.addRect(frame, radiusPt: 13, fill: colors.surfaceElevated, border: colors.border, borderWidthPt: 1)
+            Surface.label(context, "Button", text, x: frame.minX + 12, in: frame, color: colors.textPrimary)
+          }
+        }
+      })
+      best.element = min(best.element, time(kit.ui) {
+        kit.render(context) {
+          for i in 0..<count {
+            kit.draw(kit.row(style, kit.keeper.button("e\(i)", label: "Button") {}.part(\.root)) { kit.label("Button") }, in: frame)
+          }
+        }
+      })
+      best.button = min(best.button, time(kit.ui) {
+        kit.render(context) { for i in 0..<count { kit.draw(kit.button("k\(i)", "Button") {}, in: frame) } }
+      })
+    }
+    for (name, cost) in [("a styled element", best.element / best.hand), ("a kit button", best.button / best.hand)] {
+      expect("\(name) costs under 5.5 times what it does by hand", cost < 5.5, "\(cost) times")
+    }
   }
 
   /// A pending timer wakes the canvas when it's due, and nothing renders until then.

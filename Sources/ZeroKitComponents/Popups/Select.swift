@@ -28,17 +28,11 @@ extension Kit {
       $0.isDisabled = isDisabled
       $0.popup = PopupOptions(placement: below)
     }, staysKept: keepsState)
-    return box(CGSize(width: width, height: theme.fieldHeight.cg)) { [self] ctx, frame in
-      ui.part(control.part(\.trigger, "", .init(label: label, isDisabled: isDisabled)), frame: frame) { visuals in
-        let state = visuals.state, look = theme.fieldStates.look(state), colors = ctx.palette
-        let radius = min(theme.fieldRadius.cg, frame.height / 2), padding = theme.fieldPadding.cg, icon = theme.icons.opens
-        drawWell(ctx, frame, radius: radius, look: look, border: state.isInvalid ? colors.danger : colors.border)
-        drawRing(frame, amount: state.focus, radius: radius)
-        write(ctx, control.api.text, theme.text, x: frame.minX + padding, midY: frame.midY,
-              control.api.showsPlaceholder ? colors.textMuted : colors.textPrimary, opacity: look.opacity,
-              maxWidth: frame.width - 2 * padding - icon.size - 6)
-        ctx.draw(icon, center: CGPoint(x: frame.maxX - padding - icon.size / 2, y: frame.midY), color: colors.textMuted, opacity: look.opacity)
-      }
+    let trigger = row(theme.field, control.part(\.trigger, "", .init(label: label, isDisabled: isDisabled))) {
+      self.label(control.api.text, ink: control.api.showsPlaceholder ? .muted : nil).sized(width: .fill)
+      icon(theme.icons.opens, ink: .muted)
+    }.sized(width: .fixed(width))
+    return attached(trigger) { [self] _, _ in
       let api = control.api
       let rows = options.map { option in
         PanelRow(option.key, option.title, isEnabled: !option.isDisabled, mark: api.isSelected(option.key) ? theme.icons.chosen : nil, canBeMarked: true)

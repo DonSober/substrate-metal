@@ -83,58 +83,31 @@ extension Kit {
   private func drawDialog(_ control: ControlKeeper.DialogInstance, title: String, message: String, actions: [DialogAction],
                           content: (() -> KitBox)?) {
     guard let ctx = ui.context, control.api.popup.state.isMounted else { return }
-    let page = CGRect(origin: .zero, size: ctx.viewportPt), padding = theme.dialogPadding.cg, width = min(theme.dialogWidth.cg, page.width - 32), inner = width - 2 * padding
-    let heading = ctx.atlas.layout(Paragraph(title, theme.titleText, wrap: .balance), widthPt: inner)
-    let words = message.isEmpty ? nil : ctx.atlas.layout(Paragraph(message, theme.text), widthPt: inner)
+    let page = CGRect(origin: .zero, size: ctx.viewportPt)
     // On its floor from here, so that a popup drawn while its content is made lies on one above it.
     ui.floor(control.part(\.content, "").ref.description) {
-    let inside = content?().fitted(to: inner)
-    let faces = actions.map { action in
-      let face = ButtonFace(title: action.title), style = style(of: action.kind)
-      return (action: action, face: face, style: style, size: size(face, style))
-    }
-    let bar = faces.reduce(0) { max($0, $1.size.height) }
-    var height = 2 * padding + heading.size.height
-    if let words { height += 6 + words.size.height }
-    if let inside { height += 16 + inside.size.height }
-    if bar > 0 { height += 20 + bar }
-    height = ceil(height)
-    let frame = CGRect(x: ((page.width - width) / 2).rounded(), y: ((page.height - height) / 2).rounded(), width: width, height: height)
-
-    ui.part(control.part(\.backdrop, ""), frame: page) { look in
-      ctx.addRect(page, fill: SIMD4(0, 0, 0, 0.3), opacity: look.presence)
-    }
-    ui.part(control.part(\.content, ""), frame: frame, z: 1) { look in
-      let shown = look.presence
-      @MainActor func body() {
-        drawHouse(ctx, frame, radius: theme.dialogRadius.cg)
-        let x = frame.minX + padding
-        var y = frame.minY + padding
-        @MainActor func paragraph(_ lines: ParagraphLayout, _ color: SIMD4<Float>, _ part: AnyPart) {
-          let area = CGRect(x: x, y: y, width: inner, height: lines.size.height)
-          ui.part(part, frame: area) { _ in ctx.drawParagraph(lines, xPt: Float(x), yPt: Float(y), color: color) }
-          y = area.maxY
+      let box = column(theme.dialog, control.part(\.content, "")) {
+        column(.kitWords) {
+          column(.none, control.part(\.title)) { paragraph(title, theme.titleText, wrap: .balance) }
+          if !message.isEmpty { column(.none, control.part(\.description)) { paragraph(message, ink: .secondary) } }
         }
-        paragraph(heading, ctx.palette.textPrimary, control.part(\.title))
-        if let words {
-          y += 6
-          paragraph(words, ctx.palette.textSecondary, control.part(\.description))
-        }
-        if let inside { draw(inside, in: CGRect(x: x, y: y + 16, width: inner, height: inside.size.height)) }
-        var right = frame.maxX - padding
-        for (index, item) in faces.enumerated().reversed() {
-          let button = CGRect(x: right - item.size.width, y: frame.maxY - padding - bar / 2 - item.size.height / 2, width: item.size.width,
-                              height: item.size.height)
-          let props = DialogCloseProps(label: item.action.title, value: item.action.kind == .cancel ? "cancel" : DialogApi.confirmed,
-                                       action: item.action.action)
-          ui.part(control.part(\.close, "action-\(index)", props), frame: button) { look in
-            drawButton(ctx, look, look.semantics.isBusy ? ButtonFace(title: "…") : item.face, item.style)
+        if let content { content() }
+        if !actions.isEmpty {
+          row(.kitActions) {
+            spacer()
+            for (index, action) in actions.enumerated() {
+              let props = DialogCloseProps(label: action.title, value: action.kind == .cancel ? "cancel" : DialogApi.confirmed, action: action.action)
+              button(control.part(\.close, "action-\(index)", props), ButtonFace(title: action.title), style(of: action.kind))
+            }
           }
-          right = button.minX - 8
         }
+      }.limited(maxWidth: page.width - 32).fitted(to: page.width - 32)
+      ui.part(control.part(\.backdrop, ""), frame: page) { look in
+        ctx.addRect(page, fill: SIMD4(0, 0, 0, 0.3), opacity: look.presence)
       }
-      ctx.withOpacity(shown) { ctx.withScale(0.96 + 0.04 * shown, pivotPt: CGPoint(x: frame.midX, y: frame.midY), body) }
-    }
+      let size = box.size
+      draw(box, in: CGRect(x: ((page.width - size.width) / 2).rounded(), y: ((page.height - size.height) / 2).rounded(), width: size.width,
+                           height: ceil(size.height)))
     }
   }
 

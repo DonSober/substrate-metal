@@ -78,7 +78,7 @@ func buildScene(ctx: RenderContext, …, pointerPt: CGPoint?) {
 ```
 
 - Nesting `part` calls nests the tree: events pass outward through it, and VoiceOver reads it.
-- For a row or a column, let a `Box` work the frames out: each thing brings its size and padding, and `place` gives its
+- For a row, a column or a stack, let a `Box` work the frames out: each thing brings its size and padding, and `place` gives its
   frame. Swap one and the rest move over. A box doesn't shrink its children or wrap a row.
 - Text over several lines is a `Paragraph`. Draw it with `ctx.drawParagraph`, or put it in a `Box`, which then needs a
   width before it knows its height:

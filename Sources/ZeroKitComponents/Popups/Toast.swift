@@ -20,35 +20,21 @@ extension Kit {
 
   func drawToasts(_ ctx: RenderContext) {
     guard let region = toastRegion else { return }
-    let items = region.state.items, viewport = ctx.viewportPt
-    let height: CGFloat = 36, gap: CGFloat = 8, margin: CGFloat = 16
-    let button = theme[button: .standard]
-    let stack = ToastStack(items, heights: Dictionary(uniqueKeysWithValues: items.map { ($0.id, height + gap) }))
-    @MainActor func width(_ toast: Toast) -> CGFloat {
-      let action = toast.action.map { size(ButtonFace(title: $0.label), button).width + 12 - margin + 5 } ?? 0
-      return min(max(140, labelWidth(toast.title ?? "") + 2 * margin + action), viewport.width - 32)
+    let items = region.state.items, page = ctx.viewportPt, gap: CGFloat = 8, margin: CGFloat = 16
+    let boxes = items.map { item in
+      row(theme.toast, region.part(\.toast, item.id)) {
+        label(item.toast.title ?? "").sized(width: .fill)
+        if let action = item.toast.action { button(region.part(\.action, item.id), ButtonFace(title: action.label), theme[button: .standard]) }
+      }.limited(maxWidth: page.width - 2 * margin)
     }
-    let widest = items.reduce(1) { max($0, width($1.toast)) }, total = max(1, stack.total - gap)
-    let area = CGRect(x: (viewport.width - widest) / 2, y: viewport.height - total - margin, width: widest, height: total)
+    let stack = ToastStack(items, heights: Dictionary(uniqueKeysWithValues: zip(items, boxes).map { ($0.id, $1.size.height + gap) }))
+    let widest = boxes.reduce(1) { max($0, $1.size.width) }, total = max(1, stack.total - gap)
+    let area = CGRect(x: (page.width - widest) / 2, y: page.height - total - margin, width: widest, height: total)
     ui.popup(region.part(\.region), frame: area, isTopmost: true) { _ in
-      for item in items {
-        let offset = stack.offsets[item.id] ?? CGFloat(item.index) * (height + gap), width = width(item.toast)
-        let frame = CGRect(x: ((viewport.width - width) / 2).rounded(), y: viewport.height - margin - offset - height, width: width, height: height)
-        ui.part(region.part(\.toast, item.id), frame: frame) { look in
-          let shown = look.presence
-          @MainActor func body() {
-            drawHouse(ctx, frame, radius: height / 2)
-            write(ctx, item.toast.title ?? "", theme.text, x: frame.minX + margin, midY: frame.midY, ctx.palette.textPrimary)
-            guard let action = item.toast.action else { return }
-            let face = ButtonFace(title: action.label), size = size(face, button)
-            let area = CGRect(x: frame.maxX - size.width - 5, y: frame.midY - size.height / 2, width: size.width, height: size.height)
-            ui.part(region.part(\.action, item.id), frame: area) { drawButton(ctx, $0, face, button) }
-          }
-          // Up from the edge it comes from.
-          ctx.withOpacity(shown) {
-            ctx.withScale(0.92 + 0.08 * shown, pivotPt: CGPoint(x: frame.midX, y: frame.maxY + 20), body)
-          }
-        }
+      for (item, box) in zip(items, boxes) {
+        let size = box.size, offset = stack.offsets[item.id] ?? CGFloat(item.index) * (size.height + gap)
+        draw(box, in: CGRect(x: ((page.width - size.width) / 2).rounded(), y: page.height - margin - offset - size.height,
+                             width: size.width, height: size.height))
       }
     }
   }

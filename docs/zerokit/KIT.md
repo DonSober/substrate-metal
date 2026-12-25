@@ -6,7 +6,8 @@ Ready-made controls, and the pieces they're made of. Use the highest row that fi
 | --- | --- |
 | A control the kit has | `kit.button`, `kit.select`, … |
 | It to look different everywhere, or in one place | `kit.theme`, `kit.themed` |
-| A control or popup it hasn't got | `kit.box`, with a primitive from `kit.keeper` |
+| A control or popup it hasn't got | `kit.row`, `column` or `stack`, with a `Style` and a primitive from `kit.keeper` |
+| A drawing no style can make | `kit.box`, on its own or in one of those |
 | An app with a design of its own | `ControlKeeper` and `Panels`, without `Kit`, as Substrate does |
 
 The gallery's Components and More pages show every control.
@@ -26,8 +27,8 @@ The gallery's Components and More pages show every control.
 - What a popover or dialog holds is asked for only while it's open. It may have popups of its own, which open above it.
 - `kit.theme.finish = .glass` turns trays, pills and panels to glass.
 
-Change its looks in `kit.theme`: the kind of `Tray` a button uses, the sizes, the text, the motion, and `house`, which draws what
-menus and dialogs lie on. The defaults are in `KitTokens`. A button that has to look different is a new `Tray.Kind`
+Change its looks in `kit.theme`: a `Style` for most controls (`$0.field = $0.field.with { $0.radius = 4 }`), the kind of `Tray` a button
+uses, the text, the motion, and `house`, which draws what menus and dialogs lie on. The defaults are in `KitTokens`. A button that has to look different is a new `Tray.Kind`
 and a new `ButtonVariant`, not numbers at the call.
 
 For some of the page only, make the box inside `themed`. Its popups follow too:
@@ -36,21 +37,31 @@ For some of the page only, make the box inside `themed`. Its popups follow too:
 
 ## Your own, on the kit
 
-A control is a primitive, a size and a drawing. It comes back as a `Box`, so it goes wherever the kit's do:
+A control is a primitive's part, a style, and what's in it. No position is written. It comes back as a `Box`, so it goes wherever
+the kit's do:
 
     extension Kit {
       func star(_ id: String, isOn: Control<Bool>) -> KitBox {
-        let star = keeper.toggle(id, isOn.checked, label: "Star")
-        return box(CGSize(width: 26, height: 26)) { [self] ctx, frame in
-          ui.part(star.part(\.root), frame: frame) { look in … }
+        row(.star, keeper.toggle(id, isOn.checked, label: "Star").part(\.root), isOn: isOn.start) {
+          icon("star")
+          label("Star")
         }
       }
     }
 
-- Draw with `write`, `drawButton`, `drawWell`, `drawRing`, `drawHouse`, `color` and `theme`, so it changes with the theme.
+- `row`, `column` and `stack` (one over another, each `anchored`) take a [`Style`](STYLE.md#style), and `if` and `for` inside.
+- Given a part, an element takes its input, and the style's states are the part's. Without one it takes the state of the
+  element it's in, so a mark in a checkbox lights up as the checkbox does.
+- `label`, `icon` and `paragraph` take the ink and text of what they're in. `spacer()` takes the room that's left.
+- For what a style can't draw, put a `box` among the others. `kit.around` has the state of the element it's in, as in the kit's switch.
+- An element costs about what a kit button does: 3 µs in a release build, twice its bare shapes. `ZeroKitUIGallery --check`
+  fails if that grows. For thousands of rows, draw only those on screen.
+
+In a `box`:
+
+- Draw with `write`, `drawButton`, `drawRing`, `drawHouse`, `color` and `theme`, so it changes with the theme.
 - `eased(id, to:, preset)` is a value that moves, kept by its id.
-- `popup(…)` gives any primitive that opens a house to put a box in, and `list(…)` one with rows. Call them right after you
-  draw the trigger. They lie above whatever is open.
+- `attached(trigger) { … }` draws something after a box. In it, `popup(…)` gives any primitive that opens a house to put a box in, and `list(…)` one with rows. They lie above whatever is open.
 - `kit.box(tray, controls:)` is a `Tray` among the boxes.
 
 The gallery's More page has a control, a popup and a themed part made this way.

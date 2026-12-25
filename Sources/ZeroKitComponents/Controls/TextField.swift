@@ -16,12 +16,12 @@ extension Kit {
 
     let name = showsLabel ? label : nil, note = error ?? help
     let gap: CGFloat = 5, nameHeight: CGFloat = name == nil ? 0 : 16 + gap
-    let height = theme.fieldHeight.cg
+    let height = theme.field.layout.height ?? 32
     let lines = note.flatMap { note in ui.context.map { $0.atlas.layout(Paragraph(note, theme.smallText), widthPt: width) } }
     let size = CGSize(width: width, height: nameHeight + height + (lines.map { gap + $0.size.height } ?? 0))
     return box(size) { [self] ctx, frame in
       let area = CGRect(x: frame.minX, y: frame.minY + nameHeight, width: frame.width, height: height)
-      let dimmed = theme.fieldStates.look(PartState(isDisabled: isDisabled)).opacity
+      let dimmed = theme.field.settled(ctx, PartState(isDisabled: isDisabled), ink: .zero).opacity
       ui.part(field.part(\.root), frame: frame) { _ in
         if let name {
           let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 16)
@@ -41,8 +41,8 @@ extension Kit {
   }
 
   private func drawInput(_ ctx: RenderContext, _ id: String, _ input: ControlKeeper.InputInstance, in area: CGRect, isSearch: Bool) {
-    let padding = theme.fieldPadding.cg, text = theme.text, icons = theme.icons
-    let radius = isSearch ? area.height / 2 : min(theme.fieldRadius.cg, area.height / 2)
+    let padding = theme.field.layout.leading, text = theme.text, icons = theme.icons
+    let radius = isSearch ? area.height / 2 : min(theme.fieldRadius, area.height / 2)
     let hasClear = input.state.isFilled && !input.state.isLocked
     let style = TextEditorStyle {
       $0.font = text.role
@@ -57,8 +57,9 @@ extension Kit {
       var state = look.state
       let ring = state.focus
       state.focus = Float(motion.eased(id, .focus, to: look.isFocused ? 1 : 0, theme.motions.toggle))
-      let shown = theme.fieldStates.look(state)
-      drawWell(ctx, area, radius: radius, look: shown, border: state.isInvalid ? ctx.palette.danger : ctx.palette.border)
+      var shown = theme.field.settled(ctx, state, ink: ctx.palette.textPrimary)
+      shown.radius = radius
+      ctx.withOpacity(shown.opacity) { theme.field.drawSurface(ctx, area, shown) }
       if isSearch {
         ctx.draw(icons.search, center: CGPoint(x: area.minX + padding + icons.search.size / 2, y: area.midY), color: ctx.palette.textMuted,
                  opacity: shown.opacity)

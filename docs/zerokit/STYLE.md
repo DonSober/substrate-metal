@@ -9,10 +9,41 @@ between them. It has no app's values in it: each app declares its own.
 | A colour, in OKLCH | `ColorToken` | a custom property |
 | A weight, size and letter spacing | `TextToken`, or a plain `TextStyle` | `font`, `letter-spacing` |
 | How strong an ink some text takes, by name | `InkUse`, from the app's `InkSet` | `color: var(…)` |
-| A look for hover, press, focus, on and dimmed | `StateStyle` | `:hover`, `:active`, … |
+| An element's looks and layout under one name, hover and the rest included | `Style` | a class |
+| Hover, press, focus, on and dimmed as values you tune and save | `StateStyle` | |
 | A row of controls | `Tray` of `Box<Element>` | a flex container |
-| A new sort of tray and pill | `Tray.Kind` | a class |
+| A new sort of tray and pill | `Tray.Kind` | |
 | One shape or label, drawn by hand | `Surface` | |
+
+## Style
+
+Name a look once, and use it on any element (see [KIT.md](KIT.md) for elements):
+
+```swift
+extension Style {
+  static let chip = Style {
+    $0.padding(x: 10, y: 0)
+    $0.gap = 6
+    $0.height = 26
+    $0.radius = .round
+    $0.fill = .surface
+    $0.border = .border
+    $0.hover { $0.fill = .subtle }
+    $0.pressed { $0.scale = 0.96 }
+    $0.on { $0.fill = .accent; $0.ink = .white }
+    $0.when([.on, .hover]) { $0.fill = Paint(Design.accentDark) }
+  }
+  static let bigChip = chip.with { $0.height = 34 }
+}
+```
+
+- A state sets only what it changes, and fades in and out by itself. They go over each other in the order on, hover, pressed, focused,
+  invalid, disabled, away, then `when` of several. `away` is how something that opens looks before it's there and as it leaves.
+- A size is a number or `Size(token)`. A colour is a `Paint`: one of the palette's by name, `Paint(token)`, or your own. Each is read as it's drawn.
+- `tune(states)` lays a `StateStyle` over it, for states you tune in a panel.
+- **Make one once, as a `static let`.** Made in a frame, it's allocated in every frame.
+- It isn't CSS. There are no selectors: an element looks as the style you give it, and only `ink` and `text` pass down.
+- From another module, read `style.layout` or `settled`, not `draft`, which copies all of it.
 
 ## A whole example
 

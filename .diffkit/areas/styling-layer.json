@@ -39,6 +39,10 @@
       "summary": "Each state sets only what it changes, and the rest follows the resting look."
     },
     {
+      "name": "Named styles",
+      "summary": "An element's looks and layout, hover and the rest included, are named once and used anywhere."
+    },
+    {
       "name": "Kinds of tray",
       "summary": "An app declares its own kinds, and one plain kind works before anything is designed."
     },

@@ -27,7 +27,7 @@ extension Kit {
                      label: String? = nil, isDisabled: Bool = false, keepsState: Bool = false,
                      action: @escaping @MainActor () throws -> Void) -> KitBox {
     let control = keeper.button(id, label: label ?? title, isDisabled: isDisabled, staysKept: keepsState, action: action)
-    return button(control, ButtonFace(title: title, icon: icon), theme[button: variant])
+    return button(control.part(\.root), ButtonFace(title: title, icon: icon), theme[button: variant])
   }
 
   /// A button whose action runs asynchronously, showing as pending until it returns.
@@ -35,25 +35,14 @@ extension Kit {
                      label: String? = nil, isDisabled: Bool = false, keepsState: Bool = false,
                      wait action: @escaping @MainActor () async throws -> Void) -> KitBox {
     let control = keeper.button(id, label: label ?? title, isDisabled: isDisabled, staysKept: keepsState, wait: action)
-    return button(control, ButtonFace(title: title, icon: icon), theme[button: variant])
-  }
-
-  private func button(_ control: ControlKeeper.ButtonInstance, _ face: ButtonFace, _ style: ButtonStyle) -> KitBox {
-    box(size(face, style)) { [self] ctx, frame in
-      ui.part(control.part(\.root), frame: frame) { look in
-        drawButton(ctx, look, control.state.isPending ? ButtonFace(title: "…") : face, style)
-      }
-    }
+    return button(control.part(\.root), ButtonFace(title: title, icon: icon), theme[button: variant])
   }
 
   /// A button that stays pressed until pressed again.
   public func toggle(_ id: String, _ title: String, isOn: Control<Bool>, variant: ButtonVariant = .standard, icon: Symbol? = nil,
                      isDisabled: Bool = false, keepsState: Bool = false) -> KitBox {
     let control = keeper.toggle(id, isOn.checked, label: title, isDisabled: isDisabled, staysKept: keepsState)
-    let face = ButtonFace(title: title, icon: icon), style = theme[button: variant]
-    return box(size(face, style)) { [self] ctx, frame in
-      ui.part(control.part(\.root), frame: frame) { drawButton(ctx, $0, face, style) }
-    }
+    return button(control.part(\.root), ButtonFace(title: title, icon: icon), theme[button: variant])
   }
 
   private func width(_ face: ButtonFace, _ text: TextStyle) -> CGFloat {

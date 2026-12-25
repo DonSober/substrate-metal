@@ -10,7 +10,7 @@ public enum BoxLength: Equatable, Sendable {
   case fixed(CGFloat)
 }
 
-/// A box that sizes to what's in it, brings its own padding, and lays its children in a row or a column.
+/// A box that sizes to what's in it, brings its own padding, and lays its children in a row, a column or a stack.
 ///
 /// Whatever holds a box asks its `size` and never what it's made of, so one can be swapped for another
 /// and everything round it moves over. `place` gives back what each box holds with its frame, holders
@@ -26,7 +26,8 @@ public enum BoxLength: Equatable, Sendable {
 /// A box is made for a frame and thrown away. For a list long enough to scroll, work rows out by index. It's `@inlinable`
 /// throughout because a generic type that isn't runs several times slower in another module, and every app is one.
 public struct Box<Content> {
-  public enum Axis: Sendable { case row, column }
+  /// `stack`: one over another, each at its `anchor`.
+  public enum Axis: Sendable { case row, column, stack }
   public enum Align: Sendable { case start, center, end }
 
   public var content: Content?
@@ -37,6 +38,8 @@ public struct Box<Content> {
   @usableFromInline var children: [Box] = []
   @usableFromInline var axis = Axis.row
   @usableFromInline var align = Align.center
+  /// Where it is in a stack: 0 to 1 of the room round it, each way.
+  @usableFromInline var anchor = CGPoint(x: 0.5, y: 0.5)
   /// Whether it, or something in it, is as tall as its width makes it.
   @usableFromInline var isFluid = false
   @usableFromInline var gap: CGFloat = 0
@@ -84,6 +87,15 @@ public struct Box<Content> {
   /// Adds its children's sizes up.
   @inlinable mutating func measure() {
     guard !children.isEmpty else { return }
+    if axis == .stack {
+      bare = .zero
+      for child in children {
+        let size = child.size
+        bare = CGSize(width: max(bare.width, size.width), height: max(bare.height, size.height))
+        if child.isFluid { isFluid = true }
+      }
+      return
+    }
     var along = gap * CGFloat(children.count - 1), across: CGFloat = 0
     let isRow = axis == .row
     for i in children.indices {
@@ -94,6 +106,9 @@ public struct Box<Content> {
     }
     bare = isRow ? CGSize(width: along, height: across) : CGSize(width: across, height: along)
   }
+
+  /// Whether it has neither content nor children.
+  @inlinable public var isEmpty: Bool { content == nil && children.isEmpty }
 
   // MARK: Changing one
 
@@ -127,13 +142,36 @@ public struct Box<Content> {
     return box
   }
 
+  /// Where it is in a `stack`, as shares of the room round it: 0 is the start and top, 0.5 the middle, 1 the end and bottom.
+  @inlinable public func anchored(x: CGFloat = 0.5, y: CGFloat = 0.5) -> Box {
+    var box = self
+    box.anchor = CGPoint(x: x, y: y)
+    return box
+  }
+
+  /// One box that holds this one as a single thing, laid out no further: `content` places this one itself, in the frame
+  /// it's given. For what has to draw round its children, or do so later.
+  @inlinable public func sealed(as content: Content) -> Box {
+    var box = Box(content, size: size)
+    if isFluid {
+      let inside = self
+      box.isFluid = true
+      box.fit = { (inside.fitted(to: $0).size, content) }
+    }
+    if width == .fill { box.width = .fill }
+    if height == .fill { box.height = .fill }
+    (box.minWidth, box.maxWidth, box.minHeight, box.maxHeight, box.anchor) = (minWidth, maxWidth, minHeight, maxHeight, anchor)
+    return box
+  }
+
   /// The same box, holding something else in place of each thing it holds.
   @inlinable public func mapped<Other>(_ change: @escaping (Content) -> Other) -> Box<Other> {
     var box = Box<Other>(content.map(change), size: bare)
     box.children = children.map { $0.mapped(change) }
     box.width = width
     box.height = height
-    box.axis = axis == .row ? .row : .column
+    box.axis = axis == .row ? .row : axis == .column ? .column : .stack
+    box.anchor = anchor
     box.align = align == .start ? .start : align == .center ? .center : .end
     box.isFluid = isFluid
     box.gap = gap
@@ -188,7 +226,7 @@ public struct Box<Content> {
     box.isFluid = false
     // Once the widest is known, what fills is set again at that width, and may then need less of it.
     var settled: CGFloat?
-    if axis == .column {
+    if axis != .row {
       for i in children.indices where !(isExact && children[i].width == .fill) {
         box.children[i] = children[i].resolved(room, isExact: false)
       }
@@ -256,6 +294,15 @@ public struct Box<Content> {
     let inner = CGRect(x: frame.minX + leading, y: frame.minY + top, width: max(0, frame.width - leading - trailing),
                        height: max(0, frame.height - top - bottom))
     let across = isRow ? inner.height : inner.width
+    if axis == .stack {
+      for child in children {
+        let size = CGSize(width: child.width == .fill ? child.limitedWidth(inner.width) : child.size.width,
+                          height: child.height == .fill ? child.limitedHeight(inner.height) : child.size.height)
+        child.place(in: CGRect(x: inner.minX + (inner.width - size.width) * child.anchor.x, y: inner.minY + (inner.height - size.height) * child.anchor.y,
+                               width: size.width, height: size.height), visit)
+      }
+      return
+    }
     // Only something that fills needs to know what's left.
     var fills = 0, isLimited = false, left = (isRow ? inner.width : inner.height) - gap * CGFloat(children.count - 1)
     for i in children.indices {
