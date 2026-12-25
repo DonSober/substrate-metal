@@ -134,7 +134,7 @@ extension Heatmap {
     }
   }
 
-  /// The scale to paint hatches at: the pixel scale or, in the zoomed component browser, the next
+  /// The scale to paint hatches at: the pixel scale or, zoomed, the next
   /// power of two up (capped: a texture is painted on the CPU).
   func paintScale(_ ctx: RenderContext) -> CGFloat {
     let zoom = CGFloat(ctx.scale) / scale

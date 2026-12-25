@@ -54,7 +54,7 @@ final class TuningTests: XCTestCase {
     return own
   }
 
-  private var place: TuningHistory.Place { .init(story: "docRow") }
+  private let place = "components/docRow"
 
   func testUndoAndRedoPutEveryLibraryBack() throws {
     let history = TuningHistory()
@@ -65,7 +65,7 @@ final class TuningTests: XCTestCase {
     let tuned = Tuning.current
     XCTAssertNotEqual(tuned, start)
 
-    XCTAssertEqual(history.undo()?.story, "docRow")
+    XCTAssertEqual(history.undo(), place)
     XCTAssertEqual(Tuning.current, start)
     XCTAssertNotNil(history.redo())
     XCTAssertEqual(Tuning.current, tuned)

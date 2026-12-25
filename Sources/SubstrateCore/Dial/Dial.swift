@@ -17,7 +17,6 @@ enum DialStyle {
   static let radius: Float = 8
   static let panelRadius: Float = 14
   static let titleHeight: CGFloat = 40
-  static let folderHeight: CGFloat = 36
 
   /// The colours a panel is drawn in now. DialKit has a light set and a dark one.
   @MainActor private(set) static var colors = Colors.light
@@ -33,7 +32,7 @@ enum DialStyle {
   struct Colors {
     var glass: SIMD4<Float>, border: SIMD4<Float>, borderHover: SIMD4<Float>
     var surface: SIMD4<Float>, surfaceHover: SIMD4<Float>, surfaceActive: SIMD4<Float>
-    var textPrimary: SIMD4<Float>, textLabel: SIMD4<Float>, textSecondary: SIMD4<Float>, textTertiary: SIMD4<Float>, folderTitle: SIMD4<Float>
+    var textPrimary: SIMD4<Float>, textLabel: SIMD4<Float>, textSecondary: SIMD4<Float>, textTertiary: SIMD4<Float>
     /// The focused value and the path ink.
     var focus: SIMD4<Float>
     var shadow: SIMD4<Float>
@@ -42,12 +41,12 @@ enum DialStyle {
 
     static let light = Colors(
       glass: ink(1, 1), border: ink(0, 0.1), borderHover: ink(0, 0.18), surface: ink(0, 0.075), surfaceHover: ink(0, 0.1), surfaceActive: ink(0, 0.12),
-      textPrimary: ink(0, 0.9), textLabel: ink(0, 0.6), textSecondary: ink(0, 0.5), textTertiary: ink(0, 0.32), folderTitle: ink(0, 0.65),
+      textPrimary: ink(0, 0.9), textLabel: ink(0, 0.6), textSecondary: ink(0, 0.5), textTertiary: ink(0, 0.32),
       focus: DisplayColor.srgb(0x26 / 255.0, 0x7a / 255.0, 1), shadow: ink(0, 0.08), chosen: ink(1, 1))
     static let dark = Colors(
       glass: SIMD4(0x20 / 255.0, 0x20 / 255.0, 0x21 / 255.0, 1), border: ink(1, 0.106), borderHover: ink(1, 0.2), surface: ink(1, 0.055),
       surfaceHover: ink(1, 0.1), surfaceActive: ink(1, 0.11), textPrimary: ink(0.97, 1), textLabel: ink(1, 0.7), textSecondary: ink(1, 0.55),
-      textTertiary: ink(1, 0.4), folderTitle: ink(1, 0.7), focus: DisplayColor.srgb(0x7a / 255.0, 0xb0 / 255.0, 1), shadow: ink(0, 0.4), chosen: ink(1, 0.14))
+      textTertiary: ink(1, 0.4), focus: DisplayColor.srgb(0x7a / 255.0, 0xb0 / 255.0, 1), shadow: ink(0, 0.4), chosen: ink(1, 0.14))
 
     private static func ink(_ level: Float, _ alpha: Float) -> SIMD4<Float> { SIMD4(level, level, level, alpha) }
   }
@@ -62,7 +61,6 @@ enum DialStyle {
   @MainActor static var textLabel: SIMD4<Float> { colors.textLabel }
   @MainActor static var textSecondary: SIMD4<Float> { colors.textSecondary }
   @MainActor static var textTertiary: SIMD4<Float> { colors.textTertiary }
-  @MainActor static var folderTitle: SIMD4<Float> { colors.folderTitle }
   @MainActor static var focus: SIMD4<Float> { colors.focus }
   @MainActor static var shadow: SIMD4<Float> { colors.shadow }
   @MainActor static var chosen: SIMD4<Float> { colors.chosen }
@@ -94,15 +92,6 @@ struct DialHit {
   var value = 0.0
   var shown = ""
   var valueRect: CGRect?
-
-  /// The slider's value at `x`, stepped.
-  func sliderValue(at x: CGFloat) -> Double? {
-    guard case .slider(let range, let step) = kind else { return nil }
-    let t = Double(max(0, min(1, (x - rect.minX) / max(1, rect.width))))
-    let raw = range.lowerBound + (range.upperBound - range.lowerBound) * t
-    let stepped = step > 0 ? (raw / step).rounded() * step : raw
-    return min(range.upperBound, max(range.lowerBound, stepped))
-  }
 }
 
 /// Draws one DialKit panel top to bottom and records what it drew for the pointer. Immediate
@@ -181,13 +170,8 @@ final class DialBuilder {
 
   private func isActive(_ id: String) -> Bool { pressed == id || panel.isActive(id) }
 
-  /// The control being looked for, and where its row turned out to be, even scrolled out of view.
-  var sought: String?
-  private(set) var foundRow: CGRect?
-
   /// Notes a control for the help mode.
   private func explain(_ id: String?, _ rect: CGRect) {
-    if let id, id == sought { foundRow = rect }
     guard let id, isVisible(rect), let text = help(id) else { return }
     controls.append(DialControl(id: id, rect: rect, help: text))
   }
@@ -217,27 +201,6 @@ final class DialBuilder {
       }
     }
     y = row.maxY
-  }
-
-  /// A folder's header (`.dialkit-folder-title`: 13px/550 at 65%), with its chevron. Returns
-  /// whether it's open, so the caller draws its rows.
-  @discardableResult
-  func folder(_ id: String, _ title: String, open: Bool) -> Bool {
-    let row = CGRect(x: x, y: y, width: width, height: DialStyle.folderHeight)
-    if isVisible(row) {
-      if hovered == id {
-        ctx.addRect(row.insetBy(dx: -4, dy: 2), radiusPt: 5, fill: DialStyle.surface, opacity: 0.6, clipPt: clip)
-      }
-      text(title, x: x + 2, midY: row.midY, role: .systemSemibold, color: DialStyle.folderTitle)
-      _ = ctx.drawSymbol(open ? "chevron.down" : "chevron.right", centerXPt: Float(row.maxX - 8),
-                         centerYPt: Float(row.midY), pointSize: 10, role: .semibold, color: DialStyle.textTertiary,
-                         clipPt: clip)
-    }
-    explain(id, row)
-    register(id, row, .button)
-    if isVisible(row) { panel.folder(ctx, id, open: open, frame: row, clip: clip) }
-    y = row.maxY
-    return open
   }
 
   /// `.dialkit-slider`: a fill bar behind the label, the value at its right. Pressing anywhere
@@ -433,15 +396,7 @@ final class DialBuilder {
     y = row.maxY + 2
   }
 
-  /// A label for something that isn't there to press.
-  func dimmedRow(_ s: String) {
-    let row = CGRect(x: x, y: y, width: width, height: 26)
-    if isVisible(row) { text(s, x: row.minX + 8, midY: row.midY, color: DialStyle.textTertiary, maxWidth: row.width - 16) }
-    y = row.maxY
-  }
-
   /// A selectable list row (the App motion list): label, a quiet detail at the right.
-  static let listStep: CGFloat = 32
   func listRow(_ id: String, _ label: String, detail: String, selected: Bool, modified: Bool,
                swatch: SIMD4<Float>? = nil) {
     let row = CGRect(x: x, y: y, width: width, height: 30)
@@ -495,7 +450,7 @@ final class DialBuilder {
     }
     explain(id, row)
     register(id, row, .button)
-    if isVisible(row) { panel.folder(ctx, id, open: open, frame: row, clip: clip) }
+    if isVisible(row) { panel.disclosure(ctx, id, open: open, frame: row, clip: clip) }
     y = row.maxY + DialStyle.gap
     return open
   }
@@ -518,7 +473,6 @@ final class DialBuilder {
   }
 
   /// A group's caption in a list.
-  static let captionStep: CGFloat = 30
   func caption(_ s: String) {
     let row = CGRect(x: x, y: y + 6, width: width, height: 22)
     if isVisible(row) {

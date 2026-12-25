@@ -23,7 +23,7 @@ Read the source; it is the documentation.
 
 - App: `Sources/Substrate` (window, launch options, snapshots, `--agent-inspect`), `Sources/SubstrateCore`
   (page, scenes, layout, motion, theme), `Sources/ZeroKitMotion` (springs, tweens).
-- Component browser stories (`Sources/SubstrateCore/Stories`), how to add one and what comes next: `docs/PLAYGROUND.md`
+- The playground, and how to add a component (`Sources/SubstrateCore/Stories`) or a control to it: `docs/PLAYGROUND.md`
 - Host view, live resize, events, IME, `performKeyEquivalent`, scroll axis lock: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
 - Controller protocol: `Sources/ZeroKitMac/ZeroKitPageController.swift`
 - Accessibility bridge: `Sources/ZeroKitMac/ZeroKitAccessibilityBridge.swift`

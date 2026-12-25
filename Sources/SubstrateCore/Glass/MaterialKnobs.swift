@@ -13,10 +13,12 @@ struct MaterialKnob {
   let help: String
 }
 
-/// A folder of knobs, one per stage of the effect (glass-material.md).
+/// Some knobs, one lot per stage of the effect (glass-material.md).
 struct MaterialStage {
   let key: String
   let title: String
+  /// What it does to the glass.
+  let help: String
   let knobs: [MaterialKnob]
 
   /// Every stage of a `GlassMaterial`, in the order the shader runs them. Frost (the macro that
@@ -27,7 +29,7 @@ struct MaterialStage {
       MaterialKnob(id: "gl.m.\(id)", label: label, row: row, lane: lane, range: range, step: step, help: help)
     }
     return [
-      MaterialStage(key: "refraction", title: "Refraction", knobs: [
+      MaterialStage(key: "refraction", title: "Refraction", help: "How the glass bends and enlarges what's behind it.", knobs: [
         k("magnify", "Magnification", \.lens, 0, 1...3, 0.01,
           "Enlarges what shows through the glass, about its centre. 1 is life size."),
         k("inAmount", "Inner amount", \.innerRefraction, 0, -120...0, 0.5,
@@ -47,7 +49,7 @@ struct MaterialStage {
         k("outSharpen", "Outer sharpen", \.outerRefraction, 3, 0...3, 0.05,
           "How much sharper the outer bend is than the inner blur. No effect while the inner blur is 0."),
       ]),
-      MaterialStage(key: "frost", title: "Frost", knobs: [
+      MaterialStage(key: "frost", title: "Frost", help: "How blurred things look through the glass.", knobs: [
         k("blurR", "Inner blur", \.frost, 1, 0...20, 0.1,
           "The largest blur of what's behind the glass, in points. Deep, Mid and Rim blur set how much of it each part gets."),
         k("fillR", "Blur fill", \.frost, 2, 0...20, 0.1,
@@ -63,7 +65,7 @@ struct MaterialStage {
         k("depth", "Deep at", \.blurProfile, 3, 1...80, 0.5,
           "How far in from the edge counts as the middle, in points."),
       ]),
-      MaterialStage(key: "face", title: "Face", knobs: [
+      MaterialStage(key: "face", title: "Face", help: "How the glass changes the colors behind it.", knobs: [
         k("dLuma", "Dark max luma", \.faceDark, 0, 0...1, 0.01,
           "Holds back bright content behind the glass. Dark appearance only, which the app doesn't have yet."),
         k("dWhite", "Dark white", \.faceDark, 1, 0...2, 0.01,
@@ -83,7 +85,7 @@ struct MaterialStage {
         k("lFill", "Light fill", \.faceLightFill, 3, 0...1, 0.01,
           "White laid evenly over what shows through. 0 is none."),
       ]),
-      MaterialStage(key: "bleed", title: "Edge bleed", knobs: [
+      MaterialStage(key: "bleed", title: "Edge bleed", help: "Blurred color from around the glass, seeping in at its edge.", knobs: [
         k("reach", "Reach", \.edgeBleed, 0, 0...120, 0.5,
           "How far in and how blurred the surrounding colour bleeds at the edge, in points."),
         k("opDark", "Opacity dark", \.edgeBleed, 1, 0...1, 0.01,
@@ -103,7 +105,7 @@ struct MaterialStage {
         k("blSat", "Light saturation", \.bleedLight, 2, 0...2, 0.01,
           "How vivid the bled colour is."),
       ]),
-      MaterialStage(key: "ring", title: "Ring shadow", knobs: [
+      MaterialStage(key: "ring", title: "Ring shadow", help: "A soft shadow just inside the glass's edge.", knobs: [
         k("rsOffset", "Offset", \.ringShadow, 0, 0...24, 0.5,
           "How far down the soft shadow inside the edge is moved, in points."),
         k("rsBlur", "Blur", \.ringShadow, 1, 0.5...20, 0.5,
@@ -113,7 +115,7 @@ struct MaterialStage {
         k("rsOpacity", "Opacity", \.ringShadow, 3, 0...0.5, 0.005,
           "How dark the shadow inside the edge is. 0 turns it off."),
       ]),
-      MaterialStage(key: "tint", title: "Tint", knobs: [
+      MaterialStage(key: "tint", title: "Tint", help: "A color laid into the glass.", knobs: [
         k("tR", "Red", \.tint, 0, 0...1, 0.01,
           "The tint's red."),
         k("tG", "Green", \.tint, 1, 0...1, 0.01,
@@ -131,7 +133,7 @@ struct MaterialStage {
         k("tKeepL", "Chroma kept, light", \.tintModel, 3, 0...1, 0.01,
           "How much of the backdrop's own colour a light tint lets through."),
       ]),
-      MaterialStage(key: "rim", title: "Rim light", knobs: [
+      MaterialStage(key: "rim", title: "Rim light", help: "The light along the glass's edge.", knobs: [
         k("spW", "Specular width", \.specular, 0, 0...6, 0.1,
           "The width of the thin bright line along the edge, in points."),
         k("spCos", "Specular spread", \.specular, 1, -1...1, 0.01,
@@ -149,7 +151,7 @@ struct MaterialStage {
         k("dfI", "Diffuse intensity", \.diffuse, 3, 0...3, 0.01,
           "How bright the soft glow is."),
       ]),
-      MaterialStage(key: "bevel", title: "Bevel", knobs: [
+      MaterialStage(key: "bevel", title: "Bevel", help: "The thin dark line just outside the glass, and where the light comes from.", knobs: [
         k("bvW", "Width", \.bevel, 0, 0...3, 0.05,
           "The width of the thin dark line just outside the glass, in points."),
         k("bvDark", "Darken", \.bevel, 1, 0...1, 0.01,

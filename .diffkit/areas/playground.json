@@ -1,34 +1,33 @@
 {
-  "name": "Component playground",
+  "name": "Playground",
   "icon": "kit",
-  "tagline": "Tune each component on its own",
-  "summary": "A browser, opened from Clients in the rail, that shows each component drawn by the app's own code and lets you tune its sizes, colours, text, motion and glass.",
+  "tagline": "The design system, one thing at a time",
+  "summary": "A page, third in the rail, that lists every color, text style, size, glass preset, transition, icon, control and component, and opens each by itself to be tuned.",
   "paths": [
+    "Sources/SubstrateCore/Playground/**",
     "Sources/SubstrateCore/Controls/PanelControls.swift",
     "Sources/SubstrateCore/Stories/**",
     "Sources/SubstrateCore/Dial/**",
     "Sources/SubstrateCore/Tokens/**",
     "Sources/SubstrateCore/Glass/**",
-    "Sources/SubstrateCore/Canvas/**",
-    "Sources/SubstrateCore/Scene/{ComponentBrowserScene,StageZoom}.swift",
     "tools/check-playground.py",
-    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets,playground-setups}.json"
+    "Sources/SubstrateCore/Resources/{component-tokens,glass-presets,motion-presets}.json"
   ],
   "flow": [
     {
       "kind": "component",
-      "label": "Component list",
-      "note": "Pick a component, or search for one or for a value with Command-K."
+      "label": "Categories",
+      "note": "Colors, type, spacing, sizes, radius, glass, motion, icons, primitives and components, or a search over all of them."
     },
     {
       "kind": "component",
-      "label": "Stage",
-      "note": "The story draws it on a canvas that can be zoomed and narrowed."
+      "label": "One thing",
+      "note": "It opens by itself, with something that uses it below."
     },
     {
       "kind": "client",
-      "label": "Panel",
-      "note": "Sliders and pickers change its values as you watch."
+      "label": "Inspector bar",
+      "note": "Its sections hold only what that thing has, and change it as you watch."
     },
     {
       "kind": "storage",
@@ -38,56 +37,44 @@
   ],
   "features": [
     {
-      "name": "Component stories",
-      "summary": "Each component is shown alone with its own controls."
+      "name": "Categories",
+      "summary": "Everything in the design system is found in the app's own values and sorted by kind."
     },
     {
-      "name": "Tray and Pill",
-      "summary": "What every tray and pill shares is tuned in one place, on a tray whose elements can be swapped."
+      "name": "Tokens in use",
+      "summary": "A color, text style, size or transition is shown alone and in any component that uses it."
     },
     {
-      "name": "Design tokens",
-      "summary": "Sizes, colours, text styles and how paragraphs break into lines are tuned and saved."
-    },
-    {
-      "name": "States",
-      "summary": "Each control can be held at rest, hovered, pressed, focused, on or dimmed, and its look tuned for that state."
+      "name": "Glass",
+      "summary": "A preset is dragged over a backdrop of color, text or an image, on a plain shape or a component that wears it."
     },
     {
       "name": "Motion",
-      "summary": "Transitions are tuned while the components that use them play them, with curves and comparisons."
+      "summary": "A transition plays on plain shapes and on its component, at any speed."
     },
     {
-      "name": "Material",
-      "summary": "Named glass presets are tuned on the app's own controls, menu and tooltip, over a chosen backdrop."
+      "name": "Icons",
+      "summary": "Every icon at any size and in three inks."
     },
     {
-      "name": "Color",
-      "summary": "The palette and ink strengths are tuned on the app's own pieces, and linked to glass tints."
+      "name": "Primitives",
+      "summary": "ZeroKit's ready-made controls, working, with the values they're made of."
     },
     {
-      "name": "Shape and space",
-      "summary": "Radii, heights, gaps and the hairline are tuned on two tables and the app's controls, with spacing guides to drag and nested corners to check."
+      "name": "Components",
+      "summary": "Each of the app's components, drawn by the app's own code with controls for what it shows."
     },
     {
-      "name": "Type",
-      "summary": "Text styles are tuned on a specimen, table rows and a menu, one at a time or all that match."
-    },
-    {
-      "name": "Setups",
-      "summary": "Each view has named arrangements of its canvas to switch between, and you can keep your own."
+      "name": "States",
+      "summary": "A control can be held at rest, hovered, pressed, focused, on or dimmed, and its look tuned for that state."
     },
     {
       "name": "One Save",
-      "summary": "A list of everything changed from any view, with revert and built-in values, saved together."
+      "summary": "A list of everything changed, with revert and built-in values, saved together."
     },
     {
-      "name": "Search",
-      "summary": "Command-K finds components and single values, and opens a value where it is tuned."
-    },
-    {
-      "name": "Undo and compare",
-      "summary": "Saved values can be undone, redone and held up against tuned ones."
+      "name": "Undo",
+      "summary": "Every change can be undone and redone, and undoing goes to where it was made."
     }
   ],
   "dependsOn": [

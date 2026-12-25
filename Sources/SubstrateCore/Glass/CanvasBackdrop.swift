@@ -24,7 +24,7 @@ struct CanvasBackdrop {
 
   var showsText = true
   var text = TextEditorState(text: CanvasBackdrop.sampleCopy)
-  var textSize: Double = 22
+  var textSize: Double = 28
   var textWeight = 1
   var textLineHeight: Double = 1.35
   var ink = LabColor(l: 0.25, c: 0.02, h: 260)
@@ -69,21 +69,17 @@ struct CanvasBackdrop {
     }
   }
 
-  /// The backdrop's copy, wrapped to `box` word by word; blank lines kept.
+  /// The backdrop's copy, in the middle of `box`, wrapped word by word; blank lines kept.
   private func drawCopy(_ ctx: RenderContext, _ text: String, in box: CGRect) {
     let size = CGFloat(textSize)
     let role = Self.weights[textWeight].role
     let lineHeight = (size * CGFloat(textLineHeight)).rounded()
     let color = ink.rgba
-    var y = box.minY
+    var lines: [String] = []
     for paragraph in text.components(separatedBy: "\n") {
       var line = ""
       func flush() {
-        if !line.isEmpty, y < box.maxY {
-          _ = ctx.drawText(line, xPt: Float(box.minX), yPt: Float(y), role: role, sizePt: size, color: color,
-                           clipPt: box, layer: .baseChrome)
-        }
-        y += lineHeight
+        lines.append(line)
         line = ""
       }
       for word in paragraph.split(separator: " ", omittingEmptySubsequences: false) {
@@ -97,77 +93,10 @@ struct CanvasBackdrop {
       }
       flush()
     }
-  }
-
-  // MARK: Settings
-
-  /// The rows of the Backdrop toggle's settings, ids under `bd.`. `field` draws the text's editor.
-  @MainActor
-  func rows(_ b: DialBuilder, field: (CGRect) -> Void) {
-    b.segmented("bd.base", "Fill", options: ["Solid", "Gradient"], selected: base.rawValue)
-    colorSliders(b, "bd.c1", color, label: base == .gradient ? "From" : "Colour")
-    if base == .gradient {
-      colorSliders(b, "bd.c2", color2, label: "To")
-      b.segmented("bd.axis", "Direction", options: ["Down", "Across", "Diagonal"], selected: axis)
-    }
-    b.caption("Text")
-    b.segmented("bd.text", "Show", options: ["Off", "On"], selected: showsText ? 1 : 0)
-    if showsText {
-      field(b.reserve("bd.copyText", height: 96))
-      b.slider("bd.textSize", "Size", value: textSize, range: 8...120, step: 1) { "\(Int($0)) pt" }
-      b.segmented("bd.weight", nil, options: Self.weights.map(\.label), selected: textWeight)
-      b.slider("bd.leading", "Line height", value: textLineHeight, range: 0.9...2.5, step: 0.05) {
-        String(format: "%.2f", $0)
-      }
-      colorSliders(b, "bd.ink", ink, label: "Ink")
-    }
-    b.caption("Image")
-    b.buttons([(id: "bd.image.choose", label: image == nil ? "Choose image…" : "Replace…", style: .plain),
-               (id: "bd.image.clear", label: "Clear", style: .plain)])
-    if let imageName { b.note(imageName) }
-    if image != nil {
-      b.slider("bd.imgScale", "Scale", value: imageScale, range: 0.2...4, step: 0.05) { String(format: "%.2f×", $0) }
-      b.slider("bd.imgX", "Offset x", value: imageX, range: -1...1, step: 0.01) { String(format: "%.2f", $0) }
-      b.slider("bd.imgY", "Offset y", value: imageY, range: -1...1, step: 0.01) { String(format: "%.2f", $0) }
-      b.slider("bd.imgOpacity", "Opacity", value: imageOpacity, range: 0...1, step: 0.01) { String(format: "%.2f", $0) }
-    }
-  }
-
-  @MainActor
-  private func colorSliders(_ b: DialBuilder, _ id: String, _ c: LabColor, label: String) {
-    b.slider("\(id).l", "\(label) lightness", value: c.l, range: 0...1, step: 0.01) { String(format: "%.2f", $0) }
-    b.slider("\(id).c", "\(label) chroma", value: c.c, range: 0...0.37, step: 0.005) { String(format: "%.3f", $0) }
-    b.slider("\(id).h", "\(label) hue", value: c.h, range: 0...360, step: 1) { "\(Int($0))°" }
-  }
-
-  mutating func set(_ id: String, to v: Double) {
-    switch id {
-    case "bd.textSize": textSize = v
-    case "bd.leading": textLineHeight = v
-    case "bd.imgScale": imageScale = v
-    case "bd.imgX": imageX = v
-    case "bd.imgY": imageY = v
-    case "bd.imgOpacity": imageOpacity = v
-    default:
-      for (prefix, path) in [("bd.c1", \CanvasBackdrop.color), ("bd.c2", \.color2), ("bd.ink", \.ink)] {
-        guard id.hasPrefix(prefix + ".") else { continue }
-        switch id.dropFirst(prefix.count + 1) {
-        case "l": self[keyPath: path].l = v
-        case "c": self[keyPath: path].c = v
-        case "h": self[keyPath: path].h = v
-        default: break
-        }
-      }
-    }
-  }
-
-  mutating func choose(_ i: Int, of id: String) {
-    switch id {
-    case "bd.base": base = Base(rawValue: i) ?? .solid
-    case "bd.axis": axis = i
-    case "bd.text": showsText = i == 1
-    case "bd.weight": textWeight = i
-    default: break
+    var y = max(box.minY, (box.midY - lineHeight * CGFloat(lines.count) / 2).rounded())
+    for line in lines where y + lineHeight <= box.maxY + 8 {
+      _ = ctx.drawText(line, xPt: Float(box.minX), yPt: Float(y), role: role, sizePt: size, color: color, clipPt: box, layer: .baseChrome)
+      y += lineHeight
     }
   }
 

@@ -4,7 +4,7 @@ import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// The controls of the component browser's panels, as ZeroKitUI primitives: `DialBuilder` draws them,
+/// The controls of the inspector's panels, as ZeroKitUI primitives: `DialBuilder` draws them,
 /// and these give each its press, drag, keys, focus and VoiceOver. They're kept by the row's
 /// id, and never swept.
 @MainActor
@@ -75,8 +75,8 @@ final class PanelControls {
     ui.part(button.part(\.root), frame: frame, clip: clip, z: z) { ring(ctx, $0, radius: radius) }
   }
 
-  /// A folder's or disclosure's header.
-  func folder(_ ctx: RenderContext, _ id: String, open: Bool, frame: CGRect, clip: CGRect) {
+  /// A disclosure's header.
+  func disclosure(_ ctx: RenderContext, _ id: String, open: Bool, frame: CGRect, clip: CGRect) {
     opens[id] = open
     let instance = keeper.collapsible(id, Control(get: { [unowned self] in opens[id] ?? false }, set: { [unowned self] open, _ in
       opens[id] = open
@@ -119,14 +119,6 @@ final class PanelControls {
   }
 
   private func slider(_ id: String) -> ControlKeeper.SliderInstance? { keeper.kept(id) }
-
-  /// Puts the keyboard on a slider, so its ring marks it and the arrow keys move it. Returns false for
-  /// one drawn for the first time in this frame, which can take it from the next.
-  func focusSlider(_ id: String) -> Bool {
-    guard let slider = slider(id), !slider.api.focus() else { return true }
-    ui.runtime.onInvalidate()
-    return false
-  }
 
   /// Whether a control is being pressed or dragged.
   func isActive(_ id: String) -> Bool {

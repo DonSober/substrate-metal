@@ -14,7 +14,7 @@ final class PageControls: ElementControls {
   let ui: ZeroKitRenderer
   /// What state each control is in. The menus' controls share it.
   let states: ControlStates
-  /// Keeps a component browser story's controls apart from the page's and each other's.
+  /// Keeps a playground story's controls apart from the page's and each other's.
   private let prefix: String
   /// The page's menus, whose triggers are drawn where their buttons are.
   var menus: MenuControls?

@@ -6,8 +6,8 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 /// Typing a value into a slider: a click on its number swaps the number for a text field. Return,
-/// Tab and a click elsewhere take the value, Escape leaves it as it was. One is shared by every
-/// story's panel; `ComponentBrowser` routes the keys.
+/// Tab and a click elsewhere take the value, Escape leaves it as it was. The inspector has
+/// one, and routes its keys.
 @MainActor
 final class DialEntry {
   /// The pointer, so a number under it can show it's clickable.

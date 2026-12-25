@@ -32,7 +32,7 @@ final class MotionPresetsTests: XCTestCase {
     try library.load(Data(contentsOf: MotionLibrary.sourceURL))
     let names = Set(AppMotion.all.map(\.name))
     let file = try JSONSerialization.jsonObject(with: Data(contentsOf: MotionLibrary.sourceURL)) as? [String: Any]
-    for key in (file?["presets"] as? [String: Any] ?? [:]).keys where !key.hasPrefix(MotionView.patternPrefix) {
+    for key in (file?["presets"] as? [String: Any] ?? [:]).keys {
       XCTAssertTrue(names.contains(key), "\(key) is saved but no preset reads it")
     }
   }

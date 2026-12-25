@@ -63,7 +63,7 @@ struct Change {
       let preset = AppMotion.all.first { $0.name == name }
       @MainActor func value(_ tuning: Tuning) -> String {
         if tuning.motion[name] == nil, let token = preset.flatMap(MotionToken.followed) { return token.label }
-        return (tuning.motion[name] ?? preset?.fallback).map { MotionView.summary($0) } ?? "none"
+        return (tuning.motion[name] ?? preset?.fallback).map { $0.summary } ?? "none"
       }
       return Change(id: "motion.\(name)", title: preset.map { "\($0.group) · \($0.label)" } ?? name,
                     from: value(old), to: value(new)) { $0.motion[name] = $1.motion[name] }
@@ -216,14 +216,6 @@ struct Change {
 }
 
 extension Tuning {
-  /// Every value as it is built into the app. Presets of your own have no built-in value, so they
-  /// stay as `keeping` has them.
-  static func builtIn(keeping: Tuning) -> Tuning {
-    var glass = GlassPresetLibrary.Snapshot()
-    glass.presets += keeping.glass.presets.filter { !$0.isBuiltIn }
-    return Tuning(tokens: [:], motion: [:], glass: glass)
-  }
-
   /// Writes the files that hold something unsaved, and only those. Returns their names.
   @MainActor
   static func save() throws -> [String] {

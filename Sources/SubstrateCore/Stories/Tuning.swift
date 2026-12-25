@@ -49,16 +49,10 @@ struct Tuning: Equatable {
 /// them is one step, remembering where it was made so undoing it can show it.
 @MainActor
 final class TuningHistory {
-  /// What was showing: the story, and what it was editing.
-  struct Place {
-    let story: String
-    var selection: String? = nil
-    var state: StatePick? = nil
-  }
-
   private struct Step {
     let tuning: Tuning
-    let place: Place
+    /// The `CatalogItem` it was made to, if one was open.
+    let place: String?
   }
 
   private static let limit = 200
@@ -70,7 +64,7 @@ final class TuningHistory {
   var canRedo: Bool { !redoSteps.isEmpty }
 
   /// Something that may change a value starts.
-  func begin(at place: Place) { start = Step(tuning: .current, place: place) }
+  func begin(at place: String?) { start = Step(tuning: .current, place: place) }
 
   /// It ended: a step, if anything changed.
   func end() {
@@ -83,10 +77,10 @@ final class TuningHistory {
   }
 
   /// Goes back (or forward) a step. Returns where the change was made.
-  func undo() -> Place? { Self.move(from: &undoSteps, to: &redoSteps) }
-  func redo() -> Place? { Self.move(from: &redoSteps, to: &undoSteps) }
+  func undo() -> String? { Self.move(from: &undoSteps, to: &redoSteps) }
+  func redo() -> String? { Self.move(from: &redoSteps, to: &undoSteps) }
 
-  private static func move(from: inout [Step], to: inout [Step]) -> Place? {
+  private static func move(from: inout [Step], to: inout [Step]) -> String? {
     guard let step = from.popLast() else { return nil }
     to.append(Step(tuning: .current, place: step.place))
     step.tuning.apply()

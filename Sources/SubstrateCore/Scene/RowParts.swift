@@ -2,7 +2,7 @@ import CoreGraphics
 import ZeroKitCore
 
 /// The small parts a row is made of, drawn on their own: `DocTableScene` puts them in its cells and
-/// the component browser shows each as a story.
+/// the playground shows each as a story.
 @MainActor
 enum RowParts {
   private typealias M = DocTableMetrics

@@ -4,53 +4,27 @@ import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitUIAdapter
 
-/// The playground's tiers, in the sidebar's order (`playground/registry.ts`).
+/// What kind of component a story is about, in the order the playground lists them.
 enum StoryTier: String, CaseIterable {
-  case system = "System"
   case primitive = "Primitive"
   case component = "Component"
   case composite = "Composite"
-  case prototype = "Prototype"
 }
 
-/// A story's place in the sidebar and its heading.
+/// A story's place in the playground and its heading.
 struct StoryInfo {
-  /// Stable key: the sidebar row is `cb.story.<id>`.
+  /// Stable key: it's the playground's `components/<id>`.
   let id: String
   let name: String
   let tier: StoryTier
-  /// One line on what it is, shown above the stage.
+  /// One line on what it is, shown above its stage.
   let description: String
   /// The app's scenes it shows besides the one it's named after, so they aren't listed as missing a
   /// story. Searching finds it by these too.
   var covers: [String] = []
 }
 
-/// How every story's stage is set up: the panel's Stage folder. Nothing here is saved.
-@MainActor
-final class StageSettings {
-  static let widths: [CGFloat] = [360, 520, 680]
-
-  /// The stage's width, or nil for all there is.
-  var width: CGFloat?
-  /// Set here, or nil to follow the system's setting.
-  var reduceMotion: Bool?
-  var reduceTransparency: Bool?
-
-  /// The part of the canvas a story draws in.
-  func stage(in canvas: CGRect) -> CGRect {
-    guard let width, width < canvas.width else { return canvas }
-    return CGRect(x: (canvas.midX - width / 2).rounded(), y: canvas.minY, width: width, height: canvas.height)
-  }
-
-  /// Draws `body` with glass see-through or not, as set here.
-  func draw(_ ctx: RenderContext, _ body: () -> Void) {
-    ctx.withAccessibilityOverrides(increaseContrast: ctx.increaseContrast,
-                                   reduceTransparency: reduceTransparency ?? ctx.reduceTransparency, body)
-  }
-}
-
-/// One control in a story's Content folder. Its panel row is `cb.<key>`.
+/// One of the controls that say what a story shows, in the inspector's Content.
 struct StoryControl {
   enum Kind {
     case slider(ClosedRange<Double>, step: Double, format: (Double) -> String)
@@ -96,23 +70,20 @@ struct StoryEnvironment {
   let measurer: TextMeasuring
   let appearance: Appearance
   var reduceMotion: () -> Bool
-  /// Device pixels per point, unzoomed.
+  /// Device pixels per point.
   let scale: () -> CGFloat
   /// Draws a table of invoices centred on a rect with the list's own scene; returns each row's rect.
   /// With `controls` the rows' checkboxes and menus are live; without, they're only drawn.
   let drawRows: (RenderContext, CGRect, DocRowStoryState, PageControls?) -> [CGRect]
   /// The renderer the stories' parts go through.
   let ui: ZeroKitRenderer
-  /// Before every `HitID` a story makes, so a second copy of it (on a view's canvas) has
-  /// its own parts.
-  var idPrefix = ""
 }
 
 extension StoryEnvironment {
   /// The page's controls for one story, whose presses go to `press` by `HitID`.
   @MainActor
   func pageControls(_ story: String, press: @escaping (String) -> Void) -> PageControls {
-    let controls = PageControls(ui: ui, prefix: "\(idPrefix)story.\(story).", isModal: false)
+    let controls = PageControls(ui: ui, prefix: "story.\(story).", isModal: false)
     controls.activate = press
     return controls
   }
@@ -147,19 +118,18 @@ func fadeDemo(_ transition: String, _ ids: [String], _ controls: @escaping @Main
   }
 }
 
-/// What a story's States folder has picked: one of its controls, and the state that control is held in, or
-/// nil while it answers to the pointer.
-struct StatePick: Equatable {
-  var style: String
-  var phase: PartPhase?
+/// What a story chooses among named things, each with its default.
+struct Swaps {
+  /// The pieces of glass it draws, whose presets can be picked.
+  var glass: [GlassSurface] = []
+  /// The text and icons whose ink strength can be picked.
+  var inks: [InkUse] = []
 }
 
-/// A page of the component browser: usually one component on its own, drawn by the app's own code.
-/// Such a story declares its controls, tokens and transitions, and its panel and stage come from
-/// them (`StoryPanel.swift`); one that lays itself out is a `LaidOutStory`. Points are in the stage's
-/// own space (as at 100% zoom), except in the `canvas…` calls.
+/// A component by itself, drawn by the app's own code, and everything it's made of. The playground shows it and the inspector's
+/// sections come from what it declares; so does what's picked on the app's screens.
 ///
-/// To add one: write it in `Stories/`, list it in `ComponentBrowser.init`, and put its design values
+/// To add one: write it in `Stories/`, list it in `StoryShelf`, and put its design values
 /// in `AppTokens` (see docs/PLAYGROUND.md). List any other scene it shows in its info's `covers`.
 @MainActor
 protocol ComponentStory: AnyObject {
@@ -173,7 +143,7 @@ protocol ComponentStory: AnyObject {
   var styles: [TextToken] { get }
   /// The transitions it plays.
   var motions: [MotionPreset] { get }
-  /// The controls it's the home of, whose looks its panel tunes state by state.
+  /// The controls it's the home of, whose looks are tuned state by state.
   var states: [StateStyle] { get }
   /// Where the state of those controls comes from, for the panel to hold one in a state.
   var stateSources: [ControlStates] { get }
@@ -185,45 +155,8 @@ protocol ComponentStory: AnyObject {
   var note: String? { get }
   /// What it chooses among named things.
   var swaps: Swaps { get }
-  /// The values it's the home of, for the finder (`ValueFind.swift`).
-  var values: [FoundValue] { get }
-  /// The part of a stage it draws in, for a canvas to place it and take hold of it.
+  /// The part of a stage it draws in.
   func contentBounds(in stage: CGRect) -> CGRect?
-
-  // The browser's side. A component on a stage takes all of these from `StoryPanel.swift`.
-
-  /// Which scroll position its panel keeps.
-  var panelID: String { get }
-  var followsPlaybackSpeed: Bool { get }
-  /// The panel's control held down, for one that keeps its own.
-  var pressedControl: String? { get }
-  /// What of it is being edited, so undo can go back there.
-  var selection: String? { get }
-  var hasUnsaved: Bool { get }
-  func restore(selection: String, _ host: StoryHost)
-  /// The finder picked one of its `values`: opens it, with something that uses it in view. `story`
-  /// is a component that does.
-  func open(value name: String, usedBy story: String?, _ host: StoryHost)
-  /// It was just picked.
-  func shown()
-  func endTextEditing()
-  /// ⌘-clicked: returns whether it picked something, or let go of what was picked.
-  func select(at point: CGPoint) -> Bool
-  /// A number key let go.
-  func releaseKeys()
-  /// Controls outside its panel that the panel's help mode explains.
-  var stripControls: [DialControl] { get }
-  /// Option held: returns whether the press took hold of something to move.
-  func beginMove(at point: CGPoint, zoom: StageZoom) -> Bool
-  /// Draws everything but the panel. Returns what there is to press.
-  func drawStage(_ ctx: RenderContext, _ frame: StoryFrame, _ host: StoryHost) -> [DialHit]
-  func canvasPointerMoved(to point: CGPoint?, overSidebar: Bool, zoom: StageZoom)
-  func canvasPress(at point: CGPoint, in area: CGRect, zoom: StageZoom, hits: [DialHit]) -> Bool
-  func canvasDragged(to point: CGPoint, held: Bool, zoom: StageZoom, hits: [DialHit])
-  func canvasReleased(at point: CGPoint, held: Bool)
-  func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection]
-  func help(_ id: String, _ host: StoryHost) -> String?
-  func handle(_ event: PanelEvent, _ host: StoryHost)
 
   /// A control changed: a slider's value, or a choice's index.
   func set(_ key: String, to value: Double)
@@ -238,7 +171,7 @@ protocol ComponentStory: AnyObject {
   func cursor(at point: CGPoint?) -> TimelineCursor?
   /// A sideways swipe over a scroll zone the story registered. Returns whether it moved anything.
   func swipe(dx: CGFloat, onTimeline: Bool, began: Bool, ended: Bool, cancelled: Bool) -> Bool
-  /// A vertical scroll over the stage at 100% (zoomed, it pans). Returns whether it moved anything.
+  /// A vertical scroll over the stage. Returns whether it moved anything.
   func scroll(by dy: CGFloat) -> Bool
   /// Returns whether the story used the key.
   func key(_ event: KeyEvent) -> Bool
@@ -246,7 +179,7 @@ protocol ComponentStory: AnyObject {
   func advance(dtMs: Double) -> Bool
   /// A token changed: anything resting on the old values moves to the new ones.
   func tokensChanged()
-  /// What to do to it, and when, for it to play one of its `motions`. Motion runs this.
+  /// What to do to it, and when, for it to play one of its `motions`.
   func demo(_ transition: String) -> [DemoStep]
   /// Another story was picked.
   func leave()
@@ -265,9 +198,6 @@ extension ComponentStory {
   var note: String? { nil }
   var swaps: Swaps { Swaps() }
   func contentBounds(in stage: CGRect) -> CGRect? { nil }
-  func select(at point: CGPoint) -> Bool { false }
-  func releaseKeys() {}
-  var stripControls: [DialControl] { [] }
   func pointerMoved(to point: CGPoint?) {}
   func press(at point: CGPoint) {}
   func dragged(to point: CGPoint) {}

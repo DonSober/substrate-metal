@@ -5,57 +5,6 @@ import ZeroKitComponents
 import ZeroKitCore
 
 @MainActor
-final class IconsStory: ComponentStory {
-  let info = StoryInfo(id: "icons", name: "Icons", tier: .primitive,
-                       description: "Every icon the app draws, tinted like text.")
-  private var size: CGFloat = 24
-  private var ink: Double = 0.8
-  private var labels = true
-
-  private static let all: [Icon] = NavItem.allCases.map(Icon.nav)
-    + [.list, .grid, .timeline, .filter, .search, .newInvoice, .chevronDown, .chevronDownSmall, .chevronLeft, .chevronRight]
-    + StatusIconStory.tones.map(Icon.status) + [.check, .more, .sortArrow, .sortClear, .agent, .closeSmall, .closeTiny, .clearFilters, .plus]
-
-  var controls: [StoryControl] {
-    [
-      .slider("size", "Size", Double(size), 10...48, help: "Every icon's longest side. In the app each has its own size.") { "\(Int($0)) pt" },
-      .slider("ink", "Ink", ink, 0.1...1, step: 0.05, help: "How strong the icons' colour is.") { String(format: "%.2f", $0) },
-      .toggle("labels", "Names", labels, help: "Shows each icon's name."),
-    ]
-  }
-
-  var paints: [StoryPaint] { [.color(AppTokens.Palette.ink)] }
-
-  func set(_ key: String, to value: Double) {
-    switch key {
-    case "size": size = CGFloat(value)
-    case "ink": ink = value
-    case "labels": labels = value == 1
-    default: break
-    }
-  }
-
-  func draw(in ctx: RenderContext, stage: CGRect, pointer: CGPoint?) {
-    let cell = CGSize(width: 96, height: 84)
-    let columns = max(1, min(6, Int(stage.width / cell.width)))
-    let rows = (Self.all.count + columns - 1) / columns
-    let left = (stage.midX - cell.width * CGFloat(columns) / 2).rounded()
-    let top = max(stage.minY, (stage.midY - cell.height * CGFloat(rows) / 2).rounded())
-    for (i, icon) in Self.all.enumerated() {
-      let x = left + cell.width * (CGFloat(i % columns) + 0.5), y = top + cell.height * CGFloat(i / columns)
-      ctx.drawSymbol(icon.symbolName, centerXPt: Float(x), centerYPt: Float(y + 30), pointSize: size, color: Theme.ink,
-                     opacity: Float(ink))
-      guard labels else { continue }
-      let style = DocTableMetrics.secondary
-      let name: String = if case .chevronRight = icon { "ChevronRight" } else { icon.fileName }
-      ctx.drawText(name, xPt: Float(x - style.width(name, ctx.atlas) / 2),
-                   yPt: Float(style.top(centringCapsOn: y + 66, scale: CGFloat(ctx.scale))), role: style.role,
-                   sizePt: style.size, color: Theme.secondaryInk, features: style.features)
-    }
-  }
-}
-
-@MainActor
 final class StatusIconStory: ComponentStory {
   static let tones: [Doc.Tone] = [.draft, .sent, .due, .partial, .paid, .void]
 

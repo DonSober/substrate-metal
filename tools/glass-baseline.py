@@ -126,10 +126,11 @@ def scenes():
     (1440 × 900)."""
     check = table_check_id()
 
-    def story(name):
-        """The component browser (rail.2) with one story open."""
+    def item(group, name):
+        """The playground (rail.2) with one thing open by itself."""
         return [{"op": "click", "id": "rail/item:2"}, {"op": "step", "frames": 30},
-                {"op": "click", "id": f"cb.story.{name}/root"}, {"op": "step", "frames": 30}]
+                {"op": "click", "id": f"pg/group/{group}/root"}, {"op": "step", "frames": 30},
+                {"op": "click", "id": f"pg/tile/{group}/{name}/root"}, {"op": "step", "frames": 60}]
 
     return {
         **token_scenes(check),
@@ -149,13 +150,11 @@ def scenes():
         "selection-bar": [{"op": "click", "id": check}, {"op": "step", "frames": 60}],
         # The heat map's tooltip (a house) over the tiles.
         "heatmap-tooltip": [{"op": "hover", "x": 600, "y": 262}, {"op": "step", "frames": 60}],
-        # The Material view (component browser, rail.2): the app's glass controls, an open menu and
-        # the tooltip over a gradient and text, the menu given time to open.
-        "material": story("material") + [{"op": "step", "frames": 240}],
-        # The playground's own panels, beside the story each shows.
-        "playground-docrow": story("docRow"),
-        "playground-filtermenu": story("filterMenu"),
-        "playground-motion": story("motion"),
+        # A glass preset over the playground's backdrop, and other things open by themselves.
+        "material": item("glass", "house"),
+        "playground-color": item("colors", "color.ink"),
+        "playground-docrow": item("components", "docRow"),
+        "playground-button": item("primitives", "button"),
     }
 
 

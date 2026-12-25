@@ -28,7 +28,7 @@ private final class MenuControl {
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
     guard isLive else { return }
-    menus.controls = MenuControls(ui: env.ui, prefix: "\(env.idPrefix)story.\(story).", isModal: false, states: buttons.states, owner: MenuControls.Owner(
+    menus.controls = MenuControls(ui: env.ui, prefix: "story.\(story).", isModal: false, states: buttons.states, owner: MenuControls.Owner(
       state: { [unowned self] in self.state },
       send: { [unowned self] in apply($0) },
       type: { [unowned self] in setQuery($0) },

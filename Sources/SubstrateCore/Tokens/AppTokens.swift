@@ -5,7 +5,7 @@ import ZeroKitCore
 
 /// Every design value a component reads by name, grouped by the component that owns it. Each
 /// falls back to the value the web reference uses (`styles.css`); `component-tokens.json`
-/// (written by the component browser's Save) overrides it.
+/// (written by the inspector's Save) overrides it.
 public enum AppTokens {
   /// `component-tokens.json`: the checked-in one when running from the source tree, which Save writes to,
   /// else the copy bundled with the build.

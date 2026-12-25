@@ -6,7 +6,7 @@ import ZeroKitCore
 /// One table in motion: its row hover and selection fills, its column header, the columns settling
 /// on their fit, each row morphing to the invoice now in its place, its section header's letters,
 /// rows coming or going, and the whole section folding away or opening. The page keeps one per
-/// `TableSlot`; the component browser's table stories keep their own.
+/// `TableSlot`; the playground's table stories keep their own.
 struct TableMotion {
   private(set) var hover = RowHover()
   private var fills = SelectionFills()
@@ -112,7 +112,7 @@ struct TableMotion {
     if clearedToDust { header?.turnToDust(key, scale: scale) }
   }
 
-  /// Blows `key`'s clearing line away, whatever the sort (for the component browser).
+  /// Blows `key`'s clearing line away, whatever the sort (for the playground).
   mutating func playDust(_ key: SortKey, scale: CGFloat) { header?.turnToDust(key, scale: scale) }
 
   /// Points the column header at the column hovered and the sort. Returns whether anything changed.

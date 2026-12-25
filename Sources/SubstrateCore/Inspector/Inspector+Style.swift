@@ -322,6 +322,8 @@ extension Inspector {
       form.choice("tuned.pick\(i)", nil, row.map(style.label), row.firstIndex { $0 == tunedPhase } ?? -1, help: "The state to change. It's held while it's picked, to see it.",
                   corners: input.isEmpty ? nil : i == 0 ? DialStyle.topRadii : DialStyle.bottomRadii, joinsBelow: i == 0 && !input.isEmpty) { [self] in
         tunedPhase = tunedPhase == row[$0] ? nil : row[$0]
+        // One that's somewhere that opens comes into view.
+        if tunedPhase != nil { target?.story?.prepare(for: style) }
       }
     }
     guard let phase = tunedPhase, phase == .rest || style.phases.contains(phase) else { return form.note("Pick a state to see it and change it.") }

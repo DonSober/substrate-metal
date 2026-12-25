@@ -230,7 +230,7 @@ final class SearchFieldStory: ComponentStory {
   private var text = ""
   private var focused = false
   private lazy var search = SearchControl(
-    ui: env.ui, id: "\(env.idPrefix)story.searchField",
+    ui: env.ui, id: "story.searchField",
     text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in text = new }),
     isFocused: { [unowned self] in focused },
     focusChanged: { [unowned self] in focused = $0 })

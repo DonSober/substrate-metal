@@ -71,7 +71,7 @@ let package = Package(
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
-                  .copy("Resources/motion-presets.json"), .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json"),
+                  .copy("Resources/motion-presets.json"), .copy("Resources/glass-presets.json"),
                   .copy("Resources/styles.json")],
       swiftSettings: quickRelease
     ),

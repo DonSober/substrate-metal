@@ -3,7 +3,7 @@ import Foundation
 import ZeroKitMotion
 
 /// DialKit's transition editor: Easing, Time or Physics, the curve and its sliders, and how it repeats. It draws a transition's
-/// rows, and says what the transition is once one has changed. The Motion view and the inspector both have one.
+/// rows, and says what the transition is once one has changed. The inspector has one.
 @MainActor
 struct TransitionEditor {
   /// Before each of its controls' ids: "mo.".
@@ -22,7 +22,7 @@ struct TransitionEditor {
     let type = Self.editorType(spec)
     switch spec.kind {
     case .tween(let duration, let ease):
-      let bezier = MotionView.bezier(of: ease)
+      let bezier = ease.bezier
       let fn = ease.function
       b.easing("\(prefix)curve", ease: { fn($0) }, bezier: bezier, cornerRadii: DialStyle.topRadii)
       b.segmented("\(prefix)type", "Type", options: ["Easing", "Time", "Physics"], selected: type.rawValue,
@@ -30,10 +30,10 @@ struct TransitionEditor {
       b.readout("\(prefix)ease", "Ease", bezier.map { String(format: "%.2f, %.2f, %.2f, %.2f", $0.0, $0.1, $0.2, $0.3) } ?? (ease.name ?? "custom"),
                 mono: bezier != nil)
       b.segmented("\(prefix)easeName", nil, options: ["In", "Out", "In out", "Linear"],
-                  selected: Self.easeChoices.firstIndex(where: { MotionView.bezier(of: $0).map { $0 == (bezier ?? (-1, 0, 0, 0)) } ?? false }) ?? -1)
+                  selected: Self.easeChoices.firstIndex(where: { $0.bezier.map { $0 == (bezier ?? (-1, 0, 0, 0)) } ?? false }) ?? -1)
       b.slider("\(prefix)duration", "Duration", value: duration, range: 0...2000, step: 10) { "\(Int($0)) ms" }
     case .spring(let p):
-      let durationMs = MotionView.springCurve(p).durationMs
+      let durationMs = p.curve.durationMs
       b.segmented("\(prefix)type", "Type", options: ["Easing", "Time", "Physics"], selected: type.rawValue)
       if type == .time {
         b.slider("\(prefix)visualDuration", "Duration", value: p.visualDuration ?? 0.3, range: 0.05...2, step: 0.01) {
@@ -94,7 +94,7 @@ struct TransitionEditor {
     switch id {
     case "\(prefix)type": spec.kind = Self.converted(spec.kind, to: EditorType(rawValue: i) ?? .easing)
     case "\(prefix)easeName":
-      guard case .tween(let duration, _) = spec.kind, let b = MotionView.bezier(of: Self.easeChoices[i]) else { return nil }
+      guard case .tween(let duration, _) = spec.kind, let b = Self.easeChoices[i].bezier else { return nil }
       spec.kind = .tween(durationMs: duration, ease: .cubicBezier(b.0, b.1, b.2, b.3))
     case "\(prefix)repeatType": spec.playback.repeatType = [MotionRepeatType.loop, .reverse, .mirror][i]
     default: return nil
@@ -104,7 +104,7 @@ struct TransitionEditor {
 
   /// One of the curve's handles, dragged to `point`.
   func drag(_ hit: DialHit, to point: CGPoint, _ spec: MotionSpec) -> MotionSpec? {
-    guard case .handle(let which, let unit) = hit.kind, case .tween(let duration, let ease) = spec.kind, var b = MotionView.bezier(of: ease) else { return nil }
+    guard case .handle(let which, let unit) = hit.kind, case .tween(let duration, let ease) = spec.kind, var b = ease.bezier else { return nil }
     let px = Double(max(0, min(1, (point.x - unit.minX) / unit.width)))
     let py = Double(max(-1, min(2, (unit.maxY - point.y) / unit.height)))
     let rx = (px * 100).rounded() / 100, ry = (py * 100).rounded() / 100

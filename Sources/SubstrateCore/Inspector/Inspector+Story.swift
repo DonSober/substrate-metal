@@ -1,16 +1,22 @@
 import CoreGraphics
 import ZeroKitCore
 import ZeroKitMotion
+import ZeroKitStyle
+import ZeroKitUI
 
 // What the panel holds for a piece of a screen the app draws by hand: what its story says it's made of. These are the app's
-// saved values, the same ones the component browser tunes.
+// saved values, the same ones the playground tunes.
 
 extension Inspector {
   /// Which section a value of a story's own is in, so that each is in one.
   static func section(of token: Token) -> InspectorSection {
-    if ShapeKind(token) == .radius { return .shape }
-    if ["ms", "×"].contains(token.unit) || ["Stagger", "Spread"].contains(where: token.name.hasSuffix) { return .motion }
-    return token.unit.isEmpty ? .color : .layout
+    switch CatalogGroup(token) {
+    case .radius: .shape
+    case .motion: .motion
+    case .colors: .color
+    case .type: .text
+    default: .layout
+    }
   }
 
   private func own(_ section: InspectorSection, _ story: any ComponentStory) -> [Token] { story.tokens.filter { Self.section(of: $0) == section } }
@@ -22,6 +28,7 @@ extension Inspector {
 
   func rows(_ form: InspectorForm, _ section: InspectorSection, _ story: any ComponentStory) {
     switch section {
+    case .content: contentRows(form, story)
     case .layout:
       let tokens = own(.layout, story)
       for token in tokens { form.token(token) }
@@ -44,29 +51,41 @@ extension Inspector {
       for token in strengths { form.token(token) }
       if story.paints.isEmpty, story.swaps.inks.isEmpty, strengths.isEmpty { form.note("It has no colors of its own.") }
     case .text:
-      for style in story.styles {
-        group(form, "text.\(style.name)", style.label, detail: style.summary, help: style.help, covers: style.parts.map { "token.\($0.name)" }) {
-          for part in style.parts { form.token(part, label: part.choices.isEmpty ? nil : "") }
-        }
-      }
-      if story.styles.isEmpty { form.note("It has no text of its own.") }
+      let tokens = own(.text, story)
+      textRows(form, story.styles)
+      for token in tokens { form.token(token) }
+      if story.styles.isEmpty, tokens.isEmpty { form.note("It has no text of its own.") }
     case .states:
-      guard let style = story.states.first(where: { $0.id == storyState }) ?? story.states.first else { return form.note("It looks the same in every state.") }
-      if story.states.count > 3 {
-        for other in story.states {
-          form.listRow("tuned.part.\(other.id)", other.name, isSelected: other === style, help: "Which of its controls to change.", covers: other.tokens.map { "token.\($0.name)" }) { [self] in
-            storyState = other.id
-          }
-        }
-        form.b.space(DialStyle.gap)
-      } else if story.states.count > 1 {
-        form.choice("tuned.part", nil, story.states.map(\.name), story.states.firstIndex { $0 === style } ?? 0, help: "Which of its controls to change.") { [self] in
-          storyState = story.states[$0].id
+      if story.states.isEmpty { form.note("It looks the same in every state.") }
+      stateRows(form, story.states)
+    default: break
+    }
+  }
+
+  func textRows(_ form: InspectorForm, _ styles: [TextToken]) {
+    for style in styles {
+      group(form, "text.\(style.name)", style.label, detail: style.summary, help: style.help, covers: style.parts.map { "token.\($0.name)" }) {
+        for part in style.parts { form.token(part, label: part.choices.isEmpty ? nil : "") }
+      }
+    }
+  }
+
+  /// The looks of its controls, state by state. `part`: one drawn in a look, to hold in the state picked.
+  func stateRows(_ form: InspectorForm, _ states: [StateStyle], part: (StateStyle) -> PartRef? = { _ in nil }) {
+    guard let style = states.first(where: { $0.id == storyState }) ?? states.first else { return }
+    if states.count > 3 {
+      for other in states {
+        form.listRow("tuned.part.\(other.id)", other.name, isSelected: other === style, help: "Which of its controls to change.", covers: other.tokens.map { "token.\($0.name)" }) { [self] in
+          storyState = other.id
         }
       }
-      tunedRows(form, style)
-    case .motion, .changes: break
+      form.b.space(DialStyle.gap)
+    } else if states.count > 1 {
+      form.choice("tuned.part", nil, states.map(\.name), states.firstIndex { $0 === style } ?? 0, help: "Which of its controls to change.") { [self] in
+        storyState = states[$0].id
+      }
     }
+    tunedRows(form, style, part: part(style))
   }
 
   private func paintRow(_ form: InspectorForm, _ paint: StoryPaint) {
@@ -75,13 +94,18 @@ extension Inspector {
     case .color(let color):
       group(form, "color.\(color.name)", color.label, detail: "", swatch: color.value, help: "\(color.help) A change shows everywhere it's used.",
             covers: color.parts.map { "token.\($0.name)" }) {
-        let library = TokenLibrary.shared
-        form.color("color.\(color.name)", color.label, .init(l: color.l.value, c: color.c.value, h: color.h.value, alpha: color.alpha?.value ?? 1),
-                   hasAlpha: color.alpha != nil) { value, isAlphaOnly in
-          if isAlphaOnly { return color.alpha.map { library.set(value.alpha, for: $0) } ?? () }
-          for (token, value) in [(color.l, value.l), (color.c, value.c), (color.h, value.h)] where token.value != value { library.set(value, for: token) }
-        }
+        colorRows(form, color)
       }
+    }
+  }
+
+  func colorRows(_ form: InspectorForm, _ color: ColorToken) {
+    let library = TokenLibrary.shared
+    form.cover(color.parts.map { "token.\($0.name)" })
+    form.color("color.\(color.name)", color.label, .init(l: color.l.value, c: color.c.value, h: color.h.value, alpha: color.alpha?.value ?? 1),
+               hasAlpha: color.alpha != nil) { value, isAlphaOnly in
+      if isAlphaOnly { return color.alpha.map { library.set(value.alpha, for: $0) } ?? () }
+      for (token, value) in [(color.l, value.l), (color.c, value.c), (color.h, value.h)] where token.value != value { library.set(value, for: token) }
     }
   }
 
@@ -99,11 +123,14 @@ extension Inspector {
   private func glassRow(_ form: InspectorForm, _ surface: GlassSurface) {
     let library = GlassPresetLibrary.shared, picked = library.presetID(for: surface)
     group(form, "glass.\(surface.rawValue)", surface.label, detail: library.preset(picked)?.name ?? "",
-          help: "Which glass this piece is made of. Material, in the component browser, tunes each.", covers: ["surface.\(surface.rawValue)"]) {
+          help: "Which glass this piece is made of.", covers: ["surface.\(surface.rawValue)"]) {
       for preset in library.presets {
         form.listRow("glass.\(surface.rawValue).\(preset.id)", preset.name, isSelected: preset.id == picked, help: "Draws it in this glass.") {
           library.assign(preset.id, to: surface)
         }
+      }
+      if let preset = library.preset(picked) {
+        form.buttons([("glass.\(surface.rawValue).tune", "Tune \(preset.name)", "Opens this glass in the playground.", .plain, { [self] in host.open("glass/\(preset.id)") })])
       }
     }
   }

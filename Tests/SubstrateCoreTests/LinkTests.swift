@@ -44,7 +44,7 @@ final class LinkTests: XCTestCase {
   func testUndoTakesBackASwapAndALink() {
     let history = TuningHistory()
     let use = AppTokens.Inks.headingSubtitle
-    history.begin(at: .init(story: "color"))
+    history.begin(at: "color")
     TokenLibrary.shared.set(use: use, to: AppTokens.Palette.secondary.name)
     GlassPresetLibrary.shared.update("house") { $0.tintColor = "color.paid" }
     history.end()

@@ -21,6 +21,8 @@ struct InspectorTarget {
     /// One of a kit's elements, and the way to it from the outermost.
     case element(ElementTree.Node, path: [ElementTree.Node])
     case story(InspectorRegion, any ComponentStory)
+    /// What's on the playground's stage, which needs no outline.
+    case item(CatalogItem)
   }
   let kind: Kind
 
@@ -28,18 +30,21 @@ struct InspectorTarget {
     switch kind {
     case .element(let node, _): node.id
     case .story(let region, _): region.id
+    case .item(let item): item.id
     }
   }
   var frame: CGRect {
     switch kind {
     case .element(let node, _): node.frame
     case .story(let region, _): region.frame
+    case .item: .zero
     }
   }
   var clip: CGRect? {
     switch kind {
     case .element(let node, _): node.clip
     case .story(let region, _): region.clip
+    case .item: nil
     }
   }
 
@@ -47,10 +52,26 @@ struct InspectorTarget {
     switch kind {
     case .element(let node, _): node.title
     case .story(_, let story): story.info.name
+    case .item(let item): item.name
     }
   }
 
-  var story: (any ComponentStory)? { if case .story(_, let story) = kind { story } else { nil } }
+  @MainActor var story: (any ComponentStory)? {
+    switch kind {
+    case .story(_, let story): return story
+    case .item(let item): if case .story(let story) = item.kind { return story } else { return nil }
+    case .element: return nil
+    }
+  }
+
+  /// It's timing itself, a transition or a token of it, rather than something that moves.
+  @MainActor var isTransition: Bool {
+    guard case .item(let item) = kind else { return false }
+    switch item.kind {
+    case .motion, .size: return true
+    default: return false
+    }
+  }
 }
 
 extension ElementTree.Node {

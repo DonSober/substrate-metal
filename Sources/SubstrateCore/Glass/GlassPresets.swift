@@ -281,15 +281,4 @@ public final class GlassPresetLibrary: Sendable {
   public func save(to url: URL = GlassPresetLibrary.sourceURL) throws {
     try write(snapshot, to: url)
   }
-
-  /// Which colour each preset's tint and shadows are linked to.
-  private static func links(_ preset: GlassPreset?) -> [String?] {
-    guard let preset else { return [] }
-    return [preset.style.tintColor] + preset.style.shadows.map(\.color)
-  }
-
-  public var hasUnsavedLinks: Bool {
-    let (current, saved) = (presets, saved.presets)
-    return saved.contains { s in Self.links(current.first { $0.id == s.id } ?? s) != Self.links(s) }
-  }
 }

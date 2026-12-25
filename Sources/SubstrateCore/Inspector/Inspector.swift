@@ -24,8 +24,13 @@ public final class Inspector {
     /// What each token is called in the list of changes.
     var names: () -> [String: String]
     var copy: (String) -> Void
-    /// A page that's a playground itself.
-    var isAway: () -> Bool
+    /// The playground is open, which has one thing on its stage at a time and no need to pick it.
+    var isPlayground: () -> Bool
+    /// What's on that stage.
+    var item: () -> CatalogItem?
+    var preview: () -> Preview
+    /// Opens a `CatalogItem` in the playground, by its id.
+    var open: (String) -> Void
   }
 
   public enum Corner: String, CaseIterable {
@@ -51,11 +56,17 @@ public final class Inspector {
   private let history: TuningHistory
 
   // What's picked, and what's open.
-  private(set) var target: InspectorTarget?
+  private var picked: InspectorTarget?
+  /// The one thing on the playground's stage, or what's picked on any other page.
+  var target: InspectorTarget? { host.isPlayground() ? host.item().map { InspectorTarget(kind: .item($0)) } : picked }
+  /// What was on the playground's stage in the last frame.
+  private var shownItem: String?
+  /// Closed while something was on the stage: what's opened after that doesn't open it.
+  private var staysClosed = false
   private var section: InspectorSection?
   /// The one whose panel shows, kept while that closes.
   private var shown = InspectorSection.layout
-  private(set) var isPicking = false
+  private var isPicking = false
   private var openGroups: [String: String] = [:]
   /// How many padding sliders each style shows, if more than it needs.
   var paddingChoice: [String: Int] = [:]
@@ -68,12 +79,13 @@ public final class Inspector {
   private var status: String?
   /// What's kept in a state for the panel, as asked for last frame and this one.
   private var heldParts: (PartRef, PartPhase)?
-  private var heldStyle: String?
+  private var heldStyle: (id: String, sources: [ControlStates])?
   private var wantsPart: (PartRef, PartPhase)?
   private var wantsStyle: (String, PartPhase)?
 
   // Motion.
   private var opening = MotionValue(0)
+  private var barLength = MotionValue(0)
   private var panelIn = MotionValue(0)
   private var panelHeight = MotionValue(0)
   private var dragX = MotionValue(0), dragY = MotionValue(0)
@@ -90,8 +102,24 @@ public final class Inspector {
   private let words = InspectorForm.Words()
   private var viewport = CGSize.zero
 
+  // What it types in, for a glass preset.
+  /// The preset whose name the field has.
+  var renamed = ""
+  private var typesIn: String?
+  private(set) lazy var copyField = field("copy", "Text behind the glass", Control(
+    get: { [unowned self] in host.preview().glass.backdrop.text.text }, set: { [unowned self] text, _ in host.preview().glass.backdrop.text.setText(text) }))
+  private(set) lazy var nameField = field("name", "Preset name", Control(
+    get: { [unowned self] in GlassPresetLibrary.shared.preset(renamed)?.name ?? "" }, set: { [unowned self] name, _ in GlassPresetLibrary.shared.rename(renamed, to: name) }))
+
+  private func field(_ key: String, _ label: String, _ text: Control<String>) -> FieldControl {
+    FieldControl(ui: ui, id: "in.field.\(key)", label: label, placeholder: label, text: text, isFocused: { [unowned self] in typesIn == key },
+                 focusChanged: { [unowned self] in if $0 { typesIn = key } else if typesIn == key { typesIn = nil } })
+  }
+
   // What there is to save.
   private var changes: [Change] = []
+  /// What isn't saved, by `Change.id`.
+  private(set) var changed: Set<String> = []
   private var changedAt: [Int] = []
 
   init(ui: ZeroKitRenderer, history: TuningHistory, host: Host) {
@@ -104,15 +132,31 @@ public final class Inspector {
     ui.runtime.layers.persistent += [PartRef("in.bar", "root"), PartRef("in.sheet", "root")]
   }
 
-  private var isShown: Bool { isEnabled && !host.isAway() }
+  private var isShown: Bool { isEnabled }
 
   // MARK: Opening and closing
 
   func open(_ section: InspectorSection? = nil) {
     isOpen = true
-    isPicking = target == nil
+    staysClosed = false
+    isPicking = target == nil && !host.isPlayground()
     move(&opening, to: 1, MotionToken.morph)
-    if let section { show(section) }
+    if let section { show(section) } else if host.isPlayground() { show(sections.first) }
+  }
+
+  /// Something else is on the playground's stage. The bar opens for it at the first thing it has, or stays at the same one.
+  func itemChanged() {
+    let item = host.isPlayground() ? host.item() : nil
+    guard item?.id != shownItem else { return }
+    let isFirst = shownItem == nil
+    shownItem = item?.id
+    if entry.isEditing { finishEntry() }
+    (styleState, tunedPhase, storyState, status) = (nil, nil, nil, nil)
+    guard host.isPlayground() else { return }
+    guard item != nil else { return show(nil) }
+    guard isOpen else { return staysClosed ? () : open() }
+    let sections = sections
+    if isFirst || section.map(sections.contains) == false { show(sections.first) } else if section != nil { panel.scroll("in.panel.\(shown)", to: 0) }
   }
 
   func close() {
@@ -121,7 +165,8 @@ public final class Inspector {
     show(nil)
     isOpen = false
     isPicking = false
-    target = nil
+    picked = nil
+    staysClosed = host.isPlayground() && host.item() != nil
     move(&opening, to: 0, MotionToken.morph)
   }
 
@@ -147,16 +192,17 @@ public final class Inspector {
 
   private func pick(_ target: InspectorTarget?) {
     if entry.isEditing { finishEntry() }
-    if target?.id != self.target?.id {
+    if target?.id != picked?.id {
       (styleState, tunedPhase, storyState) = (nil, nil, nil)
       if case .element? = target?.kind {} else { transition = nil }
     }
-    self.target = target
+    picked = target
     if target != nil, section == nil { show(shown == .changes ? .layout : shown) }
   }
 
   /// One of a component's parts, in the same place on the page.
   func pick(part story: any ComponentStory) {
+    if host.isPlayground() { return host.open("components/\(story.info.id)") }
     guard case .story(let region, _)? = target?.kind else { return }
     pick(InspectorTarget(kind: .story(region, story)))
   }
@@ -180,6 +226,7 @@ public final class Inspector {
       return InspectorTarget(kind: .element(now, path: path))
     case .story(let region, let story):
       return host.regions().first { $0.id == region.id }.map { InspectorTarget(kind: .story($0, story)) }
+    case .item: return target
     }
   }
 
@@ -187,6 +234,8 @@ public final class Inspector {
   func leavePage() {
     if entry.isEditing { finishEntry() }
     pick(nil)
+    if host.isPlayground() { show(nil) }
+    shownItem = nil
     isPicking = isOpen
   }
 
@@ -199,12 +248,16 @@ public final class Inspector {
     if let old = heldParts?.0, old != wantsPart?.0 { ui.hold(nil, on: old) }
     if let (part, phase) = wantsPart { ui.hold(phase, on: part) }
     heldParts = wantsPart
-    if let old = heldStyle, old != wantsStyle?.0 { host.states.held[old] = nil }
-    if let (style, phase) = wantsStyle, host.states.held[style] != phase {
-      host.states.held[style] = phase
-      ui.runtime.onInvalidate()
+    // On the playground's stage a component has controls of its own.
+    let sources = host.isPlayground() ? target?.story?.stateSources ?? [] : [host.states]
+    if let old = heldStyle, old.id != wantsStyle?.0 || !old.sources.elementsEqual(sources, by: ===) { old.sources.forEach { $0.held[old.id] = nil } }
+    if let (style, phase) = wantsStyle {
+      for source in sources where source.held[style] != phase {
+        source.held[style] = phase
+        ui.runtime.onInvalidate()
+      }
     }
-    heldStyle = wantsStyle?.0
+    heldStyle = wantsStyle.map { ($0.0, sources) }
   }
 
   // MARK: Where it is
@@ -212,11 +265,26 @@ public final class Inspector {
   private static let inset: CGFloat = 16, height: CGFloat = 40, button: CGFloat = 30, padding: CGFloat = 5, gap: CGFloat = 2, line: CGFloat = 11
   private static let panelGap: CGFloat = 8, panelMost: CGFloat = 440
 
+  /// Those there are for what's picked.
+  private var sections: [InspectorSection] {
+    guard host.isPlayground() else { return [.layout, .shape, .color, .text, .states, .motion] }
+    return host.item().map(sections) ?? []
+  }
+
+  /// Where the bar and an open panel are going, for the playground to leave them room.
+  var room: (bar: CGRect, sheet: CGRect?)? {
+    guard isEnabled else { return nil }
+    let width = isOpen ? barWidth : Self.height, left = corner.isLeft ? Self.inset : viewport.width - Self.inset - width
+    let bar = CGRect(x: left, y: corner.isTop ? Self.inset : viewport.height - Self.inset - Self.height, width: width, height: Self.height)
+    let wide = DialStyle.panelWidth
+    return (bar, section == nil ? nil : CGRect(x: corner.isLeft ? Self.inset : viewport.width - Self.inset - wide, y: 0, width: wide, height: viewport.height))
+  }
+
   private enum Item: Equatable { case pick, section(InspectorSection), line, close }
   /// The button that closes it is where the circle was.
   private var items: [Item] {
-    let sections = InspectorSection.allCases.filter { $0 != .changes }.map(Item.section)
-    let items: [Item] = [.pick, .line] + sections + [.line, .section(.changes)]
+    let sections = sections.map(Item.section), pick: [Item] = host.isPlayground() ? [] : [.pick, .line]
+    let items: [Item] = pick + sections + (sections.isEmpty ? [] : [.line]) + [.section(.changes)]
     return corner.isLeft ? [.close] + items : items + [.close]
   }
 
@@ -226,7 +294,7 @@ public final class Inspector {
 
   /// The circle, or the bar it has opened into, in a corner.
   private func bar(in corner: Corner) -> CGRect {
-    let open = CGFloat(max(0, opening.value)), width = Self.height + (barWidth - Self.height) * open
+    let open = CGFloat(max(0, opening.value)), width = Self.height + (CGFloat(barLength.value) - Self.height) * open
     return CGRect(x: corner.isLeft ? Self.inset : viewport.width - Self.inset - width, y: corner.isTop ? Self.inset : viewport.height - Self.inset - Self.height,
                   width: width, height: Self.height)
   }
@@ -258,7 +326,10 @@ public final class Inspector {
     defer { settleHeld() }
     guard isShown else { return }
     findChanges()
-    if let target { self.target = found(target) ?? target }
+    itemChanged()
+    if let picked { self.picked = found(picked) ?? picked }
+    // It grows and shrinks with what it holds.
+    if barLength.target != barWidth { if opening.value < 0.5 { barLength.snap(to: barWidth) } else { move(&barLength, to: barWidth, MotionToken.morph) } }
     ui.floor("in.marks", isTopmost: true) { drawMarks(ctx) }
     ui.floor("in.floor", isTopmost: true) {
       ctx.withAppearance(isLight: false) {
@@ -275,10 +346,10 @@ public final class Inspector {
   /// An outline round what's picked, with its name and size, and a fainter one round what a press would pick.
   private func drawMarks(_ ctx: RenderContext) {
     guard isOpen else { return }
-    if isPicking, let pointer, !covers(pointer), press == nil, let over = target(at: pointer, isExact: false), over.id != target?.id {
+    if isPicking, let pointer, !covers(pointer), press == nil, let over = target(at: pointer, isExact: false), over.id != picked?.id {
       drawMark(ctx, over, isPicked: false)
     }
-    if let target, found(target) != nil { drawMark(ctx, target, isPicked: true) }
+    if let target = picked, found(target) != nil { drawMark(ctx, target, isPicked: true) }
   }
 
   private func drawMark(_ ctx: RenderContext, _ target: InspectorTarget, isPicked: Bool) {
@@ -402,7 +473,7 @@ public final class Inspector {
       panel.scroll(ctx, id, box: clip) { [self] offset in
         let b = DialBuilder(ctx: ctx, x: sheet.minX + DialStyle.insetX, width: sheet.width - DialStyle.insetX * 2, top: sheet.minY + 4 - offset, clip: clip, hovered: hovered,
                             panel: panel, pressed: handle, entry: entry) { [words] in words.help[$0] }
-        let start = b.y, form = InspectorForm(words, unsaved: Set(changes.map(\.id)), restore: { [weak self] in self?.restore($0) }, b)
+        let start = b.y, form = InspectorForm(words, unsaved: changed, restore: { [weak self] in self?.restore($0) }, b)
         ctx.withClip(clip) {
           draw(shown, form)
           b.space(4)
@@ -422,11 +493,16 @@ public final class Inspector {
     if let status { b.note(status) }
     switch section {
     case .changes: changeRows(form)
-    case .motion: motionRows(form)
+    case .motion where target?.isTransition != true: motionRows(form)
     default:
       guard let target else { return b.note("Press something on the page to pick it.") }
       switch target.kind {
-      case .story(_, let story): rows(form, section, story)
+      case .story(_, let story):
+        rows(form, section, story)
+        if section == .layout {
+          form.buttons([("isolate", "Open in the playground", "Shows it by itself, with everything it's made of.", .plain, { [weak self] in self?.host.open("components/\(story.info.id)") })])
+        }
+      case .item(let item): rows(form, section, item)
       case .element(let node, let path): rows(form, section, node, path)
       }
     }
@@ -444,7 +520,7 @@ public final class Inspector {
       case .color: colorRows(form, edit)
       case .text: textRows(form, edit)
       case .states: stateRows(form, edit)
-      case .motion, .changes: break
+      default: break
       }
     } else if let button = node.button {
       let kind = button.kind
@@ -457,7 +533,7 @@ public final class Inspector {
       case .text: form.readout("button.text", "Text", kind.text.summary, help: "Its kind of tray says what its words are set in.")
       case .states: tunedRows(form, button.states ?? kind.style, part: node.part)
       case .shape: form.note("Its corners are its kind of tray's.")
-      case .motion, .changes: break
+      default: break
       }
     } else {
       switch section {
@@ -484,7 +560,7 @@ public final class Inspector {
   }
 
   /// A row that opens, one at a time in each section.
-  func group(_ form: InspectorForm, _ key: String, _ label: String, detail: String, swatch: SIMD4<Float>? = nil, help: String, covers ids: [String], _ body: () -> Void) {
+  func group(_ form: InspectorForm, _ key: String, _ label: String, detail: String, swatch: SIMD4<Float>? = nil, help: String, covers ids: [String] = [], _ body: () -> Void) {
     let place = shown.rawValue, isOpen = openGroups[place] == key
     form.group(key, label, detail: detail, swatch: swatch, help: help, covers: ids, isOpen: isOpen, toggle: { [weak self] in self?.openGroups[place] = isOpen ? nil : key }, body)
   }
@@ -493,29 +569,18 @@ public final class Inspector {
     let own = target?.story?.motions ?? []
     if let preset = (own + MotionToken.all).first(where: { $0.name == transition }) {
       form.buttons([("motion.back", "Back", "Back to the list.", .plain, { [weak self] in self?.transition = nil })])
-      form.cover(["motion.\(preset.name)"])
-      if let token = MotionToken.followed(by: preset) {
-        let follows = !preset.isException
-        form.choice("motion.follow", nil, ["Follow \(token.label)", "Its own"], follows ? 0 : 1,
-                    help: "Following, it moves as the token does, and tuning the token moves it. Its own starts from there.") {
-          if $0 == 0 { MotionLibrary.shared.reset(preset) } else { MotionLibrary.shared.set(preset.spec, for: preset) }
-        }
-        if follows {
-          return form.buttons([("motion.token", "Tune \(token.label)", "Opens the token, which moves everything that follows it.", .plain, { [weak self] in self?.transition = token.name })])
-        }
-      }
-      return form.transition(preset)
+      return presetRows(form, preset) { [weak self] in self?.transition = $0.name }
     }
     func list(_ title: String, _ presets: [MotionPreset]) {
       form.b.caption(title)
       for preset in presets {
-        form.listRow("motion.\(preset.name)", preset.label, detail: MotionView.detail(preset), help: "Opens its curve and timing.", covers: ["motion.\(preset.name)"]) { [weak self] in
+        form.listRow("motion.\(preset.name)", preset.label, detail: preset.detail, help: "Opens its curve and timing.", covers: ["motion.\(preset.name)"]) { [weak self] in
           self?.transition = preset.name
         }
       }
     }
     if !own.isEmpty, let target { list("\(target.name) plays", own) }
-    if case .story(_, let story)? = target?.kind { timingRows(form, story) }
+    if let story = target?.story { timingRows(form, story) }
     list("Shared by everything", MotionToken.all)
   }
 
@@ -539,6 +604,7 @@ public final class Inspector {
     guard revisions != changedAt else { return }
     changedAt = revisions
     changes = Change.between(.saved, .current, names: host.names())
+    changed = Set(changes.map(\.id))
   }
 
   private func restore(_ ids: [String]) {
@@ -555,14 +621,15 @@ public final class Inspector {
     }
   }
 
-  private func revisit(_ move: () -> TuningHistory.Place?) {
-    _ = move()
+  /// In the playground it shows what the change was made to.
+  private func revisit(_ move: () -> String?) {
+    if let item = move(), host.isPlayground() { host.open(item) }
     colorMemory = [:]
   }
 
   // MARK: What its controls ask for
 
-  private var place: TuningHistory.Place { .init(story: "") }
+  private var place: String? { host.isPlayground() ? host.item()?.id : nil }
 
   private func step(_ change: () -> Void) {
     history.begin(at: place)
@@ -676,12 +743,16 @@ public final class Inspector {
   public func wantsCrosshair(at point: CGPoint) -> Bool { isShown && isPicking && !covers(point) }
 
   public func key(_ event: KeyEvent) -> Bool {
-    guard isShown, isOpen else { return false }
+    guard isShown, isOpen || entry.isEditing else { return false }
     if entry.isEditing { return entryKey(event) }
     guard ui.activeEditor == nil else { return false }
     let key = event.charactersIgnoringModifiers.lowercased()
     if event.keyCode == InputMap.escapeKeyCode {
-      if isPicking { isPicking = false } else if target != nil { pick(nil) } else if section != nil { show(nil) } else { close() }
+      if host.isPlayground() {
+        // Once the panel is closed, it's the page's: back to the grid.
+        guard section != nil else { return false }
+        show(nil)
+      } else if isPicking { isPicking = false } else if picked != nil { pick(nil) } else if section != nil { show(nil) } else { close() }
       return true
     }
     if key == "z", event.modifiers.contains(.command), event.modifiers.subtracting([.command, .shift]).isEmpty {
@@ -721,7 +792,7 @@ public final class Inspector {
   func advance(dtMs: Double) -> Bool {
     guard isShown else { return false }
     var moving = help.advance(dtMs: dtMs)
-    for value in [\Inspector.opening, \.panelIn, \.panelHeight, \.dragX, \.dragY] { moving = self[keyPath: value].advance(dtMs: dtMs) || moving }
+    for value in [\Inspector.opening, \.barLength, \.panelIn, \.panelHeight, \.dragX, \.dragY] { moving = self[keyPath: value].advance(dtMs: dtMs) || moving }
     return moving
   }
 }

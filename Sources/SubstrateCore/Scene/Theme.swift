@@ -1,7 +1,7 @@
 import ZeroKitCore
 import simd
 
-/// Colours from the web's `styles.css`. Ink is `oklch(30.92% 0 0)`. The ones the component browser
+/// Colours from the web's `styles.css`. Ink is `oklch(30.92% 0 0)`. The ones the inspector
 /// tunes read their token (`AppTokens.Palette`), so read them each time they're drawn: a `static let`
 /// made from one keeps the old colour.
 public enum Theme {

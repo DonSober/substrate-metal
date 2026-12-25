@@ -68,7 +68,7 @@ struct DocTableScene {
   /// False where nothing sorts, so the column names are no buttons.
   var sorts = true
 
-  /// What to draw: the whole table, or one of its headers on its own (in the component browser).
+  /// What to draw: the whole table, or one of its headers on its own (in the playground).
   enum Part { case table, sectionHeader, columnHeader }
 
   func draw(in ctx: RenderContext, _ part: Part) {

@@ -138,13 +138,13 @@ else
   fi
 fi
 
-# 6. The playground's views: a toggle brings pieces on to the canvas and never changes the panel.
+# 6. The playground: a thing of each kind opens by itself, and the inspector has its controls.
 if python3 tools/check-playground.py "$bin/Substrate" >"$logs/playground.log" 2>&1; then
   pass "playground"
 else
   fail "playground" playground
   head -10 "$logs/playground.log" | indent
-  hint "keep toggle state out of the view's panel sections. Everything: $logs/playground.log"
+  hint "what each kind of thing has is in Sources/SubstrateCore/Inspector/Inspector+Item.swift. Everything: $logs/playground.log"
 fi
 
 echo

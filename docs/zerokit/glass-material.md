@@ -218,28 +218,15 @@ launch with the tokens and motion presets). The pill falls back to today's butto
 `GlassMaterial` is `Codable` and gains `setFrost(_:)`, which re-resolves every frost-driven value
 (`liquidField(frost:)` now ends with it; zero diff on the app's scenes).
 
-The lab is the **Material** view in the component browser (third rail item), following the
-SolidJS playground's shell; the old glass lab on the second rail item is gone. Its stage:
+The lab is the playground's **Glass** category (third rail item): a preset by itself over a backdrop you can change (a color or a gradient,
+an image, text), on a panel, a pill, some buttons or a component that wears it, dragged about to see what it does to what's behind it. The
+inspector's bar has its stages as sections. See `docs/PLAYGROUND.md`.
 
-- any number of glass elements (Add house, Add pill, Remove), each a liquid field in its preset's
-  material, dragged anywhere on the stage, sized and rounded from the panel;
-- an editable backdrop: a solid colour or two-stop gradient (OKLCH, three directions), an image
-  from disk (Choose image…, scale, offset, opacity; redrawn into Display P3, at most 2048 px), and
-  text typed into the panel (size, weight, line height, ink colour) that wraps across the stage;
-- the material of the preset being edited, by stage (Refraction, Frost, Face, Edge bleed, Ring
-  shadow, Tint, Rim light, Bevel, with the light direction as an angle), plus a Frost macro that
-  calls `setFrost`. Save writes `glass-presets.json`, Copy puts it on the clipboard, Reset (or
-  Reset House/Pill) returns to the fallbacks.
-
-Known gaps: an image's corners are square where it meets the stage's rounded corners, and dropping a file on
-the stage isn't supported (Choose image… only). `tools/glass-baseline.py`'s `glass-lab` scene is
-now `glass-story`.
+Known gap: dropping a file on the backdrop isn't supported (Choose image… only).
 
 **Since December 22, 2026** presets are named values, not the two-case enum above, and own their drop
 shadows and merge distance; surfaces are assigned to them (`GlassSurface`), and a surface that morphs
 (the period select opening, the ⌘ Actions palette growing out of the selection bar) mixes the two presets.
-The Material view shows the app's components in place of loose glass elements. See
-`docs/PLAYGROUND.md`.
 
 *5b, done, on the untuned presets* (decided December 21, 2026: carry on with the app, tune later).
 `Chrome.glassFaces` draws in `GlassPreset.pill` (pager and toolbar too, unchanged since the fallback
@@ -311,11 +298,9 @@ Started December 21, 2026, after the period select moved onto the presets.
 
 **Done**
 
-- **Canvas zoom** (component browser, every story), 1x to 8x: pinch or ⌘-scroll about the pointer,
-  ⌘+ ⌘− ⌘0, or the control in the stage's corner; scroll or drag the bare backdrop to pan.
-  `StageZoom` over `RenderContext.withZoom`, which redraws at the larger scale. Glass keeps its
-  optics: refraction, rim and shadow are in points, and a blur moves up log2(zoom) mip levels
-  (`GlassBackdrop.zoomLod`; the pyramid grows from 6 to 9 levels while zoomed).
+- **Zoom** (`RenderContext.withZoom`) redraws at the larger scale. Glass keeps its optics: refraction, rim and shadow are in points,
+  and a blur moves up log2(zoom) mip levels (`GlassBackdrop.zoomLod`; the pyramid grows from 6 to 9 levels while zoomed). Nothing in
+  the app zooms now.
 - **Chromatic dispersion**: `innerRefraction.w`, the fraction by which blue bends further than green
   and red less (`glassRefract`). Three samples, skipped at 0. The pill starts at 0.06, the house at 0.
   The outer refraction (the rim's last point) doesn't disperse.
@@ -336,5 +321,5 @@ Started December 21, 2026, after the period select moved onto the presets.
 
 **Left**
 
-- **Tune `.house` and `.pill`** in the Material view, against the real components. On the light
+- **Tune `.house` and `.pill`** in the playground, against the real components. On the light
   canvas the house is nearly white, so the pill stands out from it only by its rim and shadow.

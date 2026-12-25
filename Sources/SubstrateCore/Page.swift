@@ -55,18 +55,18 @@ public final class Page {
   /// Every invoice: the seed's, and what's been done to them since. The menus hold them, as their
   /// actions change them.
   public var docs: [Doc] { menus.invoices.docs }
-  /// As the page opened: what the component browser's stories show.
+  /// As the page opened: what the playground's stories show.
   private let seed: [Doc]
   /// The list's groups for the current period and search.
   public private(set) var groups: [DocGroup] = []
   private let avatars = Avatars()
   /// The heat map in the hero.
   private let heatmap: Heatmap
-  /// The component browser. The platform layer hands it a clipboard and an image chooser before it's opened.
-  private lazy var browser: ComponentBrowser = makeBrowser()
+  /// The design system's parts, one at a time. The inspector tunes what it shows.
+  private lazy var playground = makePlayground()
   /// What the rail's items have opened so far. Those without a page of their own yet share the invoices.
   private var opened: [NavItem: any PanelPage] = [:]
-  /// Undo, for what the browser and the inspector tune.
+  /// Undo, for what the inspector tunes.
   private let history = TuningHistory()
   /// The circle in the corner, which changes anything on screen. Off until the host turns it on.
   public private(set) lazy var inspector = makeInspector()
@@ -558,13 +558,13 @@ public final class Page {
 
   private func make(_ item: NavItem) -> any PanelPage {
     switch item {
-    case .clients: browser
+    case .clients: playground
     case .designSystem: DesignSystem(ui: controls.ui) { [unowned self] in copyToClipboard?($0) }
     case .home, .inbox, .invoices, .payments, .bills, .products: InvoicesPage(self)
     }
   }
 
-  // MARK: The component browser
+  // MARK: The playground and the inspector
 
   /// Loads `motion-presets.json`, `component-tokens.json`, `glass-presets.json` and `styles.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
@@ -616,18 +616,26 @@ public final class Page {
 
   private func makeInspector() -> Inspector {
     Inspector(ui: controls.ui, history: history, host: Inspector.Host(
-      elements: { [unowned self] in open.elements }, regions: { [unowned self] in regions() }, story: { [unowned self] in browser.stories[$0] },
-      states: controls.states, names: { [unowned self] in browser.names }, copy: { [unowned self] in copyToClipboard?($0) },
-      isAway: { [unowned self] in state.activeNav == .clients }))
+      elements: { [unowned self] in open.elements }, regions: { [unowned self] in regions() }, story: { [unowned self] in playground.catalog.shelf[$0] },
+      states: controls.states, names: { [unowned self] in playground.catalog.names }, copy: { [unowned self] in copyToClipboard?($0) },
+      isPlayground: { [unowned self] in state.activeNav == .clients }, item: { [unowned self] in playground.item }, preview: { [unowned self] in playground.preview },
+      open: { [unowned self] id in
+        if state.activeNav != .clients { apply(.navigate(.clients)) }
+        playground.open(id)
+      }))
   }
 
-  private func makeBrowser() -> ComponentBrowser {
-    ComponentBrowser(StoryEnvironment(
+  private func makePlayground() -> Playground {
+    let playground = Playground(StoryEnvironment(
       docs: seed, days: days, avatars: avatars, measurer: measurer, appearance: appearance,
       reduceMotion: { [unowned self] in self.reduceMotion }, scale: { [unowned self] in self.backingScale },
       drawRows: { [unowned self] ctx, stage, state, controls in
         self.drawStoryRows(ctx, in: stage, state, controls: controls)
-      }, ui: controls.ui), history: history)
+      }, ui: controls.ui))
+    playground.onOpen = { [unowned self] in inspector.itemChanged() }
+    playground.inspector = { [unowned self] in inspector.room }
+    playground.changes = { [unowned self] in inspector.changed }
+    return playground
   }
 
   /// A story's rows: a table of `state.docs` drawn by the list's own scene, centred on the
@@ -675,38 +683,22 @@ public final class Page {
     return state.docs.indices.map { frame.row($0) }
   }
 
-  /// Puts text on the clipboard (the playground's Copy). Set by the platform layer.
-  public var copyToClipboard: ((String) -> Void)? {
-    get { browser.copy }
-    set { browser.copy = newValue }
-  }
+  /// Puts text on the clipboard. Set by the platform layer.
+  public var copyToClipboard: ((String) -> Void)?
 
-  /// Asks the user for an image file and calls back with it (the Material view's backdrop).
-  /// Set by the platform layer.
+  /// Asks the user for an image file and calls back with it, to put behind the playground's glass. Set by the platform layer.
   public var chooseImage: ((@escaping (URL) -> Void) -> Void)? {
-    get { browser.material.chooseImage }
-    set { browser.material.chooseImage = newValue }
+    get { playground.preview.glass.chooseImage }
+    set { playground.preview.glass.chooseImage = newValue }
   }
 
   /// Leaves out the panel's line pointing to H (it has been used before).
-  public func hideHelpHint() {
-    browser.help.hideHint()
-    inspector.help.hideHint()
-  }
+  public func hideHelpHint() { inspector.help.hideHint() }
 
   /// Called when H is first used. Set by the platform layer, which remembers it.
   public var onFirstHelp: (() -> Void)? {
-    get { browser.help.onFirstUse }
-    set {
-      browser.help.onFirstUse = { [unowned self] in
-        inspector.help.hideHint()
-        newValue?()
-      }
-      inspector.help.onFirstUse = { [unowned self] in
-        browser.help.hideHint()
-        newValue?()
-      }
-    }
+    get { inspector.help.onFirstUse }
+    set { inspector.help.onFirstUse = newValue }
   }
 
   // MARK: Heat map
