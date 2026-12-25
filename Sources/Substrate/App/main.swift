@@ -46,6 +46,7 @@ extension LaunchOptions {
   @MainActor
   func configure(_ page: Page) {
     page.bounces = bounces
+    page.inspector.isEnabled = inspector
     if let momentumFriction { page.momentumFriction = momentumFriction }
   }
 }
@@ -136,6 +137,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let helpUsed = "componentBrowser.helpUsed"
       if UserDefaults.standard.bool(forKey: helpUsed) { controller.page.hideHelpHint() }
       controller.page.onFirstHelp = { UserDefaults.standard.set(true, forKey: helpUsed) }
+      // Its circle, in the corner it was left in.
+      let corner = "inspector.corner", inspector = controller.page.inspector
+      inspector.isEnabled = true
+      if let last = UserDefaults.standard.string(forKey: corner).flatMap(Inspector.Corner.init) { inspector.corner = last }
+      inspector.onMove = { UserDefaults.standard.set($0.rawValue, forKey: corner) }
       controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
       // --click in the window: press each point once the first frames are up, as a pointer would.

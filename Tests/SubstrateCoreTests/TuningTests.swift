@@ -2,6 +2,7 @@ import Foundation
 import ZeroKitMotion
 import XCTest
 import ZeroKitCore
+import ZeroKitStyle
 @testable import SubstrateCore
 
 /// Guards what the playground would lose without a sound: a tuned value that undo doesn't put back,
@@ -10,6 +11,7 @@ import ZeroKitCore
 final class TuningTests: XCTestCase {
   private let token = AppTokens.all.first { $0.name == "docRow.height" }!
   private let preset = AppMotion.all[0]
+  private let style = DesignLook.navItem
   private var before: (tuning: Tuning, saved: Tuning)!
 
   override func setUp() async throws {
@@ -30,13 +32,16 @@ final class TuningTests: XCTestCase {
     try TokenLibrary.shared.load(JSONEncoder().encode(TokensFile(tokens: saved.tokens)))
     try MotionLibrary.shared.load(JSONEncoder().encode(MotionFile(presets: saved.motion)))
     try GlassPresetLibrary.shared.load(JSONEncoder().encode(saved.glass))
+    StyleLibrary.shared.restore(saved.styles)
+    XCTAssertEqual(try StyleFile.load(StyleLibrary.shared.encoded()), [])
   }
 
-  /// One change to a value in each of the three libraries. Returns the new preset's id.
+  /// One change to a value in each of the four libraries. Returns the new preset's id.
   @discardableResult
   private func tune() throws -> String {
     TokenLibrary.shared.set(token.fallback + 4, for: token)
     MotionLibrary.shared.set(.spring(visualDuration: 0.5, bounce: 0.3), for: preset)
+    StyleLibrary.shared.set(.size(31), .radius, in: .hover, of: style)
     let glass = GlassPresetLibrary.shared
     glass.update("house") {
       $0.material.tint.w = 0.7
@@ -82,6 +87,7 @@ final class TuningTests: XCTestCase {
     Tuning.saved.apply()
     XCTAssertEqual(token.value, token.fallback)
     XCTAssertEqual(GlassPresetLibrary.shared.presetID(for: .menuPanel), GlassSurface.menuPanel.defaultPreset)
+    XCTAssertNotEqual(style.value(.radius, in: .hover), .size(31))
     tuned.apply()
 
     XCTAssertEqual(Tuning.current, tuned)
@@ -136,6 +142,19 @@ final class TuningTests: XCTestCase {
     TokenLibrary.shared.set(0.3, for: rest)
     XCTAssertEqual(style.settled(.edge, in: .hover).value, 0.3)
     XCTAssertEqual(style.settled(.edge, in: .pressed).from, .rest)
+  }
+
+  /// What the inspector saves for a style is what the next launch reads.
+  func testASavedStyleLoadsAsItWas() throws {
+    try tune()
+    let file = temporaryFile()
+    try StyleLibrary.shared.save(to: file)
+    let saved = StyleLibrary.shared.changes
+    XCTAssertEqual(StyleLibrary.shared.saved, saved)
+    StyleLibrary.shared.restore([:])
+    XCTAssertEqual(try StyleFile.load(Data(contentsOf: file)), [])
+    XCTAssertEqual(StyleLibrary.shared.changes, saved)
+    XCTAssertEqual(style.value(.radius, in: .hover), .size(31))
   }
 
   private func temporaryFile() -> URL {

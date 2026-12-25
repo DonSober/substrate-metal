@@ -250,6 +250,7 @@ struct TableMotion {
                               days: content.days, avatars: content.avatars, hover: hover, rowStates: states,
                               header: header ?? HeaderMotion(), morphs: rows, labelMorph: label, clip: clip)
     scene.controls = controls
+    scene.heldRows = controls?.states.held[AppTokens.States.row.id]
     guard let fold else {
       scene.draw(in: ctx, part)
       return

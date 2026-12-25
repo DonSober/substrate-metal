@@ -3,7 +3,7 @@ import Foundation
 import ZeroKitCore
 
 // A port of DialKit's panel and controls (dialkit 3.0.1, MIT, https://github.com/joshpuckett/dialkit),
-// drawn with ZeroKit. Values from its `styles.css` (light theme), measured against the SolidJS
+// drawn with ZeroKit. Values from its `styles.css`, measured against the SolidJS
 // playground at 1440 × 900.
 
 /// DialKit's tokens. Points.
@@ -19,20 +19,53 @@ enum DialStyle {
   static let titleHeight: CGFloat = 40
   static let folderHeight: CGFloat = 36
 
-  static let glass = SIMD4<Float>(1, 1, 1, 1)
-  static let border = SIMD4<Float>(0, 0, 0, 0.1)
-  static let borderHover = SIMD4<Float>(0, 0, 0, 0.18)
-  static let surface = SIMD4<Float>(0, 0, 0, 0.075)
-  static let surfaceHover = SIMD4<Float>(0, 0, 0, 0.1)
-  static let surfaceActive = SIMD4<Float>(0, 0, 0, 0.12)
-  static let textPrimary = SIMD4<Float>(0, 0, 0, 0.9)
-  static let textLabel = SIMD4<Float>(0, 0, 0, 0.6)
-  static let textSecondary = SIMD4<Float>(0, 0, 0, 0.5)
-  static let textTertiary = SIMD4<Float>(0, 0, 0, 0.32)
-  static let folderTitle = SIMD4<Float>(0, 0, 0, 0.65)
-  /// `#267aff`: the focused value and the path ink.
-  static let focus = DisplayColor.srgb(0x26 / 255.0, 0x7a / 255.0, 1)
-  static let shadow = SIMD4<Float>(0, 0, 0, 0.08)
+  /// The colours a panel is drawn in now. DialKit has a light set and a dark one.
+  @MainActor private(set) static var colors = Colors.light
+
+  /// Draws `body`'s panels in another set.
+  @MainActor static func wearing(_ colors: Colors, _ body: () -> Void) {
+    let outer = Self.colors
+    Self.colors = colors
+    defer { Self.colors = outer }
+    body()
+  }
+
+  struct Colors {
+    var glass: SIMD4<Float>, border: SIMD4<Float>, borderHover: SIMD4<Float>
+    var surface: SIMD4<Float>, surfaceHover: SIMD4<Float>, surfaceActive: SIMD4<Float>
+    var textPrimary: SIMD4<Float>, textLabel: SIMD4<Float>, textSecondary: SIMD4<Float>, textTertiary: SIMD4<Float>, folderTitle: SIMD4<Float>
+    /// The focused value and the path ink.
+    var focus: SIMD4<Float>
+    var shadow: SIMD4<Float>
+    /// The pill under a chosen segment.
+    var chosen: SIMD4<Float>
+
+    static let light = Colors(
+      glass: ink(1, 1), border: ink(0, 0.1), borderHover: ink(0, 0.18), surface: ink(0, 0.075), surfaceHover: ink(0, 0.1), surfaceActive: ink(0, 0.12),
+      textPrimary: ink(0, 0.9), textLabel: ink(0, 0.6), textSecondary: ink(0, 0.5), textTertiary: ink(0, 0.32), folderTitle: ink(0, 0.65),
+      focus: DisplayColor.srgb(0x26 / 255.0, 0x7a / 255.0, 1), shadow: ink(0, 0.08), chosen: ink(1, 1))
+    static let dark = Colors(
+      glass: SIMD4(0x20 / 255.0, 0x20 / 255.0, 0x21 / 255.0, 1), border: ink(1, 0.106), borderHover: ink(1, 0.2), surface: ink(1, 0.055),
+      surfaceHover: ink(1, 0.1), surfaceActive: ink(1, 0.11), textPrimary: ink(0.97, 1), textLabel: ink(1, 0.7), textSecondary: ink(1, 0.55),
+      textTertiary: ink(1, 0.4), folderTitle: ink(1, 0.7), focus: DisplayColor.srgb(0x7a / 255.0, 0xb0 / 255.0, 1), shadow: ink(0, 0.4), chosen: ink(1, 0.14))
+
+    private static func ink(_ level: Float, _ alpha: Float) -> SIMD4<Float> { SIMD4(level, level, level, alpha) }
+  }
+
+  @MainActor static var glass: SIMD4<Float> { colors.glass }
+  @MainActor static var border: SIMD4<Float> { colors.border }
+  @MainActor static var borderHover: SIMD4<Float> { colors.borderHover }
+  @MainActor static var surface: SIMD4<Float> { colors.surface }
+  @MainActor static var surfaceHover: SIMD4<Float> { colors.surfaceHover }
+  @MainActor static var surfaceActive: SIMD4<Float> { colors.surfaceActive }
+  @MainActor static var textPrimary: SIMD4<Float> { colors.textPrimary }
+  @MainActor static var textLabel: SIMD4<Float> { colors.textLabel }
+  @MainActor static var textSecondary: SIMD4<Float> { colors.textSecondary }
+  @MainActor static var textTertiary: SIMD4<Float> { colors.textTertiary }
+  @MainActor static var folderTitle: SIMD4<Float> { colors.folderTitle }
+  @MainActor static var focus: SIMD4<Float> { colors.focus }
+  @MainActor static var shadow: SIMD4<Float> { colors.shadow }
+  @MainActor static var chosen: SIMD4<Float> { colors.chosen }
 
   /// The `drawText` top that centres an SF line's capitals on `y` (SF Pro: ascender 0.952 em,
   /// cap height 0.705 em), the baseline on a device pixel.
@@ -79,8 +112,8 @@ struct DialHit {
 final class DialBuilder {
   let ctx: RenderContext
   /// The column rows fill (the panel's inside).
-  let x: CGFloat
-  let width: CGFloat
+  private(set) var x: CGFloat
+  private(set) var width: CGFloat
   /// The next row's top.
   private(set) var y: CGFloat
   /// The visible part of the panel; rows outside it draw nothing and can't be pressed.
@@ -124,6 +157,18 @@ final class DialBuilder {
   }
 
   func space(_ h: CGFloat) { y += h }
+
+  /// Two controls side by side, each half as wide.
+  func pair(_ first: () -> Void, _ second: () -> Void) {
+    let (outerX, outerWidth, top) = (x, width, y)
+    width = ((outerWidth - DialStyle.gap) / 2).rounded(.down)
+    first()
+    let bottom = y
+    y = top
+    x = outerX + outerWidth - width
+    second()
+    (x, width, y) = (outerX, outerWidth, max(y, bottom))
+  }
 
   /// What the pointer can find in the panel: for hover, and for what's typed into or dragged raw.
   private func register(_ id: String, _ rect: CGRect, _ kind: DialHit.Kind, shown: String = "",
@@ -296,7 +341,7 @@ final class DialBuilder {
       let sid = "\(id).\(i)"
       if isVisible(row) {
         if i == selected {
-          ctx.addRect(rect.insetBy(dx: 0, dy: 0), radiusPt: 6, fill: DialStyle.glass, border: DialStyle.border,
+          ctx.addRect(rect, radiusPt: 6, fill: DialStyle.chosen, border: DialStyle.border,
                       borderWidthPt: 0.5, clipPt: clip)
         } else if hovered == sid {
           ctx.addRect(rect, radiusPt: 6, fill: DialStyle.surface, clipPt: clip)
@@ -349,7 +394,7 @@ final class DialBuilder {
                       fill: press ? DialStyle.surfaceActive : hover ? DialStyle.surfaceHover : DialStyle.surface,
                       clipPt: clip)
         case .primary:
-          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: SIMD4(0, 0, 0, press ? 0.75 : hover ? 0.82 : 0.9),
+          ctx.addRect(rect, radiusPt: DialStyle.radius, fill: DialStyle.textPrimary, opacity: press ? 0.83 : hover ? 0.91 : 1,
                       clipPt: clip)
         case .disabled:
           ctx.addRect(rect, radiusPt: DialStyle.radius, fill: DialStyle.surface, opacity: 0.5, clipPt: clip)
@@ -480,6 +525,106 @@ final class DialBuilder {
       text(s, x: x + 8, midY: row.midY, size: 12, role: .systemSemibold, color: DialStyle.textTertiary)
     }
     y = row.maxY + 2
+  }
+
+  // MARK: Colours
+
+  /// Little squares to pick a colour from, in rows. One with no colour is None.
+  func swatches(_ id: String, _ items: [(id: String, label: String, color: SIMD4<Float>?)], selected: String?) {
+    let size: CGFloat = 22, columns = 10, step = (width - size) / CGFloat(columns - 1), top = y
+    for (i, item) in items.enumerated() {
+      let chip = CGRect(x: (x + CGFloat(i % columns) * step).rounded(), y: top + CGFloat(i / columns) * (size + 6), width: size, height: size)
+      let itemID = "\(id).\(item.id)", isPicked = item.id == selected
+      if isVisible(chip) {
+        ctx.addRect(chip, radiusPt: 6, fill: DialStyle.glass, clipPt: clip)
+        ctx.addRect(chip, radiusPt: 6, fill: item.color ?? DialStyle.surface, border: DialStyle.borderHover, borderWidthPt: 0.5, clipPt: clip)
+        if item.color == nil {
+          _ = ctx.drawSymbol("nosign", centerXPt: Float(chip.midX), centerYPt: Float(chip.midY), pointSize: 11, role: .medium, color: DialStyle.textSecondary, clipPt: clip)
+        }
+        if isPicked || hovered == itemID {
+          ctx.addRect(chip.insetBy(dx: -2, dy: -2), radiusPt: 8, fill: .zero, border: isPicked ? DialStyle.focus : DialStyle.borderHover, borderWidthPt: 1.5, clipPt: clip)
+        }
+      }
+      explain(itemID, chip)
+      register(itemID, chip, .button)
+      if isVisible(chip) { panel.button(ctx, itemID, label: item.label, selected: isPicked, frame: chip, clip: clip, radius: 6) }
+      y = chip.maxY + DialStyle.gap + 2
+    }
+  }
+
+  /// A field of one hue: more vivid to the right, lighter to the top. Its handle is dragged both ways, as a bezier's is.
+  func colorField(_ id: String, _ label: String, l: Double, c: Double, h: Double, chroma: Double, height: CGFloat = 120) {
+    let box = CGRect(x: x, y: y, width: width, height: height)
+    explain(id, box)
+    if isVisible(box) {
+      let columns = 24, rows = 8
+      let colors = Self.field(hue: h, chroma: chroma, columns: columns, rows: rows), radius = DialStyle.radius
+      func edge(_ i: Int, _ n: Int, _ from: CGFloat, _ length: CGFloat) -> CGFloat { ((from + length * CGFloat(i) / CGFloat(n)) * scale).rounded() / scale }
+      for column in 0..<columns {
+        for row in 0..<rows {
+          let left = edge(column, columns, box.minX, box.width), top = edge(row, rows, box.minY, box.height)
+          let cell = CGRect(x: left, y: top, width: edge(column + 1, columns, box.minX, box.width) - left, height: edge(row + 1, rows, box.minY, box.height) - top)
+          let corners = SIMD4<Float>(column == 0 && row == 0 ? radius : 0, column == columns - 1 && row == 0 ? radius : 0,
+                                     column == columns - 1 && row == rows - 1 ? radius : 0, column == 0 && row == rows - 1 ? radius : 0)
+          ctx.addRect(cell, fill: colors[column * (rows + 1) + row], fillBottom: colors[column * (rows + 1) + row + 1], clipPt: clip,
+                      cornerRadiiPt: corners == .zero ? nil : corners)
+        }
+      }
+      ctx.addRect(box, radiusPt: radius, fill: .zero, border: DialStyle.border, borderWidthPt: 1, clipPt: clip)
+      let at = CGPoint(x: box.minX + box.width * CGFloat(min(1, c / chroma)), y: box.minY + box.height * CGFloat(1 - max(0, min(1, l))))
+      ctx.withClip(clip) {
+        ctx.addDot(at, radiusPt: 7, color: DisplayColor.oklch(l, c, h), border: SIMD4(1, 1, 1, 1), borderWidthPt: 2)
+        ctx.addDot(at, radiusPt: 8, color: .zero, border: SIMD4(0, 0, 0, 0.35), borderWidthPt: 1)
+      }
+    }
+    register(id, box, .handle(1, unit: box))
+    if isVisible(box) {
+      ctx.registerHit(HitRegion(id: id, rectPt: box, clipRectPt: clip, zOrder: 10, role: .slider, label: label,
+                                value: String(format: "Lightness %.2f, chroma %.3f", l, c), help: help(id)))
+    }
+    y = box.maxY + DialStyle.gap
+  }
+
+  /// The last field's colours, a column at a time. Finding the nearest one a display can show takes a while.
+  private static var field: (hue: Double, colors: [SIMD4<Float>])?
+  private static func field(hue: Double, chroma: Double, columns: Int, rows: Int) -> [SIMD4<Float>] {
+    if let field, field.hue == hue { return field.colors }
+    let colors = (0..<columns).flatMap { column in
+      (0...rows).map { row in
+        DisplayColor.oklch(1 - Double(row) / Double(rows), chroma * (Double(column) + 0.5) / Double(columns), hue)
+      }
+    }
+    field = (hue, colors)
+    return colors
+  }
+
+  /// A thin strip of colours along the foot of the slider just drawn: what each end of it means.
+  func strip(_ colors: [SIMD4<Float>]) {
+    let row = CGRect(x: x + 10, y: y - DialStyle.gap - 5, width: width - 20, height: 2)
+    guard isVisible(row), colors.count > 1 else { return }
+    let step = row.width / CGFloat(colors.count - 1)
+    for i in 0..<(colors.count - 1) {
+      ctx.addRect(CGRect(x: row.minX + CGFloat(i) * step, y: row.minY, width: step + 0.5, height: row.height), fill: colors[i], fillBottom: colors[i + 1],
+                  gradientAxis: 1, clipPt: clip)
+    }
+  }
+
+  /// One change: what it's of, its value before and after, and a button that puts it back.
+  func change(_ id: String, _ title: String, _ from: String, _ to: String) {
+    let row = CGRect(x: x, y: y, width: width, height: 46)
+    let button = CGRect(x: row.maxX - 32, y: row.midY - 13, width: 26, height: 26), isHover = hovered == id
+    if isVisible(row) {
+      ctx.addRect(row, radiusPt: DialStyle.radius, fill: DialStyle.surface, clipPt: clip)
+      text(title, x: row.minX + 10, midY: row.minY + 15, size: 12, color: DialStyle.textPrimary, maxWidth: row.width - 50)
+      text("\(from) → \(to)", x: row.minX + 10, midY: row.minY + 31, size: 12, color: DialStyle.textSecondary, maxWidth: row.width - 50)
+      if isHover { ctx.addRect(button, radiusPt: 6, fill: DialStyle.surfaceHover, clipPt: clip) }
+      _ = ctx.drawSymbol("arrow.uturn.backward", centerXPt: Float(button.midX), centerYPt: Float(button.midY), pointSize: 10, role: .semibold,
+                         color: isHover ? DialStyle.textPrimary : DialStyle.textSecondary, clipPt: clip)
+    }
+    explain(id, button)
+    register(id, button, .button)
+    if isVisible(button) { panel.button(ctx, id, label: "Put back \(title)", frame: button, clip: clip, radius: 6) }
+    y = row.maxY + DialStyle.gap
   }
 
   // MARK: Curves

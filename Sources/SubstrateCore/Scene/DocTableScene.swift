@@ -63,6 +63,8 @@ struct DocTableScene {
   /// The panel's content box: nothing draws outside it.
   let clip: CGRect
   var controls: PageControls?
+  /// What every row is kept in: a state held in the inspector.
+  var heldRows: PartPhase?
   /// False where nothing sorts, so the column names are no buttons.
   var sorts = true
 
@@ -93,8 +95,12 @@ struct DocTableScene {
     let rows = frame.card.intersection(clip)
     // The card cuts the rows off at its top (pinned) and its foot (a batch coming or going).
     ctx.withClip(frame.card) {
-      drawSelectionFills(ctx)
-      drawHoverFill(ctx)
+      if let heldRows {
+        drawHeldRows(ctx, heldRows)
+      } else {
+        drawSelectionFills(ctx)
+        drawHoverFill(ctx)
+      }
       for (i, doc) in docs.enumerated() {
         let row = frame.row(i)
         guard row.maxY > rows.minY, row.minY < rows.maxY else { continue }
@@ -346,12 +352,22 @@ struct DocTableScene {
     CGRect(x: row.maxX - M.moreIconRight - M.moreButton, y: row.midY - M.moreButton / 2, width: M.moreButton, height: M.moreButton)
   }
 
+  private func drawHeldRows(_ ctx: RenderContext, _ phase: PartPhase) {
+    for i in docs.indices {
+      if phase == .hover { drawHoverFill(ctx, frame.row(i), 1) }
+      if phase == .on { drawSelectionFill(ctx, frame.row(i)) }
+    }
+  }
+
   /// `.doc-row-hover`: one fill per table, behind the rows, gliding to the hovered row.
   private func drawHoverFill(_ ctx: RenderContext) {
     let alpha = hover.fillAlpha
     guard alpha > 0, !docs.isEmpty else { return }
     let first = frame.row(0)
-    let rect = first.offsetBy(dx: 0, dy: hover.fillOffset)
+    drawHoverFill(ctx, first.offsetBy(dx: 0, dy: hover.fillOffset), alpha)
+  }
+
+  private func drawHoverFill(_ ctx: RenderContext, _ rect: CGRect, _ alpha: Float) {
     ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.rowHover, opacity: alpha, clipPt: clip)
     ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: .zero, border: Theme.rowHoverEdge,
                 borderWidthPt: Theme.hairlineWidth, opacity: alpha, clipPt: clip)
@@ -362,10 +378,13 @@ struct DocTableScene {
     guard !docs.isEmpty else { return }
     let first = frame.row(0)
     for fill in rowStates.fills {
-      let rect = CGRect(x: first.minX, y: first.minY + fill.y, width: first.width, height: fill.height)
-      ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.selectedTint, clipPt: clip)
-      Chrome.wash(ctx, rect, radius: M.rowRadius, AppTokens.States.row.look(PartState(isOn: true)), clip: clip)
+      drawSelectionFill(ctx, CGRect(x: first.minX, y: first.minY + fill.y, width: first.width, height: fill.height))
     }
+  }
+
+  private func drawSelectionFill(_ ctx: RenderContext, _ rect: CGRect) {
+    ctx.addRect(rect, radiusPt: Float(M.rowRadius), fill: Theme.selectedTint, clipPt: clip)
+    Chrome.wash(ctx, rect, radius: M.rowRadius, AppTokens.States.row.look(PartState(isOn: true)), clip: clip)
   }
 
   /// `.card-check` in the lead track, right-aligned 2 pt from its end: shown on hover and while

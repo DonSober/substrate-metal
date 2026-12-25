@@ -17,7 +17,7 @@ final class StoryOwnershipTests: XCTestCase {
       docs: [], days: Days(now: Date(timeIntervalSince1970: 0)), avatars: Avatars(), measurer: Measurer(),
       appearance: Appearance(), reduceMotion: { false }, scale: { 2 }, drawRows: { _, _, _, _ in [] },
       ui: ZeroKitRenderer())
-    return Array(ComponentBrowser(env).stories.values)
+    return Array(ComponentBrowser(env, history: TuningHistory()).stories.values)
   }
 
   func testEverySizeIsTunedInOneStory() {

@@ -1,4 +1,5 @@
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 
 /// What fills the panel for an item in the rail. A new one is a class with a `draw`, and a line in `Page.make`.
@@ -13,6 +14,8 @@ import ZeroKitCore
   func tokensChanged()
   /// Another page is opening.
   func leave()
+  /// What draws it, if it's a kit: the inspector picks from its elements.
+  var elements: Kit? { get }
 
   /// Takes every press on it, VoiceOver's too, before what's under the press can act on it.
   var takesEveryPress: Bool { get }
@@ -53,6 +56,7 @@ extension PanelPage {
   public func advance(dtMs: Double) -> Bool { false }
   public func tokensChanged() {}
   public func leave() {}
+  public var elements: Kit? { nil }
   public var takesEveryPress: Bool { false }
   public func pointerMoved(to point: CGPoint?) -> Bool { false }
   public func pressBeforeParts(at point: CGPoint, modifiers: KeyModifiers) -> Bool { false }

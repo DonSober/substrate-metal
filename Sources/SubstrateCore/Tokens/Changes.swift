@@ -1,6 +1,8 @@
 import Foundation
 import ZeroKitMotion
+import ZeroKitComponents
 import ZeroKitCore
+import ZeroKitStyle
 
 /// One value that differs between two tunings: what the list at Save shows, and how to put it back.
 @MainActor
@@ -31,11 +33,11 @@ struct Change {
 
   /// Everything that differs from `old` to `new`. `names`: what each token is called, by its name.
   static func between(_ old: Tuning, _ new: Tuning, names: [String: String]) -> [Change] {
-    tokens(old, new, names) + uses(old, new) + motion(old, new) + glass(old, new)
+    tokens(old, new, names) + uses(old, new) + motion(old, new) + glass(old, new) + styles(old, new)
   }
 
   private static func tokens(_ old: Tuning, _ new: Tuning, _ names: [String: String]) -> [Change] {
-    AppTokens.all.compactMap { token in
+    AppTokens.saved.compactMap { token in
       let name = token.name
       guard old.tokens[name] != new.tokens[name] else { return nil }
       return Change(id: "token.\(name)", title: names[name] ?? name,
@@ -66,6 +68,48 @@ struct Change {
       return Change(id: "motion.\(name)", title: preset.map { "\($0.group) · \($0.label)" } ?? name,
                     from: value(old), to: value(new)) { $0.motion[name] = $1.motion[name] }
     }
+  }
+
+  // MARK: Styles
+
+  /// The change of one property of a named style, whether or not there is one.
+  static func id(_ property: StyleProperty, in states: Style.States = [], of style: String) -> String {
+    ["style", style, states.name, property.rawValue].joined(separator: "/")
+  }
+
+  @MainActor private static func styles(_ old: Tuning, _ new: Tuning) -> [Change] {
+    Set(old.styles.keys).union(new.styles.keys).sorted().flatMap { name in
+      let a = old.styles[name] ?? [:], b = new.styles[name] ?? [:]
+      let fields = Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }
+      let style = StyleLibrary.shared.style(named: name)
+      let changes = fields.map { @MainActor field -> Change in
+        @MainActor func text(_ value: StyleValue?) -> String {
+          let value = value ?? style?.written(field.property, in: field.states)
+          return value?.summary ?? "Not set"
+        }
+        var title: [String] = [Self.title(ofStyle: name)]
+        if !field.states.isEmpty { title.append(field.states.title) }
+        title.append(field.property.label)
+        return Change(id: id(field.property, in: field.states, of: name), title: title.joined(separator: " · "), from: text(a[field]),
+                      to: text(b[field])) { target, source in
+          target.styles[name, default: [:]][field] = source.styles[name]?[field]
+          if target.styles[name]?.isEmpty == true { target.styles[name] = nil }
+        }
+      }
+      return changes.sorted { $0.id < $1.id }
+    }
+  }
+
+  /// "DesignLook.navItem" as "Nav item".
+  static func title(ofStyle name: String) -> String {
+    let short = name.split(separator: ".").last.map(String.init) ?? name
+    let isKits = short.hasPrefix("kit") && short.dropFirst(3).first?.isUppercase == true
+    var words = ""
+    for letter in isKits ? short.dropFirst(3) : short[...] {
+      if letter.isUppercase, !words.isEmpty { words += " " }
+      words += letter.lowercased()
+    }
+    return words.prefix(1).uppercased() + words.dropFirst()
   }
 
   // MARK: Glass
@@ -186,7 +230,7 @@ extension Tuning {
     let now = current, file = saved
     var written: [String] = []
     if now.tokens != file.tokens || now.uses != file.uses {
-      try TokenLibrary.shared.save(AppTokens.all, to: AppTokens.file.url)
+      try TokenLibrary.shared.save(AppTokens.saved, to: AppTokens.file.url)
       written.append("component-tokens.json")
     }
     if now.motion != file.motion {
@@ -197,6 +241,28 @@ extension Tuning {
       try GlassPresetLibrary.shared.save()
       written.append("glass-presets.json")
     }
+    if now.styles != file.styles {
+      try StyleLibrary.shared.save(to: StyleFile.url)
+      written.append("styles.json")
+    }
     return written
+  }
+}
+
+/// Where what's been changed in named styles is kept: `Resources/styles.json`.
+enum StyleFile {
+  static let url = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Resources/styles.json"))
+
+  /// The checked-in file, else the one built in. A style or a token that's gone since is left out.
+  @MainActor static func load() {
+    let found = FileManager.default.fileExists(atPath: url.path) ? url : Bundle.module.url(forResource: "styles", withExtension: "json")
+    guard let found, let data = try? Data(contentsOf: found) else { return }
+    _ = try? load(data)
+  }
+
+  /// Returns what it couldn't use.
+  @MainActor static func load(_ data: Data) throws -> [String] {
+    try StyleLibrary.shared.load(data, tokens: .init(sizes: AppTokens.saved, colors: AppTokens.namedColors, texts: AppTokens.Text.all + KitTokens.texts))
   }
 }

@@ -18,9 +18,9 @@ final class DialEntry {
   private(set) var rect: CGRect = .zero
   /// Focus left the field while it was still being typed in.
   var left: () -> Void = {}
-  private let ui: ZeroKitRenderer
+  private let ui: ZeroKitRenderer, fieldID: String
   private lazy var field = FieldControl(
-    ui: ui, id: "cb.value", label: "Value",
+    ui: ui, id: fieldID, label: "Value",
     text: Control(get: { [unowned self] in text }, set: { [unowned self] new, _ in text = new }),
     isFocused: { [unowned self] in isEditing },
     focusChanged: { [unowned self] focused in if !focused, isEditing { left() } })
@@ -28,7 +28,8 @@ final class DialEntry {
   private var isPercent = false
   private var original = ""
 
-  init(ui: ZeroKitRenderer) { self.ui = ui }
+  /// `id`: its field's, one for each panel that has one.
+  init(ui: ZeroKitRenderer, id: String = "cb.value") { (self.ui, fieldID) = (ui, id) }
 
   var isEditing: Bool { id != nil }
 

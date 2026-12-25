@@ -26,7 +26,7 @@ final class SetupTests: XCTestCase {
       docs: [], days: Days(now: Date(timeIntervalSince1970: 0)), avatars: Avatars(), measurer: Measurer(),
       appearance: Appearance(), reduceMotion: { false }, scale: { 2 }, drawRows: { _, _, _, _ in [] },
       ui: ZeroKitRenderer())
-    let stories = ComponentBrowser(env).stories
+    let stories = ComponentBrowser(env, history: TuningHistory()).stories
     let library = SetupLibrary(url: checkedIn)
     XCTAssertNil(library.failure)
     for (id, setups) in library.views {

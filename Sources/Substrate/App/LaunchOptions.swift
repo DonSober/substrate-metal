@@ -14,6 +14,7 @@ import SubstrateCore
 ///     the first point, lets the page settle, then moves it to the last, and --at counts from that
 ///     add --click 374,643:374,695 to then click each point in turn (settling between); --at
 ///     counts from the last click
+///     add --inspector to have the inspector's circle in the corner, as the window does
 ///     swift run Substrate --agent-inspect [--actions '<json>'] [--screenshot x.png] [--assert-invariants]
 ///     prints hit regions, the accessibility tree, metrics and invariant checks as JSON (see
 ///     AgentInspect.swift); takes the snapshot options above
@@ -65,6 +66,8 @@ struct LaunchOptions {
   var after: [CGPoint] = []
   /// Keys typed into the search after the pointer moves, settling between ("<" is Backspace).
   var typed = ""
+  /// The inspector's circle, which the window always has.
+  var inspector = false
 
   /// Headless runs (snapshots, `--agent-inspect`) use the reference clock so they compare with the
   /// web and with each other; the window uses today.
@@ -103,6 +106,8 @@ struct LaunchOptions {
         let text = try value(for: flag)
         guard let y = Double(text) else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
+      case "--inspector":
+        inspector = true
       case "--bounce":
         bounces = true
       case "--friction":

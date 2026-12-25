@@ -63,6 +63,8 @@ library.reset(chip)
 - A style made `with` a change follows the one it's made from: give `chip` other corners and `bigChip` has them too.
 - `changes` is all of it, and `restore` puts an earlier one back, for undo. `encoded` and `load` are the file, which holds only what's been
   changed. `load` gives back what it couldn't use, like a token that's gone.
+- `saved` is what the file has, and `save(to:)` writes it, so `changes != saved` says there's something to save. `style.written(property)` is what the
+  code says, whatever has been changed. `StyleValue`s compare as they'd be saved.
 - `glass`, `background` and `wash` are code, so they aren't properties. `tunedStates` has tokens of its own.
 
 ## A whole example

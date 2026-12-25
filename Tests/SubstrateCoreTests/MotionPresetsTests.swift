@@ -43,7 +43,7 @@ final class ComponentTokensTests: XCTestCase {
   func testCheckedInFileNamesRealTokens() throws {
     let data = try Data(contentsOf: AppTokens.file.url)
     try TokenLibrary().load(data)
-    let names = Set(AppTokens.all.map(\.name))
+    let names = Set(AppTokens.saved.map(\.name))
     let file = try JSONSerialization.jsonObject(with: data) as? [String: Any]
     for key in (file?["tokens"] as? [String: Any] ?? [:]).keys {
       XCTAssertTrue(names.contains(key), "\(key) is saved but no token reads it")

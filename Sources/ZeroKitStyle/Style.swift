@@ -151,6 +151,13 @@ public struct Style: Sendable {
 
   /// What it's made of now. Read what you need from it: a whole copy costs more than drawing one.
   @MainActor public var draft: Draft { _read { yield now.draft } }
+  /// What its code sets a property to, whatever the library has changed in it. What it's made from counts as it is now.
+  @MainActor public func written(_ property: StyleProperty, in states: States = []) -> StyleValue? {
+    var draft = values.base?.draft ?? Draft()
+    values.make(&draft)
+    return draft.value(property, in: states)
+  }
+
   /// Its file and the name it was given: `DesignLook.card`. Nil: it was given none, so nothing can change it by name.
   public var name: String? { values.name }
   /// The style it was made from, `with` a change. It follows that one.

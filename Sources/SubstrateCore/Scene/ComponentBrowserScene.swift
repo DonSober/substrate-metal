@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ZeroKitMotion
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUIAdapter
 
@@ -21,7 +22,7 @@ final class ComponentBrowser: PanelPage {
   /// The slider value being typed, in any story's panel.
   private let entry: DialEntry
   private let ui: ZeroKitRenderer
-  private let history = TuningHistory()
+  private let history: TuningHistory
   private let settings = StageSettings()
   /// The sidebar's search field.
   private let find: StoryFind
@@ -79,7 +80,8 @@ final class ComponentBrowser: PanelPage {
   private var lastArea: CGRect = .zero
   private let systemReducesMotion: () -> Bool
 
-  init(_ env: StoryEnvironment) {
+  init(_ env: StoryEnvironment, history: TuningHistory) {
+    self.history = history
     help = DialHelp()
     ui = env.ui
     entry = DialEntry(ui: env.ui)
@@ -239,7 +241,7 @@ final class ComponentBrowser: PanelPage {
   /// Finds what there is to save, when a value or a file has changed. While S is held
   /// they stay as they were: the app is only showing the saved values.
   private func findUnsaved() {
-    let revisions = [TokenLibrary.shared.revision, MotionLibrary.shared.revision, GlassPresetLibrary.shared.revision]
+    let revisions = [TokenLibrary.shared.revision, MotionLibrary.shared.revision, GlassPresetLibrary.shared.revision, StyleLibrary.revision]
     guard tuned == nil, revisions != unsavedRevisions else { return }
     unsavedRevisions = revisions
     unsaved = Set(stories.filter { $0.value.hasUnsaved }.keys)
@@ -247,7 +249,7 @@ final class ComponentBrowser: PanelPage {
   }
 
   /// What each token is called in the list of changes, by its name.
-  private lazy var names: [String: String] = {
+  private(set) lazy var names: [String: String] = {
     var names: [String: String] = [:]
     for story in stories.values {
       for token in story.tokens { names[token.name] = "\(story.info.name) · \(token.label)" }
@@ -259,8 +261,12 @@ final class ComponentBrowser: PanelPage {
       for part in color.parts { names[part.name] = "\(color.label) · \(part.label)" }
     }
     for strength in AppTokens.strengths { names[strength.name] = "\(strength.label) · Strength" }
-    for style in AppTokens.Text.all {
+    for style in AppTokens.Text.all + KitTokens.texts {
       for part in style.parts { names[part.name] = "\(style.label) · \(part.label)" }
+    }
+    for token in KitTokens.sizes { names[token.name] = "Kit · \(token.label)" }
+    for style in KitTokens.States.all {
+      for token in style.tokens { names[token.name] = "Kit · \(style.title(of: token))" }
     }
     return names
   }()

@@ -4,6 +4,21 @@ The component browser (Clients in the rail) shows each component on its own, dra
 code, with its design values and transitions tunable. Reference: the SolidJS playground
 (`~/App Development/Solid/Substrate/playground`), whose stories are the list below.
 
+## The inspector
+
+The circle in the window's corner changes anything on screen, where it is. It opens into a bar of sections (Layout, Shape,
+Color, Text, States, Motion, Changes), and each opens a panel over the bar. Drag it to any corner. Its code is `Sources/SubstrateCore/Inspector`.
+
+- While Pick is lit, a press on the page picks what's there and doesn't reach the app. ⌘ picks the innermost thing. Escape ends
+  picking, then lets go, then closes the panel, then the bar.
+- **A kit's element needs no code to be picked.** The panel comes from its `Style`, if that has a name, and the page
+  from `PanelPage.elements`. A style's changes show on everything in it, and are saved in `Resources/styles.json`.
+- **A screen drawn by hand** says where its pieces are in `Page.regions`, each with the story that's its home. Its panel is that story's
+  `tokens`, `paints`, `styles`, `states`, `swaps` and `motions`. A new piece is a line there.
+- Hold H over a control, or over an icon in the bar, for what it does. Every row in `InspectorForm` takes its `help`.
+- Undo, Save and Changes are the browser's own (`TuningHistory`, `Change`): one list, wherever a value was changed.
+- It's in the window only, and not over the browser. `--inspector` adds it to a snapshot or `--agent-inspect`.
+
 ## Adding a story
 
 1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`,

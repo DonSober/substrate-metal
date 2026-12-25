@@ -1,0 +1,61 @@
+{
+  "name": "Inspector",
+  "icon": "kit",
+  "tagline": "Change anything on screen, in place",
+  "summary": "A small circle in a corner of the window that opens into a bar of sections. Pick anything on the page and change its layout, shape, colour, text, states or motion as you watch.",
+  "paths": [
+    "Sources/SubstrateCore/Inspector/**",
+    "Sources/SubstrateCore/Resources/styles.json"
+  ],
+  "flow": [
+    {
+      "kind": "component",
+      "label": "Circle",
+      "note": "Sits in any corner of the window and opens into the bar."
+    },
+    {
+      "kind": "client",
+      "label": "Pick",
+      "note": "A press on the page outlines what's there, with its name and size."
+    },
+    {
+      "kind": "component",
+      "label": "Section panel",
+      "note": "Shows only the values of the section that's open."
+    },
+    {
+      "kind": "storage",
+      "label": "Saved values",
+      "note": "Saving writes the values to JSON files the app reads."
+    }
+  ],
+  "features": [
+    {
+      "name": "Pick anything",
+      "summary": "Elements made with the kit and the app's own hand-drawn screens can both be picked."
+    },
+    {
+      "name": "Sections",
+      "summary": "Layout, shape, colour, text, states and motion each have a short panel of their own."
+    },
+    {
+      "name": "Held states",
+      "summary": "Picking a state holds it on the page while it's tuned."
+    },
+    {
+      "name": "Hold H for help",
+      "summary": "Holding H over a control says what it does."
+    },
+    {
+      "name": "Changes",
+      "summary": "Everything unsaved is listed, and can be put back, undone, copied or saved."
+    }
+  ],
+  "dependsOn": [
+    "playground",
+    "page-rendering",
+    "styling-layer",
+    "motion-engine"
+  ],
+  "outside": []
+}

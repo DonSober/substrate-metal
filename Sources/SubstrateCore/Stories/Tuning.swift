@@ -1,42 +1,47 @@
 import Foundation
 import ZeroKitMotion
+import ZeroKitComponents
 import ZeroKitCore
 
-/// Every value the playground tunes and saves, as one value: design tokens, transitions and glass
-/// materials. Values equal to their built-in fallback are left out, so two tunings are equal when the app draws the
+/// Every value the playground and the inspector tune and save, as one value: design tokens, transitions, glass
+/// materials and named styles. Values equal to their built-in fallback are left out, so two tunings are equal when the app draws the
 /// same with both. A transition set to just what its token is stays in: it no longer follows.
 struct Tuning: Equatable {
   var tokens: [String: Double]
   var motion: [String: MotionSpec]
   var glass: GlassPresetLibrary.Snapshot
   var uses: [String: String]
+  /// What's been changed in named styles.
+  var styles: StyleLibrary.Changes
 
   init(tokens: [String: Double], motion: [String: MotionSpec], glass: GlassPresetLibrary.Snapshot,
-       uses: [String: String] = [:]) {
+       uses: [String: String] = [:], styles: StyleLibrary.Changes = [:]) {
     self.uses = uses
+    self.styles = styles
     self.tokens = tokens.filter { Self.tokenFallbacks[$0.key] != $0.value }
     self.motion = motion.filter { Self.motionFallbacks[$0.key] != $0.value }
     self.glass = glass
   }
 
-  static var current: Tuning {
+  @MainActor static var current: Tuning {
     Tuning(tokens: TokenLibrary.shared.values, motion: MotionLibrary.shared.overrides,
-           glass: GlassPresetLibrary.shared.snapshot, uses: TokenLibrary.shared.uses)
+           glass: GlassPresetLibrary.shared.snapshot, uses: TokenLibrary.shared.uses, styles: StyleLibrary.shared.changes)
   }
 
-  static var saved: Tuning {
+  @MainActor static var saved: Tuning {
     Tuning(tokens: TokenLibrary.shared.saved, motion: MotionLibrary.shared.saved,
-           glass: GlassPresetLibrary.shared.saved, uses: TokenLibrary.shared.savedUses)
+           glass: GlassPresetLibrary.shared.saved, uses: TokenLibrary.shared.savedUses, styles: StyleLibrary.shared.saved)
   }
 
-  func apply() {
+  @MainActor func apply() {
     TokenLibrary.shared.restore(tokens)
     TokenLibrary.shared.restore(uses: uses)
     MotionLibrary.shared.restore(motion)
     GlassPresetLibrary.shared.restore(glass)
+    StyleLibrary.shared.restore(styles)
   }
 
-  private static let tokenFallbacks = Dictionary(uniqueKeysWithValues: AppTokens.all.map { ($0.name, $0.fallback) })
+  private static let tokenFallbacks = Dictionary(uniqueKeysWithValues: AppTokens.saved.map { ($0.name, $0.fallback) })
   private static let motionFallbacks = Dictionary(uniqueKeysWithValues: AppMotion.all.filter { $0.follows == nil }.map { ($0.name, $0.fallback) })
 }
 

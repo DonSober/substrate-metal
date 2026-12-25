@@ -29,6 +29,8 @@ import ZeroKitCore
   public private(set) var changes: Changes = [:] {
     didSet { Self.revision += 1 }
   }
+  /// The same, as last loaded or saved.
+  public private(set) var saved: Changes = [:]
 
   private init() {}
 
@@ -78,7 +80,9 @@ import ZeroKitCore
   }
 
   /// Puts every change back as it was then.
-  public func restore(_ earlier: Changes) { changes = earlier }
+  public func restore(_ earlier: Changes) {
+    if changes != earlier { changes = earlier }
+  }
 
   func apply(_ name: String, to draft: inout Style.Draft) {
     for (field, value) in changes[name] ?? [:] { draft.set(field.property, to: value, in: field.states) }
@@ -124,6 +128,14 @@ import ZeroKitCore
     return try JSONSerialization.data(withJSONObject: file, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
   }
 
+  /// Writes what's been changed to `url`, which is then what counts as saved.
+  public func save(to url: URL) throws {
+    var data = try encoded()
+    data.append(0x0A)
+    try data.write(to: url, options: .atomic)
+    saved = changes
+  }
+
   /// Replaces every change with the file's. Gives back what it couldn't use: a token or a property that's gone since.
   public func load(_ data: Data, tokens: Tokens) throws -> [String] {
     guard let file = try JSONSerialization.jsonObject(with: data) as? [String: [String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
@@ -144,11 +156,11 @@ import ZeroKitCore
       }
     }
     for (name, written) in file.sorted(by: { $0.key < $1.key }) { read(name, written, []) }
-    changes = loaded
+    (changes, saved) = (loaded, loaded)
     return unused
   }
 
-  private static func json(_ value: StyleValue) -> Any? {
+  nonisolated fileprivate static func json(_ value: StyleValue) -> Any? {
     func numbers(_ color: SIMD4<Float>) -> [Double] { (0..<4).map { rounded(color[$0]) } }
     func rounded(_ number: Float) -> Double { (Double(number) * 10_000).rounded() / 10_000 }
     switch value {
@@ -209,6 +221,17 @@ import ZeroKitCore
         }
       }
       return shadows.count == list.count ? .shadows(shadows) : nil
+    }
+  }
+}
+
+/// As they'd be saved. Two that are worked out in code can't be told apart, and count as the same.
+extension StyleValue: Equatable {
+  public static func == (a: StyleValue, b: StyleValue) -> Bool {
+    switch (StyleLibrary.json(a) as? NSObject, StyleLibrary.json(b) as? NSObject) {
+    case (nil, nil): true
+    case (let a?, let b?): a.isEqual(b)
+    default: false
     }
   }
 }

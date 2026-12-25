@@ -375,3 +375,5 @@ blur on small groups.
     `StyleValue` go through what's in one. `Paint.source`, `Size.source` and `Lettering.token` say whether a value is a token. `Style.layout` and
     `draft` are read on the main actor, and what makes a style is `@Sendable`.
 102. **`ElementTree`** has what a kit drew in its last frame, once `kit.tree` is set. `kit.box` takes `as`, `look` and `part` to say what it is there.
+103. **`StyleLibrary.saved` and `save(to:)`**, to tell what isn't saved yet, and `style.written(…)`, what the code says under a change. `StyleValue` is
+    `Equatable`. `States.named` lists the states with their names. A popup's durations can be made of two `MotionPreset`s from outside the kit.

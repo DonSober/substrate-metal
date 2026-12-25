@@ -119,6 +119,7 @@ final class MotionView: SystemView {
 
   private var preset: MotionPreset { preset(named: selected) ?? AppMotion.all[0] }
   private var spec: MotionSpec { preset.spec }
+  private let editor = TransitionEditor(prefix: "mo.")
 
   private var token: MotionPreset? { MotionToken.followed(by: preset) }
   /// It moves as its token does, so there's nothing of its own to tune.
@@ -303,8 +304,8 @@ final class MotionView: SystemView {
       let followers = Self.followers(of: preset), own = followers.filter(\.isException).count
       b.note("Moves \(followers.count - own) \(followers.count - own == 1 ? "transition" : "transitions")" + (own > 0 ? ". \(own) more \(own == 1 ? "has its" : "have their") own." : "."))
     }
-    transitionRows(b, spec)
-    playbackRows(b, spec)
+    editor.rows(b, spec)
+    editor.playbackRows(b, spec)
     b.space(DialStyle.gap)
   }
 
@@ -321,61 +322,6 @@ final class MotionView: SystemView {
   }
 
   var stripControls: [DialControl] { strip.controls }
-
-  private enum EditorType: Int { case easing, time, physics }
-
-  private func editorType(_ spec: MotionSpec) -> EditorType {
-    switch spec.kind {
-    case .tween, .instant, .inertia: .easing
-    case .spring(let p): p.visualDuration != nil || (p.stiffness == nil && p.damping == nil) ? .time : .physics
-    }
-  }
-
-  private func transitionRows(_ b: DialBuilder, _ spec: MotionSpec) {
-    let type = editorType(spec)
-    switch spec.kind {
-    case .tween(let duration, let ease):
-      let bezier = Self.bezier(of: ease)
-      let fn = ease.function
-      b.easing("mo.curve", ease: { fn($0) }, bezier: bezier, cornerRadii: DialStyle.topRadii)
-      b.segmented("mo.type", "Type", options: ["Easing", "Time", "Physics"], selected: type.rawValue,
-                  cornerRadii: DialStyle.bottomRadii)
-      b.readout("mo.ease", "Ease", bezier.map { String(format: "%.2f, %.2f, %.2f, %.2f", $0.0, $0.1, $0.2, $0.3) } ?? (ease.name ?? "custom"),
-                mono: bezier != nil)
-      b.segmented("mo.easeName", nil, options: ["In", "Out", "In out", "Linear"],
-                  selected: Self.easeChoices.firstIndex(where: { Self.bezier(of: $0).map { $0 == (bezier ?? (-1, 0, 0, 0)) } ?? false }) ?? -1)
-      b.slider("mo.duration", "Duration", value: duration, range: 0...2000, step: 10) { "\(Int($0)) ms" }
-    case .spring(let p):
-      let durationMs = Self.springCurve(p).durationMs
-      b.segmented("mo.type", "Type", options: ["Easing", "Time", "Physics"], selected: type.rawValue)
-      if type == .time {
-        b.slider("mo.visualDuration", "Duration", value: p.visualDuration ?? 0.3, range: 0.05...2, step: 0.01) {
-          String(format: "%.2f s", $0)
-        }
-        b.slider("mo.bounce", "Bounce", value: p.bounce ?? 0.25, range: 0...1, step: 0.01) { String(format: "%.2f", $0) }
-      } else {
-        b.slider("mo.stiffness", "Stiffness", value: p.stiffness ?? 100, range: 1...1000, step: 1) { "\(Int($0))" }
-        b.slider("mo.damping", "Damping", value: p.damping ?? 10, range: 1...100, step: 0.5) { String(format: "%g", $0) }
-        b.slider("mo.mass", "Mass", value: p.mass ?? 1, range: 0.1...10, step: 0.1) { String(format: "%.1f", $0) }
-      }
-      b.note(durationMs.isFinite ? "Settles in \(Int(durationMs)) ms" : "Never settles")
-    case .inertia, .instant:
-      b.segmented("mo.type", "Type", options: ["Easing", "Time", "Physics"], selected: -1)
-      b.note("Inertia and instant aren't tunable here.")
-    }
-  }
-
-  private func playbackRows(_ b: DialBuilder, _ spec: MotionSpec) {
-    let pb = spec.playback
-    b.slider("mo.delay", "Delay", value: pb.delayMs, range: 0...1000, step: 10) { "\(Int($0)) ms" }
-    let repeatShown = pb.repeatCount == MotionPlayback.forever ? 11 : Double(pb.repeatCount)
-    b.slider("mo.repeat", "Repeat", value: repeatShown, range: 0...11, step: 1) { $0 >= 11 ? "∞" : "\(Int($0))" }
-    if pb.repeatCount > 0 {
-      b.segmented("mo.repeatType", "Type", options: ["Loop", "Reverse", "Mirror"],
-                  selected: [MotionRepeatType.loop, .reverse, .mirror].firstIndex(of: pb.repeatType) ?? 0)
-      b.slider("mo.repeatDelay", "Repeat delay", value: pb.repeatDelayMs, range: 0...1000, step: 10) { "\(Int($0)) ms" }
-    }
-  }
 
   // MARK: Input
 
@@ -421,15 +367,7 @@ final class MotionView: SystemView {
   }
 
   private func drag(_ hit: DialHit, to point: CGPoint) {
-    guard case .handle(let which, let unit) = hit.kind else { return }
-    var spec = self.spec
-    guard case .tween(let duration, let ease) = spec.kind, var b = Self.bezier(of: ease) else { return }
-    let px = Double(max(0, min(1, (point.x - unit.minX) / unit.width)))
-    let py = Double(max(-1, min(2, (unit.maxY - point.y) / unit.height)))
-    let rx = (px * 100).rounded() / 100, ry = (py * 100).rounded() / 100
-    if which == 1 { b.0 = rx; b.1 = ry } else { b.2 = rx; b.3 = ry }
-    spec.kind = .tween(durationMs: duration, ease: .cubicBezier(b.0, b.1, b.2, b.3))
-    setSpec(spec)
+    if let spec = editor.drag(hit, to: point, spec) { setSpec(spec) }
   }
 
   func key(_ event: KeyEvent) -> Bool {
@@ -514,58 +452,26 @@ final class MotionView: SystemView {
 
   /// A slider dragged or typed into.
   private func setSlider(_ id: String, to v: Double) {
-    var spec = self.spec
     switch id {
-    case "mo.speed": speed = v; return
-    case "mo.staggerEach": staggerEachMs = v; return
-    case "mo.duration":
-      if case .tween(_, let ease) = spec.kind { spec.kind = .tween(durationMs: v, ease: ease) }
-    case "mo.visualDuration", "mo.bounce", "mo.stiffness", "mo.damping", "mo.mass":
-      guard case .spring(var p) = spec.kind else { return }
-      switch id {
-      case "mo.visualDuration": p.visualDuration = v
-      case "mo.bounce": p.bounce = v
-      case "mo.stiffness": p.stiffness = v
-      case "mo.damping": p.damping = v
-      default: p.mass = v
-      }
-      spec.kind = .spring(p)
-    case "mo.delay": spec.playback.delayMs = v
-    case "mo.repeat": spec.playback.repeatCount = v >= 11 ? MotionPlayback.forever : Int(v)
-    case "mo.repeatDelay": spec.playback.repeatDelayMs = v
-    default: return
+    case "mo.speed": speed = v
+    case "mo.staggerEach": staggerEachMs = v
+    default: if let spec = editor.set(id, to: v, spec) { setSpec(spec) }
     }
-    setSpec(spec)
   }
 
-  private static let easeChoices: [MotionEase] = [.easeIn, .easeOut, .easeInOut, .linear]
-
   private func choose(segment i: Int, of id: String) {
-    var spec = self.spec
     switch id {
-    case "mo.type":
-      spec.kind = Self.converted(spec.kind, to: EditorType(rawValue: i) ?? .easing)
-    case "mo.easeName":
-      guard case .tween(let duration, _) = spec.kind, let b = Self.bezier(of: Self.easeChoices[i]) else { return }
-      spec.kind = .tween(durationMs: duration, ease: .cubicBezier(b.0, b.1, b.2, b.3))
-    case "mo.repeatType":
-      spec.playback.repeatType = [MotionRepeatType.loop, .reverse, .mirror][i]
-    case "mo.staggerFrom":
-      staggerFrom = i
-      play()
-      return
+    case "mo.staggerFrom": staggerFrom = i
     case "mo.group":
       byComponent = i == 1
       return
     case "mo.follow":
       if i == 0 { MotionLibrary.shared.reset(preset) } else { MotionLibrary.shared.set(spec, for: preset) }
       status = nil
-      play()
-      return
     default:
-      return
+      guard let spec = editor.choose(i, of: id, spec) else { return }
+      setSpec(spec)
     }
-    setSpec(spec)
     play()
   }
 
@@ -645,25 +551,6 @@ final class MotionView: SystemView {
     case .easeInOut: (0.42, 0, 0.58, 1)
     case .linear: (0, 0, 1, 1)
     default: nil
-    }
-  }
-
-  /// The transition as another editor type, keeping what carries over.
-  private static func converted(_ kind: MotionSpec.Kind, to type: EditorType) -> MotionSpec.Kind {
-    switch type {
-    case .easing:
-      if case .tween = kind { return kind }
-      var duration = 300.0
-      if case .spring(let p) = kind, let vd = p.visualDuration { duration = (vd * 1000).rounded() }
-      return .tween(durationMs: duration, ease: .cubicBezier(0.25, 0.1, 0.25, 1))
-    case .time:
-      if case .spring(let p) = kind, p.visualDuration != nil { return kind }
-      var vd = 0.3
-      if case .tween(let d, _) = kind { vd = max(0.05, d / 1000) }
-      return .spring(MotionSpringParameters(bounce: 0.2, visualDuration: vd))
-    case .physics:
-      if case .spring(let p) = kind, p.visualDuration == nil, p.stiffness != nil { return kind }
-      return .spring(MotionSpringParameters(stiffness: 300, damping: 30, mass: 1))
     }
   }
 

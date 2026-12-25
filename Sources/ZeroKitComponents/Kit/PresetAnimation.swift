@@ -41,5 +41,5 @@ extension ZeroKitRenderer {
 
 extension Presence.Durations {
   /// As long as two transitions take, for a popup that only fades.
-  init(_ enter: MotionPreset, _ exit: MotionPreset) { self.init(enter: enter.spec.seconds, exit: exit.spec.seconds) }
+  public init(_ enter: MotionPreset, _ exit: MotionPreset) { self.init(enter: enter.spec.seconds, exit: exit.spec.seconds) }
 }

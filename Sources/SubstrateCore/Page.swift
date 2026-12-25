@@ -45,7 +45,10 @@ public final class Page {
   private var leftGroups: [TableSlot: DocGroup] = [:]
   /// Settings › Accessibility › Reduce motion.
   public var reduceMotion = false {
-    didSet { heatmap.reduceMotion = reduceMotion }
+    didSet {
+      heatmap.reduceMotion = reduceMotion
+      inspector.reduceMotion = reduceMotion
+    }
   }
   private let measurer: TextMeasuring
   public let days: Days
@@ -63,6 +66,10 @@ public final class Page {
   private lazy var browser: ComponentBrowser = makeBrowser()
   /// What the rail's items have opened so far. Those without a page of their own yet share the invoices.
   private var opened: [NavItem: any PanelPage] = [:]
+  /// Undo, for what the browser and the inspector tune.
+  private let history = TuningHistory()
+  /// The circle in the corner, which changes anything on screen. Off until the host turns it on.
+  public private(set) lazy var inspector = makeInspector()
   private var tokenRevision = TokenLibrary.shared.revision
   /// The backing scale every client's avatar has been painted at, ahead of being needed.
   private var avatarsWarmedScale: CGFloat = 0
@@ -239,7 +246,10 @@ public final class Page {
     }()
     let before = (item: state.activeNav, page: open)
     let changes = state.apply(action, sizes: sizeOf, menuItems: state.menu == nil ? [] : menus.items(state))
-    if state.activeNav != before.item { before.page.leave() }
+    if state.activeNav != before.item {
+      before.page.leave()
+      inspector.leavePage()
+    }
     refreshMenus()
     var batchStarted: TableSlot?
     switch action {
@@ -406,9 +416,13 @@ public final class Page {
   /// to draw.
   @discardableResult
   public func pointerMoved(to point: CGPoint?, over region: String?) -> Bool {
+    var changed = inspector.pointerMoved(to: point)
+    // What's under the inspector isn't pointed at.
+    let isCovered = point.map(inspector.covers) == true
+    let point = isCovered ? nil : point, region = isCovered ? nil : region
     pointer = point
     rowHoverHeld = false
-    let changed = open.pointerMoved(to: point)
+    changed = open.pointerMoved(to: point) || changed
     guard region != hoveredID else { return changed }
     hoveredID = region
     return true
@@ -552,13 +566,59 @@ public final class Page {
 
   // MARK: The component browser
 
-  /// Loads `motion-presets.json`, `component-tokens.json` and `glass-presets.json`, so the app starts with the saved
+  /// Loads `motion-presets.json`, `component-tokens.json`, `glass-presets.json` and `styles.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
   public static func loadMotionPresets() {
     MotionLibrary.shared.loadDefaultFile()
     try? TokenLibrary.shared.load(AppTokens.file)
     AppTokens.Wrapping.apply()
     GlassPresetLibrary.shared.loadDefaultFile()
+    StyleFile.load()
+  }
+
+  /// The app's own screens, for the inspector to pick from: where each piece is, and the story that's its home.
+  private func regions() -> [InspectorRegion] {
+    var found = [InspectorRegion(id: "rail", story: "rail", frame: layout.rail)]
+    guard open is InvoicesPage else { return found }
+    let panel = layout.panel
+    // What's under the toolbar can't be picked through it.
+    let list = CGRect(x: panel.minX, y: max(panel.minY, layout.toolbar.maxY), width: panel.width, height: max(0, panel.maxY - max(panel.minY, layout.toolbar.maxY)))
+    func add(_ id: String, story: String? = nil, _ frame: CGRect, clip: CGRect? = nil, floor: Int = 0) {
+      found.append(InspectorRegion(id: id, story: story ?? id, frame: frame, clip: clip ?? panel, floor: floor))
+    }
+    add("periodBar", layout.periodBar)
+    if periodSelect.isAtRest { add("periodSelect", periodSelectScene.shell) }
+    add("heatmap", layout.heatmapBody)
+    add("timelineScrubber", layout.heatmapTimeline)
+    if state.layout == .list {
+      for (group, frame) in groupFrames() {
+        add("docTable/\(group.slot)", story: "docTable", frame.tray, clip: list)
+        add("sectionHeader/\(group.slot)", story: "sectionHeader", frame.label)
+        add("tableHeader/\(group.slot)", story: "tableHeader", frame.headerRow)
+        for (i, doc) in shownDocs(group).enumerated() { add("docRow/\(doc.id)", story: "docRow", frame.row(i), clip: frame.card.intersection(list)) }
+      }
+    }
+    add("layoutToggle", layout.viewToggle)
+    add("filterChip", layout.filter)
+    add("searchField", layout.search)
+    if let bar = selectionBarLayout?.bar, !menus.coversSelectionBar { add("selectionBar", bar, floor: 1) }
+    if !periodSelect.isAtRest { add("periodSelect", periodSelectScene.shell, clip: CGRect(origin: .zero, size: layout.viewport), floor: 2) }
+    if let menu = state.menu, let shell = menus.shell(state) {
+      let story = switch menu {
+      case .filter: "filterMenu"
+      case .row: "rowMenu"
+      case .commands: "commands"
+      }
+      add("menu", story: story, shell, clip: CGRect(origin: .zero, size: layout.viewport), floor: 3)
+    }
+    return found
+  }
+
+  private func makeInspector() -> Inspector {
+    Inspector(ui: controls.ui, history: history, host: Inspector.Host(
+      elements: { [unowned self] in open.elements }, regions: { [unowned self] in regions() }, story: { [unowned self] in browser.stories[$0] },
+      states: controls.states, names: { [unowned self] in browser.names }, copy: { [unowned self] in copyToClipboard?($0) },
+      isAway: { [unowned self] in state.activeNav == .clients }))
   }
 
   private func makeBrowser() -> ComponentBrowser {
@@ -567,7 +627,7 @@ public final class Page {
       reduceMotion: { [unowned self] in self.reduceMotion }, scale: { [unowned self] in self.backingScale },
       drawRows: { [unowned self] ctx, stage, state, controls in
         self.drawStoryRows(ctx, in: stage, state, controls: controls)
-      }, ui: controls.ui))
+      }, ui: controls.ui), history: history)
   }
 
   /// A story's rows: a table of `state.docs` drawn by the list's own scene, centred on the
@@ -629,12 +689,24 @@ public final class Page {
   }
 
   /// Leaves out the panel's line pointing to H (it has been used before).
-  public func hideHelpHint() { browser.help.hideHint() }
+  public func hideHelpHint() {
+    browser.help.hideHint()
+    inspector.help.hideHint()
+  }
 
   /// Called when H is first used. Set by the platform layer, which remembers it.
   public var onFirstHelp: (() -> Void)? {
     get { browser.help.onFirstUse }
-    set { browser.help.onFirstUse = newValue }
+    set {
+      browser.help.onFirstUse = { [unowned self] in
+        inspector.help.hideHint()
+        newValue?()
+      }
+      inspector.help.onFirstUse = { [unowned self] in
+        browser.help.hideHint()
+        newValue?()
+      }
+    }
   }
 
   // MARK: Heat map
@@ -698,6 +770,7 @@ public final class Page {
     moving = motion.advance(dtMs: dtMs) || moving
     moving = periodSelect.advance(dtMs: dtMs) || moving
     moving = open.advance(dtMs: dtMs) || moving
+    moving = inspector.advance(dtMs: dtMs) || moving
     moving = heatmap.advance(dtMs: dtMs) || moving
     moving = menus.advance(dtMs: dtMs) || moving
     if layout.filterWidth != menus.filterBar.width { layout = pageLayout(layout.viewport, scrollY: layout.scrollY) }
@@ -787,6 +860,7 @@ public final class Page {
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, controls: controls).draw(in: ctx)
     open.draw(in: ctx, area: layout.panel)
+    inspector.draw(ctx, viewport: viewport)
   }
 
   func drawInvoices(_ ctx: RenderContext) {

@@ -16,6 +16,7 @@ import ZeroKitUIAdapter
   }
 
   private let kit: Kit
+  public var elements: Kit? { kit }
   private let demo = Demo()
   private(set) var page = DesignPage.overview
   /// Puts text on the clipboard.

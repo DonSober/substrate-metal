@@ -69,7 +69,8 @@ public enum StyleValue: Sendable {
 }
 
 extension Style.States: Hashable {
-  static let named: [(name: String, state: Style.States)] = [
+  /// Each state and its name, in the order they're laid over each other.
+  public static let named: [(name: String, state: Style.States)] = [
     ("on", .on), ("hover", .hover), ("pressed", .pressed), ("focused", .focused), ("invalid", .invalid), ("disabled", .disabled), ("away", .away),
   ]
 

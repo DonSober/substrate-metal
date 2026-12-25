@@ -1,5 +1,6 @@
 import Foundation
 import ZeroKitMotion
+import ZeroKitComponents
 import ZeroKitCore
 
 /// Every design value a component reads by name, grouped by the component that owns it. Each
@@ -550,6 +551,9 @@ public enum AppTokens {
     + Palette.strengths + HeatPalette.strengths
 
   public static let all: [Token] = sizes + colors + Text.all.flatMap(\.parts) + Wrapping.all + States.all.flatMap(\.tokens)
+
+  /// Every value the app tunes and saves: its own, and those of the kit's components, which no story is the home of.
+  static let saved: [Token] = all + KitTokens.all
 
   /// The named colours and the strengths of ink and white, which Color edits.
   static let namedColors = Palette.colors + HeatPalette.colors

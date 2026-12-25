@@ -204,6 +204,9 @@ final class Menus {
 
   // MARK: The pointer and scrolling
 
+  /// Where the open menu is.
+  func shell(_ state: PageState) -> CGRect? { openScene(state)?.shell }
+
   /// Whether `point` is on the open menu.
   func contains(_ point: CGPoint, _ state: PageState) -> Bool { openScene(state)?.shell.contains(point) == true }
 

@@ -23,7 +23,7 @@ final class DialHelp {
   private static let footerFull: CGFloat = 40
   private static let fadeSpec = MotionSpec.tween(120, .easeOut)
   private static let footerSpec = MotionSpec.tween(200, .cubicBezier(0.2, 0, 0, 1))
-  /// How far the rest of the panel fades into its own white.
+  /// How far the rest of the panel fades into its own colour.
   private static let dim: Float = 0.72
 
   /// Called at the first press ever, so the footer can stay away on later launches.
@@ -117,7 +117,7 @@ final class DialHelp {
     drawBox(ctx, control.help, by: hole, panel: panel, opacity: amount)
   }
 
-  /// White over everything but `hole`. The panel is white itself, so the control's rounded corners
+  /// The panel's colour over everything but `hole`. The panel is that itself, so the control's rounded corners
   /// need no cutting out.
   private func drawScrim(_ ctx: RenderContext, _ area: CGRect, around hole: CGRect, opacity: Float) {
     let radius = DialStyle.panelRadius - 1

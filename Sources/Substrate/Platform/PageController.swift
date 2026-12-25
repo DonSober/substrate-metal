@@ -73,6 +73,8 @@ final class PageController: ZeroKitPageController {
     return url
   }
 
+  private var pointerPt: CGPoint?
+
   private func perform(_ action: Action) {
     if page.apply(action) { requestRender() }
   }
@@ -105,6 +107,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handleHover(id: String?, pointerPt: CGPoint?) {
+    self.pointerPt = pointerPt
     page.ui.pointerMoved(to: pointerPt)
     if page.pointerMoved(to: pointerPt, over: id) { requestRender() }
   }
@@ -115,7 +118,9 @@ final class PageController: ZeroKitPageController {
   func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
                             viewportPt: CGSize) {
     // ⌘-scroll zooms a page that can; its momentum is dropped.
-    if page.open.zooms, NSEvent.modifierFlags.contains(.command) {
+    // What's under the inspector doesn't move with it.
+    let isCovered = pointerPt.map(page.inspector.covers) == true
+    if !isCovered, page.open.zooms, NSEvent.modifierFlags.contains(.command) {
       if !isMomentum, page.open.zoom(by: exp(CGFloat(-deltaY) * 0.01)) { requestRender() }
       return
     }
@@ -123,7 +128,7 @@ final class PageController: ZeroKitPageController {
     // The parts first; what they don't take is the page's.
     if page.ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum) {
       needsFrame = true
-    } else if deltaY != 0 || !isPrecise {
+    } else if !isCovered, deltaY != 0 || !isPrecise {
       needsFrame = page.open.scroll(by: CGFloat(deltaY), wheel: !isPrecise, momentum: isMomentum)
     }
     if ended { needsFrame = page.open.endScroll() || needsFrame }
@@ -152,6 +157,10 @@ final class PageController: ZeroKitPageController {
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
+    if page.inspector.press(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
+      requestRender()
+      return true
+    }
     if page.open.pressBeforeParts(at: pointPt, modifiers: modifiers) {
       requestRender()
       return true
@@ -171,11 +180,19 @@ final class PageController: ZeroKitPageController {
 
   func handlePointerDrag(pointPt: CGPoint) {
     page.ui.pointerDragged(to: pointPt)
+    if page.inspector.isPressed {
+      page.inspector.drag(to: pointPt)
+      return requestRender()
+    }
     if page.open.drag(to: pointPt) { requestRender() }
   }
 
   func handlePointerUp(pointPt: CGPoint) {
     page.ui.pointerUp(at: pointPt)
+    if page.inspector.isPressed {
+      page.inspector.release()
+      return requestRender()
+    }
     let wasGrabbing = page.open.cursor(at: pointPt) == .grabbing
     if page.open.release(at: pointPt) { requestRender() }
     // The canvas only updates the pointer on moves.
@@ -184,7 +201,9 @@ final class PageController: ZeroKitPageController {
 
   /// An open hand over the timeline's brush, a closed one while it's held.
   func preferredCursor(for hoveredID: String?, pointPt: CGPoint) -> NSCursor? {
-    switch page.open.cursor(at: pointPt) {
+    if page.inspector.wantsCrosshair(at: pointPt) { return .crosshair }
+    if page.inspector.covers(pointPt) { return nil }
+    return switch page.open.cursor(at: pointPt) {
     case .grab: .openHand
     case .grabbing: .closedHand
     case nil: nil
@@ -193,18 +212,19 @@ final class PageController: ZeroKitPageController {
 
   /// A pinch zooms a page that can, about the pointer.
   func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {
+    guard pointerPt.map(page.inspector.covers) != true else { return }
     if page.open.zoom(by: 1 + CGFloat(magnificationDelta)) { requestRender() }
   }
 
   /// The focused part comes before the page. What neither takes is the text system's.
   func handleKeyDown(_ event: KeyEvent) -> Bool {
-    let isUsed = page.open.keyBeforeParts(event) || page.ui.key(event, editing: readActiveTextEditor()) || page.open.key(event)
+    let isUsed = page.inspector.key(event) || page.open.keyBeforeParts(event) || page.ui.key(event, editing: readActiveTextEditor()) || page.open.key(event)
     if isUsed { requestRender() }
     return isUsed
   }
 
   func handleKeyUp(_ event: KeyEvent) {
-    if page.open.keyUp(event) { requestRender() }
+    if page.inspector.keyUp(event) || page.open.keyUp(event) { requestRender() }
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {

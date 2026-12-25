@@ -29,7 +29,8 @@
           "id": "lab",
           "name": "Playground",
           "areas": [
-            "playground"
+            "playground",
+            "inspector"
           ]
         },
         {
