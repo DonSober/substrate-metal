@@ -75,6 +75,19 @@ In a `box`:
 
 The gallery's More page has a control, a popup and a themed part made this way.
 
+## Seeing what's there
+
+Give a kit an `ElementTree` and each frame reports its elements: what each is, where, which `Style` or `ButtonStyle` it has, its part and what's in it.
+
+    let tree = ElementTree()
+    kit.tree = tree
+    tree.path(at: point)     // what's under it, outermost first, floating things over the page
+    tree.path(to: id)
+
+With `StyleLibrary`, that's all an inspector needs, and no control has code for it. With no tree set, a frame costs what it did. Your own `kit.box` is a
+`.drawing` unless you say more: `box(size, as: .control("Dial"), part: dial.part(\.root))`. Rows of a menu and pills of a tray aren't in it, and
+neither is what's drawn without a kit.
+
 ## ControlKeeper
 
 In `ZeroKitUIAdapter`. `Kit`, a tray's `ElementButtons` and Substrate all keep their controls in one.

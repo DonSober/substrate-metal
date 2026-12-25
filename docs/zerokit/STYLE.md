@@ -21,7 +21,7 @@ Name a look once, and use it on any element (see [KIT.md](KIT.md) for elements):
 
 ```swift
 extension Style {
-  static let chip = Style {
+  static let chip = Style("chip") {
     $0.padding(x: 10, y: 0)
     $0.gap = 6
     $0.height = 26
@@ -33,7 +33,7 @@ extension Style {
     $0.on { $0.fill = .accent; $0.ink = .white }
     $0.when([.on, .hover]) { $0.fill = Paint(Design.accentDark) }
   }
-  static let bigChip = chip.with { $0.height = 34 }
+  static let bigChip = chip.with("bigChip") { $0.height = 34 }
 }
 ```
 
@@ -42,9 +42,28 @@ extension Style {
 - A size is a number or `Size(token)`. A colour is a `Paint`: one of the palette's by name, `Paint(token)`, `Paint(0x19191b)`, or your own. Each is read as it's drawn.
 - `ringIsInside` draws the focus ring inside the edge. Use it for rows that touch, where the next one would cover a ring outside.
 - `tune(states)` lays a `StateStyle` over it, for states you tune in a panel.
-- **Make one once, as a `static let`.** Made in a frame, it's allocated in every frame.
+- **Make one once, as a `static let`, and name it after itself.** Made in a frame, it's allocated in every frame. Without a name it can't
+  be changed while the app runs. A test fails if the two differ. A function that makes styles takes the name and `line: Int = #line` and passes them on.
 - It isn't CSS. There are no selectors: an element looks as the style you give it, and only `ink` and `text` pass down.
 - From another module, read `style.layout` or `settled`, not `draft`, which copies all of it.
+
+### Changing one while the app runs
+
+`StyleLibrary.shared` knows every named style that's been used, and changes any of them. The next frame shows it, once something asks for one:
+
+```swift
+let library = StyleLibrary.shared, chip = library.style(named: "Design.chip")!     // the file's name, then its own
+for property in StyleProperty.allCases { chip.value(property, in: .hover) }          // nil: hover leaves it as it was
+library.set(.size(Size(Design.height)), .height, of: chip)                           // a token
+library.set(.paint(Paint(0x7dcf9f)), .fill, in: .hover, of: chip)                    // a value of its own
+library.set(.unset, .border, of: chip)                                               // none, though the code has one
+library.reset(chip)
+```
+
+- A style made `with` a change follows the one it's made from: give `chip` other corners and `bigChip` has them too.
+- `changes` is all of it, and `restore` puts an earlier one back, for undo. `encoded` and `load` are the file, which holds only what's been
+  changed. `load` gives back what it couldn't use, like a token that's gone.
+- `glass`, `background` and `wash` are code, so they aren't properties. `tunedStates` has tokens of its own.
 
 ## A whole example
 

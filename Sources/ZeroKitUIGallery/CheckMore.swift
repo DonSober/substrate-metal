@@ -1,7 +1,9 @@
 import AppKit
 import CoreGraphics
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitMac
+import ZeroKitStyle
 import ZeroKitUI
 
 /// Tabs, radio group, toggle and badges through the kit.
@@ -47,6 +49,7 @@ extension CheckRun {
     try click("m-star/root")
     equal("a control of your own is pressed", model.isStarred, true)
     try checkStyle()
+    try checkTree()
     try click("m-day/trigger")
     try frames(0.4)
     try click("m-day.calendar/day:2026-10-20")
@@ -64,6 +67,41 @@ extension CheckRun {
     model.isGlass = true
     expect("a theme for one part changes it", difference(glass.0, flat.0) > 2)
     expect("and nothing beside it", difference(glass.1, flat.1) == 0, difference(glass.1, flat.1))
+  }
+
+  /// What an inspector goes by: it would show the wrong element, or change one and see nothing.
+  private func checkTree() throws {
+    about("element tree")
+    let kit = page.more.kit, tree = ElementTree(), library = StyleLibrary.shared, star = frame("m-star/root")
+    try move(CGPoint(x: 4, y: 4))
+    try frames(0.6)
+    let before = try pixels(in: star)
+    kit.tree = tree
+    defer { kit.tree = nil }
+    try frames()
+    let path = tree.path(at: CGPoint(x: star.midX, y: star.midY))
+    guard let node = path.first(where: { $0.id == "m-star/root" }), case .style(let style)? = node.look else {
+      return expect("finds what's under a point", false, path.map(\.id))
+    }
+    equal("says where it is", node.frame, star)
+    equal("and the name of its style", style.name, "MoreComponentsPage.star")
+    expect("and has its words in it", node.children.contains { if case .text = $0.kind { true } else { false } }, node.children.map(\.kind))
+    expect("drawing the same", try difference(before, pixels(in: star)) == 0)
+
+    library.set(.paint(.danger), .fill, of: style)
+    try frames(0.2)
+    expect("a changed style shows in the next frame", try difference(before, pixels(in: star)) > 2)
+    library.reset(style)
+    try frames(0.2)
+    expect("and goes back", try difference(before, pixels(in: star)) == 0)
+
+    try click("m-nest/trigger")
+    try frames(0.6)
+    let menu = frame("m-nest-menu/trigger")
+    equal("what floats lies over the page", tree.path(at: CGPoint(x: menu.midX, y: menu.midY)).map(\.id).suffix(2).last, "m-nest-menu/trigger")
+    expect("in the popover it's in", tree.path(to: "m-nest-menu/trigger").contains { $0.kind == .control("Popover") })
+    try press(.escape)
+    try frames(0.6)
   }
 
   /// A style that's never applied, or never reaches what's in it, fails without a word. Looked at at a spot of its fill

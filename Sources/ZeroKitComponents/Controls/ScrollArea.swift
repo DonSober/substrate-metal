@@ -9,7 +9,7 @@ extension Kit {
                          keepsState: Bool = false, _ content: @MainActor () -> KitBox) -> KitBox {
     let inside = width.map { content().fitted(to: $0) } ?? content()
     let control = keeper.scrollArea(id, label: label, staysKept: keepsState)
-    return box(CGSize(width: width ?? inside.size.width, height: height)) { [self] ctx, frame in
+    return box(CGSize(width: width ?? inside.size.width, height: height), as: .control("Scroll area"), part: control.part(\.root)) { [self] ctx, frame in
       drawScrolling(ctx, control, in: frame, content: inside.size) { draw(inside, in: $0) }
     }
   }

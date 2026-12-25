@@ -43,6 +43,10 @@
       "summary": "An element's looks and layout, hover and the rest included, are named once and used anywhere."
     },
     {
+      "name": "Styles that change live",
+      "summary": "Any property of a named style can change while the app runs, be undone and be saved, and styles made from it follow."
+    },
+    {
       "name": "Kinds of tray",
       "summary": "An app declares its own kinds, and one plain kind works before anything is designed."
     },

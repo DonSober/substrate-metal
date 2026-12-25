@@ -140,7 +140,7 @@ import ZeroKitUIAdapter
 }
 
 extension Style {
-  fileprivate static let star = Style {
+  fileprivate static let star = Style("star") {
     $0.padding(x: 9, y: 0)
     $0.gap = 6
     $0.height = 26
@@ -153,14 +153,14 @@ extension Style {
     $0.on { $0.fill = .accentSoft; $0.border = .accent; $0.ink = .accent }
   }
 
-  fileprivate static let day = Style {
+  fileprivate static let day = Style("day") {
     $0.width = 28
     $0.height = 26
     $0.radius = 8
     $0.hover { $0.fill = .subtle }
     $0.on { $0.fill = .accentSoft }
   }
-  fileprivate static let dayOutside = day.with { $0.ink = .muted }
+  fileprivate static let dayOutside = day.with("dayOutside") { $0.ink = .muted }
 }
 
 extension Kit {

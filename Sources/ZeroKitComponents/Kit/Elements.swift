@@ -54,7 +54,7 @@ extension Kit {
 
   /// Children in rows of `columns`, all as wide as each other. The style's `gap` is between them both ways.
   public func grid(_ style: Style = .none, columns: Int, @KitContent _ content: () -> [KitBox]) -> KitBox {
-    let children = content(), line = Style { $0.gap = Size(style.layout.gap); $0.fills = true }
+    let children = content(), gap = style.layout.gap, line = Style { $0.gap = Size(gap); $0.fills = true }
     return column(style) {
       for start in stride(from: 0, to: children.count, by: columns) {
         row(line) {
@@ -66,7 +66,7 @@ extension Kit {
 
   /// An icon in the ink of the element it's in, unless it's given one.
   public func icon(_ symbol: Symbol, ink: Paint? = nil) -> KitBox {
-    box(CGSize(width: symbol.size, height: symbol.size)) { [self] ctx, frame in
+    box(CGSize(width: symbol.size, height: symbol.size), as: .icon(symbol.name)) { [self] ctx, frame in
       ctx.draw(symbol, center: CGPoint(x: frame.midX, y: frame.midY), color: ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary)
     }
   }
@@ -76,10 +76,12 @@ extension Kit {
   /// Text on as many lines as it needs, in at most the width of what it's in. `lineHeight` nil: the font's own.
   public func paragraph(_ words: String, _ style: TextStyle? = nil, ink: Paint? = nil, wrap: TextWrap = .pretty, lineHeight: CGFloat? = nil) -> KitBox {
     guard let atlas = ui.context?.atlas else { return box(.zero) { _, _ in } }
-    return Box(Paragraph(words, style ?? lettering ?? text, wrap: wrap, lineHeightPt: lineHeight), atlas) { [self] lines in
-      Piece(size: lines.size) { [self] ctx, frame in
+    let style = style ?? lettering ?? text
+    return Box(Paragraph(words, style, wrap: wrap, lineHeightPt: lineHeight), atlas) { [self] lines in
+      let piece = Piece(size: lines.size) { [self] ctx, frame in
         ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), color: ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary)
       }
+      return tree == nil ? piece : watched(piece, .text(words), .text(style))
     }
   }
 
@@ -88,7 +90,7 @@ extension Kit {
 
   /// A primitive's part drawn as a button: a popup's trigger, say.
   public func button(_ part: AnyPart, _ face: ButtonFace, _ style: ButtonStyle) -> KitBox {
-    box(size(face, style)) { [self] ctx, frame in
+    box(size(face, style), as: .control("Button"), look: .button(style), part: part) { [self] ctx, frame in
       ui.part(part, frame: frame) { drawButton(ctx, $0, $0.state.isBusy ? ButtonFace(title: "…") : face, style) }
     }
   }
@@ -123,17 +125,20 @@ extension Kit {
       inside = inside.limited(minWidth: limits.minWidth, maxWidth: limits.maxWidth, minHeight: limits.minHeight, maxHeight: limits.maxHeight)
     }
     return inside.sealed(as: Piece(size: inside.size) { [self, inside] ctx, frame in
-      guard let part else { return draw(ctx, frame, style, layout, around.state, isOn.map { $0 ? 1 : 0 } ?? around.on, nil, inside) }
+      guard let part else { return draw(ctx, axis, nil, frame, style, layout, around.state, isOn.map { $0 ? 1 : 0 } ?? around.on, nil, inside) }
       ui.part(part, frame: frame) { look in
         var state = look.state
         if let isOn { state.isOn = isOn }
-        draw(ctx, frame, style, layout, state, on(part.ref.description, state.isOn), look.presence, inside)
+        draw(ctx, axis, part, frame, style, layout, state, on(part.ref.description, state.isOn), look.presence, inside)
       }
     })
   }
 
-  private func draw(_ ctx: RenderContext, _ frame: CGRect, _ style: Style, _ layout: Style.Layout, _ state: PartState, _ on: Float, _ presence: Float?,
-                    _ inside: KitBox) {
+  private func draw(_ ctx: RenderContext, _ axis: KitBox.Axis, _ part: AnyPart?, _ frame: CGRect, _ style: Style, _ layout: Style.Layout,
+                    _ state: PartState, _ on: Float, _ presence: Float?, _ inside: KitBox) {
+    let tree = tree
+    tree?.enter(ctx, axis == .row ? .row : axis == .column ? .column : .stack, .style(style), part, frame, state, on: on)
+    defer { tree?.leave() }
     let outer = around
     let now = style.settled(ctx, state, on: on, presence: presence ?? 1, ink: outer.ink ?? ctx.palette.textPrimary)
     around = Around(state: state, on: on, ink: now.ink ?? outer.ink)

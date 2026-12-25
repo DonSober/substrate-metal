@@ -370,3 +370,8 @@ blur on small groups.
 100. **`MotionToken`**: press, fade, follow, morph, enter, exit, settle and pop. `MotionPreset(…, follows: MotionToken.morph)` moves as its token does,
     tuned or not, until it's given a value of its own (`isException`); `reset` puts it back. A save writes only the exceptions.
     The kit's and the panels' transitions follow them, and so do its hovers, presses and popups. `ui.animates(hover:press:focus:)` picks others.
+101. **`StyleLibrary`** lists the named styles and changes any property of one while the app runs, at rest or in a state, with undo and a file. A
+    `Style` takes its name first, `Style("card") { … }`, and so does `with`; one made `with` a change now follows its base. `StyleProperty` and
+    `StyleValue` go through what's in one. `Paint.source`, `Size.source` and `Lettering.token` say whether a value is a token. `Style.layout` and
+    `draft` are read on the main actor, and what makes a style is `@Sendable`.
+102. **`ElementTree`** has what a kit drew in its last frame, once `kit.tree` is set. `kit.box` takes `as`, `look` and `part` to say what it is there.

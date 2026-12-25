@@ -43,6 +43,8 @@ public typealias KitBox = Box<Piece>
   var lettering: TextStyle?
   /// The element being drawn, for what's in it.
   public internal(set) var around = Around()
+  /// Set one to have each frame's elements reported to it.
+  public var tree: ElementTree?
   private var widths: [Words: CGFloat] = [:]
 
   private struct Words: Hashable {
@@ -72,11 +74,13 @@ public typealias KitBox = Box<Piece>
 
   /// Renders inside a frame the page already began.
   public func render(_ ctx: RenderContext, _ body: () -> Void) {
+    tree?.begin()
     ctx.withAppearance(isLight: theme.isLight ?? ctx.isLightMode) {
       body()
       for question in questions { draw(question, ctx) }
       drawToasts(ctx)
     }
+    tree?.end()
     questions.removeAll { question in
       guard question.isAnswered, !question.control.api.popup.state.isMounted else { return false }
       question.control.destroy()
@@ -128,13 +132,25 @@ public typealias KitBox = Box<Piece>
   ///         ui.part(star.part(\.root), frame: frame) { look in … }
   ///       }
   ///     }
-  public func box(_ size: CGSize, _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) -> KitBox {
-    Box(Piece(size: size, draw: draw), size: size)
+  ///
+  /// `kind`, `look` and `part` are only what an `ElementTree` says of it.
+  public func box(_ size: CGSize, as kind: @autoclosure () -> ElementTree.Kind = .drawing, look: @autoclosure () -> ElementTree.Look? = nil,
+                  part: @autoclosure () -> AnyPart? = nil, _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) -> KitBox {
+    guard tree != nil else { return Box(Piece(size: size, draw: draw), size: size) }
+    return Box(watched(Piece(size: size, draw: draw), kind(), look(), part()), size: size)
+  }
+
+  func watched(_ piece: Piece, _ kind: ElementTree.Kind, _ look: ElementTree.Look?, _ part: AnyPart? = nil) -> Piece {
+    Piece(size: piece.size) { [self] ctx, frame in
+      tree?.enter(ctx, kind, look, part, frame)
+      piece.draw(ctx, frame)
+      tree?.leave()
+    }
   }
 
   /// A tray of elements, as a box among the kit's.
   public func box(_ tray: Tray, controls: (any ElementControls)? = nil) -> KitBox {
-    box(tray.size) { [self] ctx, frame in tray.draw(ctx, in: frame, theme.finish, controls: controls) }
+    box(tray.size, as: .control("Tray")) { [self] ctx, frame in tray.draw(ctx, in: frame, theme.finish, controls: controls) }
   }
 
   /// A line of text. Without a `style` or an `ink` it takes those of the element it's in, or the theme's.
@@ -142,7 +158,7 @@ public typealias KitBox = Box<Piece>
                     align: Box<Piece>.Align = .start) -> KitBox {
     let style = style ?? lettering ?? text
     let measured = labelWidth(words, style)
-    return box(CGSize(width: width ?? measured, height: height)) { [self] ctx, frame in
+    return box(CGSize(width: width ?? measured, height: height), as: .text(words), look: .text(style)) { [self] ctx, frame in
       let x: CGFloat = switch align {
       case .start: frame.minX
       case .center: (frame.midX - measured / 2).rounded()

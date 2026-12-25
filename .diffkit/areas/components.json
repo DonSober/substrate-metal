@@ -46,6 +46,10 @@
       "summary": "A named style, a primitive and what goes inside make a new control, with no positions to write."
     },
     {
+      "name": "Element tree",
+      "summary": "On request, the kit reports every element it drew: where it is, its style and what is in it."
+    },
+    {
       "name": "Cost limit",
       "summary": "The gallery's check fails if one element gets much slower than drawing it by hand."
     },

@@ -3,20 +3,23 @@ import ZeroKitCore
 
 /// A colour by what it's for. It's settled as it's drawn, so it follows light and dark, and a tuned token.
 public struct Paint: Sendable {
-  private enum Source: Sendable {
-    case named(Name)
+  /// Where its colour comes from.
+  public enum Source: Sendable {
+    case palette(Name)
     case fixed(SIMD4<Float>)
     case token(ColorToken)
     case computed(@Sendable (RenderContext) -> SIMD4<Float>)
   }
-  private enum Name: UInt8, Sendable {
+  /// One of the palette's.
+  public enum Name: String, CaseIterable, Sendable {
     case canvas, surface, elevated, subtle, border, borderStrong, primary, secondary, muted, accent, accentSoft, good, warn, danger
   }
 
-  private var source: Source
-  private var strength: Float = 1
+  public let source: Source
+  /// How much of its source's own opacity it has.
+  public private(set) var strength: Float = 1
 
-  private init(_ name: Name) { source = .named(name) }
+  public init(_ name: Name) { source = .palette(name) }
   /// A colour of your own, the same in light and dark.
   public init(_ color: SIMD4<Float>) { source = .fixed(color) }
   /// As CSS writes one: `Paint(0x7dcf9f)`, or `Paint(0xffffff, 0.14)`.
@@ -49,7 +52,7 @@ public struct Paint: Sendable {
     case .fixed(let fixed): color = fixed
     case .token(let token): color = token.value
     case .computed(let compute): color = compute(ctx)
-    case .named(let name):
+    case .palette(let name):
       color = switch name {
       case .canvas: ctx.palette.canvasBg
       case .surface: ctx.palette.surface

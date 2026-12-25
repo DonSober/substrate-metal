@@ -131,7 +131,7 @@ public struct Theme: Sendable {
   public init() {}
 
   /// The corners a menu, a list and a popover grow out of.
-  var fieldRadius: CGFloat { field.draft.radius?.cg ?? 0 }
+  @MainActor var fieldRadius: CGFloat { field.draft.radius?.cg ?? 0 }
 
   public subscript(button variant: ButtonVariant) -> ButtonStyle {
     get { buttons[variant] ?? ButtonStyle() }

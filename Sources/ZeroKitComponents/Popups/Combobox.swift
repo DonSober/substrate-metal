@@ -17,7 +17,7 @@ extension Kit {
       $0.popup = PopupOptions(placement: below)
     }, staysKept: keepsState)
     let api = control.api, text = theme.text, height = theme.field.layout.height ?? 32
-    let field = box(CGSize(width: width, height: height)) { [self] ctx, frame in
+    let field = box(CGSize(width: width, height: height), as: .control("Combobox"), look: .style(theme.field), part: control.part(\.root)) { [self] ctx, frame in
       ui.part(control.part(\.root), frame: frame) { _ in
         let style = TextEditorStyle {
           $0.font = text.role

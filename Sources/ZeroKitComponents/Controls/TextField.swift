@@ -27,7 +27,8 @@ extension Kit {
     let note = error ?? help, width = size.width
     let gap: CGFloat = 5, nameHeight: CGFloat = name == nil ? 0 : 16 + gap
     let lines = note.flatMap { note in ui.context.map { $0.atlas.layout(Paragraph(note, theme.smallText), widthPt: width) } }
-    return box(CGSize(width: width, height: nameHeight + size.height + (lines.map { gap + $0.size.height } ?? 0))) { [self] ctx, frame in
+    return box(CGSize(width: width, height: nameHeight + size.height + (lines.map { gap + $0.size.height } ?? 0)), as: .control("Field"),
+               look: .style(theme.field), part: field.part(\.root)) { [self] ctx, frame in
       let area = CGRect(x: frame.minX, y: frame.minY + nameHeight, width: frame.width, height: size.height)
       let dimmed = theme.field.settled(ctx, PartState(isDisabled: isDisabled), ink: .zero).opacity
       ui.part(field.part(\.root), frame: frame) { _ in

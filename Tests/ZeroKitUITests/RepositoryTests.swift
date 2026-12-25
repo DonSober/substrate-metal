@@ -22,6 +22,21 @@ final class RepositoryTests: XCTestCase {
     XCTAssertEqual(Set(missing), undrawn, "Draw a new primitive in the gallery, and take one that's drawn out of `undrawn`")
   }
 
+  /// Swift can't tell a style what it's declared as, so it's said twice. One with no name, or another's, can't be changed
+  /// while the app runs, and nothing says so.
+  func testAStyleIsNamedAfterWhatItIsDeclaredAs() throws {
+    var seen: Set<String> = []
+    for file in try sources("Sources") where file.text.contains("Style(") || file.text.contains("Style {") {
+      let stem = URL(fileURLWithPath: file.path).deletingPathExtension().lastPathComponent
+      for line in file.text.split(separator: "\n") where !line.contains("//") && line.contains("{") {
+        guard let match = line.firstMatch(of: /static let (\w+)(?:: Style)? = (?:Style|\w+\.with|shape)\b(.*)/) else { continue }
+        XCTAssertTrue(match.2.contains("\"\(match.1)\""), "\(file.path): write \(match.1) = Style(\"\(match.1)\") { … }")
+        XCTAssertTrue(seen.insert("\(stem).\(match.1)").inserted, "\(file.path): another file of this name, or type in it, has a style \(match.1). Rename one")
+      }
+    }
+    XCTAssertGreaterThan(seen.count, 50, "it no longer finds them")
+  }
+
   /// What a page that renders parts has to pass on, and the call that passes each on.
   private let forwards: [(method: String, call: String)] = [
     ("var componentRuntime", "ui.runtime"), ("func handlePointerDown", "ui.pointerDown("),

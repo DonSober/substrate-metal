@@ -12,7 +12,7 @@ extension Kit {
                      label: String? = nil, isDisabled: Bool = false, width: CGFloat = 180, keepsState: Bool = false) -> KitBox {
     let control = keeper.slider(id, value, in: range, step: step, label: label, isDisabled: isDisabled, staysKept: keepsState)
     let side = theme.sliderHandle.cg, thickness = theme.sliderTrack.cg
-    return box(CGSize(width: width, height: max(28, side))) { [self] ctx, frame in
+    return box(CGSize(width: width, height: max(28, side)), as: .control("Slider"), part: control.part(\.root)) { [self] ctx, frame in
       let rail = CGRect(x: frame.minX + side / 2, y: frame.midY - thickness / 2, width: frame.width - side, height: thickness)
       ui.part(control.part(\.root), frame: frame) { _ in
         ui.part(control.part(\.control), frame: frame) { _ in

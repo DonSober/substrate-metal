@@ -48,6 +48,8 @@ extension Kit {
           panel.size = spot.frame.size
           panel.origin = popup.anchorFrame ?? panel.origin
           let shown = ui.part(part, frame: spot.frame) { _ in
+            tree?.enter(ctx, .control("Popover"), nil, part, spot.frame)
+            defer { tree?.leave() }
             let shell = house(spot.frame)
             ctx.raised {
               ctx.withClip(shell) {

@@ -87,7 +87,11 @@ extension Kit {
     ui.floor(id) {
       if let spot {
         let parts = KitPanelParts(ui: ui, part: row, scroll: scroll, contentHeight: layout.contentHeight)
-        if ui.part(content, frame: spot.frame, content: { _ in scene.draw(in: ctx, clip: page, parts: parts) }) { return }
+        if ui.part(content, frame: spot.frame, content: { _ in
+          tree?.enter(ctx, .control("Menu"), nil, content, spot.frame)
+          scene.draw(in: ctx, clip: page, parts: parts)
+          tree?.leave()
+        }) { return }
       }
       scene.draw(in: ctx, clip: page)
     }

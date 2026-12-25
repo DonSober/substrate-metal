@@ -5,7 +5,7 @@ import ZeroKitUIAdapter
 /// What an element looks like, how it's laid out, and what each state changes. Name it once and use it anywhere:
 ///
 ///     extension Style {
-///       static let chip = Style {
+///       static let chip = Style("chip") {
 ///         $0.padding(x: 10, y: 6)
 ///         $0.fill = .surface
 ///         $0.border = .border
@@ -14,12 +14,14 @@ import ZeroKitUIAdapter
 ///         $0.on { $0.fill = .accent; $0.ink = .white }
 ///         $0.pressed { $0.scale = 0.96 }
 ///       }
-///       static let bigChip = chip.with { $0.padding(x: 16, y: 10) }
+///       static let bigChip = chip.with("bigChip") { $0.padding(x: 16, y: 10) }
 ///     }
 ///
 /// A state sets only what it changes, and eases in and out by how far the state has come. It's data, made once: at rest
 /// a style costs what its shapes do. Nothing looks a style up or passes it down, except that text takes the `ink` and
 /// `text` of what it's in.
+///
+/// `StyleLibrary` can change one that has a name while the app runs. See there.
 public struct Style: Sendable {
   /// What can be drawn differently in each state. Nil: as it was.
   public struct Look: Sendable {
@@ -121,28 +123,53 @@ public struct Style: Sendable {
     private static func rank(_ states: States) -> Int { states.rawValue.nonzeroBitCount * 256 + Int(states.rawValue) }
   }
 
-  public enum Alignment: Sendable { case start, center, end }
+  public enum Alignment: CaseIterable, Sendable { case start, center, end }
 
   /// Shared, so handing a style about costs nothing.
   private final class Values: Sendable {
-    let draft: Draft
-    init(_ draft: Draft) { self.draft = draft }
+    let name: String?, base: Style?
+    let make: @Sendable (inout Draft) -> Void
+    /// What it came to when the library was last at `revision`.
+    @MainActor var draft = Draft()
+    @MainActor var revision = -1
+
+    init(_ name: String?, _ base: Style?, _ make: @escaping @Sendable (inout Draft) -> Void) { (self.name, self.base, self.make) = (name, base, make) }
+
+    @MainActor func settle() {
+      draft = base?.draft ?? Draft()
+      make(&draft)
+      if let name { StyleLibrary.shared.apply(name, to: &draft) }
+      revision = StyleLibrary.revision
+    }
   }
   private let values: Values
-  /// What it was made with. Read what you need from it: a whole copy costs more than drawing one.
-  public var draft: Draft { _read { yield values.draft } }
+  /// Made when it's first read, and again once a style has been changed.
+  @MainActor private var now: Values {
+    if values.revision != StyleLibrary.revision { values.settle() }
+    return values
+  }
 
-  public init(_ make: (inout Draft) -> Void = { _ in }) {
-    var draft = Draft()
-    make(&draft)
-    values = Values(draft)
+  /// What it's made of now. Read what you need from it: a whole copy costs more than drawing one.
+  @MainActor public var draft: Draft { _read { yield now.draft } }
+  /// Its file and the name it was given: `DesignLook.card`. Nil: it was given none, so nothing can change it by name.
+  public var name: String? { values.name }
+  /// The style it was made from, `with` a change. It follows that one.
+  public var base: Style? { values.base }
+
+  /// Name one after what it's declared as. `file` and `line` are filled in where it's written.
+  public init(_ name: String? = nil, file: String = #fileID, line: Int = #line, _ make: @escaping @Sendable (inout Draft) -> Void = { _ in }) {
+    self.init(nil, name, file, line, make)
+  }
+
+  private init(_ base: Style?, _ name: String?, _ file: String, _ line: Int, _ make: @escaping @Sendable (inout Draft) -> Void) {
+    let name = name.flatMap { StyleLibrary.claim($0, file, line) }
+    values = Values(name, base, make)
+    if let name { StyleLibrary.add(self, name) }
   }
 
   /// The same, but for what `change` sets.
-  public func with(_ change: (inout Draft) -> Void) -> Style {
-    var draft = values.draft
-    change(&draft)
-    return Style { $0 = draft }
+  public func with(_ name: String? = nil, file: String = #fileID, line: Int = #line, _ change: @escaping @Sendable (inout Draft) -> Void) -> Style {
+    Style(self, name, file, line, change)
   }
 
   /// Nothing to see, and no room of its own.
@@ -164,8 +191,8 @@ public struct Style: Sendable {
     public let text: TextStyle?
   }
 
-  public var layout: Layout {
-    let values = values
+  @MainActor public var layout: Layout {
+    let values = now
     let isLimited = values.draft.minWidth != nil || values.draft.maxWidth != nil || values.draft.minHeight != nil || values.draft.maxHeight != nil
     return Layout(
       gap: values.draft.gap.cg, align: values.draft.align,
@@ -209,6 +236,7 @@ public struct Style: Sendable {
       if let to = look.opacity { now.opacity += (to - now.opacity) * amount }
       if let to = look.scale { now.scale += (to - now.scale) * amount }
     }
+    let values = self.now
     move(values.draft.look, 1)
     for rule in values.draft.rules {
       let amount = Self.amount(rule.states, state, on, presence)
@@ -241,6 +269,7 @@ public struct Style: Sendable {
   /// Draws what an element lies on: its shadows, fill, border and wash. Its opacity and scale are for whoever draws the
   /// element, since what's in it takes them too.
   @MainActor public func drawSurface(_ ctx: RenderContext, _ frame: CGRect, _ now: Settled) {
+    let values = self.now
     let radius = min(now.radius, min(frame.width, frame.height) / 2)
     if let background = values.draft.background {
       background(ctx, frame, radius)

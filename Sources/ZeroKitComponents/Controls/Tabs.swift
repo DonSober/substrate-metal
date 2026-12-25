@@ -10,7 +10,7 @@ extension Kit {
     let control = keeper.tabs(id, choices.map(\.item), value, label: label, staysKept: keepsState)
     let chosen = control.state.value ?? choices.first { !$0.isDisabled }?.key
     return column(.kitTabs, control.part(\.root)) {
-      box(segmentsSize(choices)) { [self] ctx, frame in
+      box(segmentsSize(choices), as: .control("Tab list"), part: control.part(\.list)) { [self] ctx, frame in
         ui.part(control.part(\.list), frame: frame) { _ in
           drawSegments(ctx, id, choices, chosen: chosen, in: frame) { control.part(\.tab, $0) }
         }

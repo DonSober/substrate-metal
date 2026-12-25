@@ -24,7 +24,7 @@ extension Kit {
   public func segmented(_ id: String, _ choices: [Segment], value: Control<String?>, label: String? = nil,
                         isDisabled: Bool = false, keepsState: Bool = false) -> KitBox {
     let control = keeper.segmented(id, choices.map(\.item), value, label: label, isDisabled: isDisabled, staysKept: keepsState)
-    return box(segmentsSize(choices)) { [self] ctx, frame in
+    return box(segmentsSize(choices), as: .control("Segmented control"), part: control.part(\.root)) { [self] ctx, frame in
       ui.part(control.part(\.root), frame: frame) { _ in
         drawSegments(ctx, id, choices, chosen: control.state.value, in: frame) { control.part(\.item, $0) }
       }
