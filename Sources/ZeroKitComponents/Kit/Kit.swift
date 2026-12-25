@@ -58,6 +58,7 @@ public typealias KitBox = Box<Piece>
     self.toaster = toaster
     keeper = ControlKeeper(ui)
     motion = KitMotion(ui.runtime)
+    if ui.animation == nil { ui.animates() }
   }
 
   // MARK: Frames

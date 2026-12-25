@@ -37,7 +37,7 @@ final class SelectionTests: XCTestCase {
     XCTAssertEqual(fills.rects.first?.height, 52, "a new fill is there at once")
     fills.update(SelectionFills.runs(["a", "b", "c"], selected: ["a", "b"]), reduceMotion: false)
     XCTAssertEqual(fills.rects.count, 1, "the run that shares rows takes over the fill")
-    for _ in 0..<30 { _ = fills.advance(dtMs: frame) }
+    while fills.advance(dtMs: frame) {}
     XCTAssertEqual(fills.rects.first?.height, 104)
     fills.update(SelectionFills.runs(["a", "b", "c"], selected: ["a", "c"]), reduceMotion: false)
     XCTAssertEqual(fills.rects.map(\.y), [0, 104])

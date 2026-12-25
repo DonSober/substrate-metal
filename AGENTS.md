@@ -12,7 +12,8 @@ app's values. Substrate's are in `Sources/SubstrateCore/Tokens` and `Scene/TrayK
 `ZeroKitComponents` has ready-made controls on both, and `row`, `column` and `stack` to make your own of, each looking as a named
 `Style` says: `docs/zerokit/KIT.md`. An app with its
 own design, like Substrate, draws on `ControlKeeper` and `Panels`, which are the behaviour and motion without the looks.
-`ZeroKitMotion` is the springs and tweens. The framework never imports Substrate: what only the app needs stays in `SubstrateCore`. Other packages `import ZeroKit`, which is all of it.
+`ZeroKitMotion` is the springs and tweens, and `MotionToken` the eight ways things move. A new transition `follows` the one for its job,
+and has no numbers of its own. The framework never imports Substrate: what only the app needs stays in `SubstrateCore`. Other packages `import ZeroKit`, which is all of it.
 
 ## Check your work
 

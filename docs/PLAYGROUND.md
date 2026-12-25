@@ -94,10 +94,12 @@ on (`Stories/System/`). There are five: Color, Material, Shape and space, Type a
   neither Changes nor undo. A backdrop's image and a toggle's own settings aren't kept.
 - Motion edits the transitions (`AppMotion`) and patterns of your own. The real component that uses the
   picked one plays it (In place), with toggles for its Curve, plain shapes (Lanes), a second transition
-  (Compare), a list (Stagger) and Reduce motion. The panel lists transitions by component or by job
-  (`AppMotion.job(of:)`: give a new one a job); ⌘-click the component to list only what it plays. Tune
-  together moves every transition set exactly as the picked one is. `StoryOwnershipTests` checks that each
-  transition has a job and a component with a `demo()` for it.
+  (Compare), a list (Stagger) and Reduce motion.
+- Everything moves on one of eight tokens (`MotionToken`), and the panel lists the transitions under the one each follows, or by
+  component. Tuning a token moves all that follow it. A picked transition says Follow or Its own: one with its own value is an
+  exception, saved in `motion-presets.json`, and Compare plays it beside its token. A new transition `follows` a token
+  and has no numbers in code. ⌘-click the component to list only what it plays. `StoryOwnershipTests` checks that each
+  has a token and a component with a `demo()` for it.
 - How far, how small and how much later things move are sizes, tuned in the component that moves: Travel and
   Away size in SelectionBar, Hidden row size and Folded size in DocTable, Swap size in StatusIcon, Row delay and
   Stagger in PeriodSelect, Letter stagger and spread in DocRow (headings use them too). Play them from the same

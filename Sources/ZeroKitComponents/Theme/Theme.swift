@@ -49,9 +49,9 @@ public struct ButtonStyle: Sendable {
 /// The transitions controls move on. Menus and lists have theirs in `Theme.panel`.
 public struct KitMotions: Sendable {
   /// A switch going over, and a box being ticked.
-  public var toggle = MotionPreset("kit.toggle", group: "Kit", label: "Switch and tick", .spring(visualDuration: 0.18))
+  public var toggle = MotionPreset("kit.toggle", group: "Kit", label: "Switch and tick", follows: MotionToken.follow)
   /// The pill under the chosen segment or tab, going to the next.
-  public var slide = MotionPreset("kit.slide", group: "Kit", label: "Segment", .spring(visualDuration: 0.22))
+  public var slide = MotionPreset("kit.slide", group: "Kit", label: "Segment", follows: MotionToken.follow)
 
   public init() {}
 

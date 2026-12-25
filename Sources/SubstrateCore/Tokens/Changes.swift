@@ -60,7 +60,8 @@ struct Change {
       guard old.motion[name] != new.motion[name] else { return nil }
       let preset = AppMotion.all.first { $0.name == name }
       @MainActor func value(_ tuning: Tuning) -> String {
-        (tuning.motion[name] ?? preset?.fallback).map { MotionView.summary($0) } ?? "none"
+        if tuning.motion[name] == nil, let token = preset.flatMap(MotionToken.followed) { return token.label }
+        return (tuning.motion[name] ?? preset?.fallback).map { MotionView.summary($0) } ?? "none"
       }
       return Change(id: "motion.\(name)", title: preset.map { "\($0.group) · \($0.label)" } ?? name,
                     from: value(old), to: value(new)) { $0.motion[name] = $1.motion[name] }

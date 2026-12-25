@@ -367,3 +367,6 @@ blur on small groups.
 98. **`ActiveTextInputContext.textRectPt`** is where the text lies. The canvas guessed 12 and 10 points in, so input-method popups and VoiceOver were off
     in any field with other insets. Pass `editor.textRect`.
 99. **`otpInput` and `tokenInput`** are ported, with `kit.otpInput`, `kit.tagInput` and `kit.tokenInput`. A tag input is a `tokenInput` with `makeToken`.
+100. **`MotionToken`**: press, fade, follow, morph, enter, exit, settle and pop. `MotionPreset(…, follows: MotionToken.morph)` moves as its token does,
+    tuned or not, until it's given a value of its own (`isException`); `reset` puts it back. A save writes only the exceptions.
+    The kit's and the panels' transitions follow them, and so do its hovers, presses and popups. `ui.animates(hover:press:focus:)` picks others.

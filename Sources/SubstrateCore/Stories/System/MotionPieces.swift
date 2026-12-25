@@ -8,6 +8,8 @@ import ZeroKitCore
 final class CurvePiece: DrawnPiece {
   let info = StoryInfo(id: "curvePiece", name: "Curve", tier: .system, description: "The curve.")
   var spec = MotionSpec.instant
+  /// Off for one that follows a token: there's nothing of its own to drag.
+  var hasHandles = true
   var panel: PanelControls?
   var hovered: String?
   var pressed: String?
@@ -23,7 +25,7 @@ final class CurvePiece: DrawnPiece {
     switch spec.kind {
     case .tween(_, let ease):
       let fn = ease.function
-      b.easing("mo.canvas", ease: { fn($0) }, bezier: MotionView.bezier(of: ease), height: box.height - 16)
+      b.easing("cv.motion.curve", ease: { fn($0) }, bezier: hasHandles ? MotionView.bezier(of: ease) : nil, height: box.height - 16)
     case .spring(let p):
       let (samples, durationMs) = MotionView.springCurve(p)
       b.spring("mo.spring", samples: samples, durationMs: durationMs, height: box.height - 40)

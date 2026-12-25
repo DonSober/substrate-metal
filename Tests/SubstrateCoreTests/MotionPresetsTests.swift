@@ -14,6 +14,19 @@ final class MotionPresetsTests: XCTestCase {
     }
   }
 
+  /// Saving writes no value for one that follows a token. One written there would stop following without a sound.
+  func testATransitionFollowsItsTokenThroughASave() throws {
+    let library = MotionLibrary(), slow = MotionSpec.spring(visualDuration: 1), own = MotionSpec.tween(70)
+    library.set(slow, for: MotionToken.morph)
+    library.set(own, for: AppMotion.menuMorph)
+    let loaded = MotionLibrary()
+    try loaded.load(library.encoded(AppMotion.all))
+    XCTAssertEqual(loaded.spec(for: AppMotion.filterReshape), slow)
+    XCTAssertEqual(loaded.spec(for: AppMotion.menuMorph), own)
+    loaded.reset(AppMotion.menuMorph)
+    XCTAssertEqual(loaded.spec(for: AppMotion.menuMorph), slow)
+  }
+
   func testCheckedInFileDecodesAndNamesRealPresets() throws {
     let library = MotionLibrary()
     try library.load(Data(contentsOf: MotionLibrary.sourceURL))

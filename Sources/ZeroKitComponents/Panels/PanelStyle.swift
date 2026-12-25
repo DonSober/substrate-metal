@@ -83,15 +83,15 @@ public struct PanelStyle: Sendable {
 /// The transitions a panel moves on.
 public struct PanelMotions: Sendable {
   /// Growing out of what opened it, and changing height.
-  public var morph = MotionPreset("panel.morph", group: "Panels", label: "Morph", .spring(visualDuration: 0.32))
+  public var morph = MotionPreset("panel.morph", group: "Panels", label: "Morph", follows: MotionToken.morph)
   /// The pill going from row to row.
-  public var follow = MotionPreset("panel.follow", group: "Panels", label: "Follow", .spring(visualDuration: 0.2))
-  public var pillFade = MotionPreset("panel.pillFade", group: "Panels", label: "Pill fade", .tween(150, .easeOut))
-  public var rowIn = MotionPreset("panel.rowIn", group: "Panels", label: "Rows in", .tween(200, .easeOut))
+  public var follow = MotionPreset("panel.follow", group: "Panels", label: "Follow", follows: MotionToken.follow)
+  public var pillFade = MotionPreset("panel.pillFade", group: "Panels", label: "Pill fade", follows: MotionToken.fade)
+  public var rowIn = MotionPreset("panel.rowIn", group: "Panels", label: "Rows in", follows: MotionToken.enter)
   /// Rows going, and the whole panel under reduced motion.
-  public var fade = MotionPreset("panel.fade", group: "Panels", label: "Fade", .tween(120, .easeOut))
+  public var fade = MotionPreset("panel.fade", group: "Panels", label: "Fade", follows: MotionToken.fade)
   /// A row's ink as the pill reaches it.
-  public var ink = MotionPreset("panel.ink", group: "Panels", label: "Ink", .tween(150, .easeOut))
+  public var ink = MotionPreset("panel.ink", group: "Panels", label: "Ink", follows: MotionToken.fade)
 
   public init() {}
 

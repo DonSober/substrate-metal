@@ -53,6 +53,10 @@
       "summary": "Trackpad deltas are resampled to one movement per display frame."
     },
     {
+      "name": "Motion tokens",
+      "summary": "Eight shared ways of moving, such as press, morph and exit, that every other transition follows unless it has a value of its own."
+    },
+    {
       "name": "Motion presets",
       "summary": "Named transitions, sequences and staggers are read from a JSON file."
     }

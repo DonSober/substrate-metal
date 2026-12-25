@@ -1,5 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitMotion
 import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -13,7 +14,8 @@ extension Kit {
                     action: ToastButton? = nil) -> String {
     if toastRegion == nil {
       toastRegion = ZeroKitUI.toastRegion.make(id: "kit/toasts", host: ui.runtime, options: ToastRegionOptions(
-        toaster: toaster, side: .bottom, align: .center, maxVisible: 3, isExpanded: true, enter: 0.2, exit: 0.15))
+        toaster: toaster, side: .bottom, align: .center, maxVisible: 3, isExpanded: true, enter: MotionToken.enter.spec.seconds,
+        exit: MotionToken.exit.spec.seconds))
     }
     return toaster.show(title, description: description, kind: kind, action: action)
   }

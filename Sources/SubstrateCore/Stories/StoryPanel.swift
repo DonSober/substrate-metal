@@ -258,7 +258,7 @@ extension ComponentStory {
       sections.append(PanelSection(folder: "cb.folder.motion", title: "Motion") { b in
         b.slider("cb.speed", "Playback speed", value: host.speed, range: 0.1...1, step: 0.05) { String(format: "%.2f×", $0) }
         for preset in motions {
-          b.listRow("cb.motion.\(preset.name)", preset.label, detail: MotionView.summary(preset.spec), selected: false,
+          b.listRow("cb.motion.\(preset.name)", preset.label, detail: MotionView.detail(preset), selected: false,
                     modified: MotionLibrary.shared.isUnsaved(preset))
         }
       })

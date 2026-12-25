@@ -1,4 +1,5 @@
 import XCTest
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitUIAdapter
 @testable import SubstrateCore
@@ -63,13 +64,13 @@ final class StoryOwnershipTests: XCTestCase {
   /// Motion plays a transition by putting its component through a run; one without would sit still.
   func testEveryTransitionHasAComponentThatPlaysIt() {
     let all = Dictionary(uniqueKeysWithValues: stories.map { ($0.info.id, $0) })
-    for preset in AppMotion.all {
+    for preset in AppMotion.transitions {
       let players = ComponentBrowser.playerOrder.filter { all[$0]?.motions.contains(preset) == true }
       XCTAssertFalse(players.isEmpty, "Nothing plays \(preset.name)")
       for id in players {
         XCTAssertFalse(all[id]?.demo(preset.name).isEmpty ?? true, "\(id) has no run for \(preset.name)")
       }
-      XCTAssertNotNil(AppMotion.job(of: preset.name), "\(preset.name) has no job")
+      XCTAssertNotNil(MotionToken.followed(by: preset), "\(preset.name) follows no token")
     }
   }
 

@@ -162,6 +162,17 @@ public struct MotionSpec: Hashable, Sendable, Codable {
 
   public static let instant = MotionSpec(.instant)
 
+  /// How long it takes to look finished, for something that only knows how to fade over a time.
+  public var seconds: Double {
+    switch kind {
+    case .tween(let ms, _): ms / 1000
+    case .spring(let p):
+      p.visualDuration ?? p.durationMs.map { $0 / 1000 } ?? 2 * .pi / ((p.stiffness ?? 100) / (p.mass ?? 1)).squareRoot() / 1.2
+    case .inertia(let p): p.timeConstant / 1000
+    case .instant: 0
+    }
+  }
+
   public func delayed(by ms: Double) -> MotionSpec {
     var copy = self
     copy.playback.delayMs = ms

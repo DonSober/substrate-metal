@@ -1,4 +1,4 @@
-import ZeroKitMotion
+import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -35,39 +35,7 @@ final class ControlStates {
   }
 }
 
-/// A control's hover or press on the app's own transition.
-private struct FadeAnimation: PartAnimation {
-  private var motion: MotionValue
-  private let preset: MotionPreset
-
-  init(_ value: Double, _ preset: MotionPreset) {
-    motion = MotionValue(value)
-    self.preset = preset
-  }
-
-  var value: Double { motion.value }
-  mutating func animate(to target: Double) { motion.animate(to: target, spec: preset.spec) }
-  mutating func snap(to target: Double) { motion.snap(to: target) }
-  mutating func advance(by seconds: Double) -> Bool { motion.advance(dtMs: seconds * 1000) }
-}
-
-/// Focus is there at once: whoever pressed Tab is looking for it.
-private struct AtOnce: PartAnimation {
-  var value: Double
-  mutating func animate(to target: Double) { value = target }
-  mutating func snap(to target: Double) { value = target }
-  mutating func advance(by seconds: Double) -> Bool { false }
-}
-
 extension ZeroKitRenderer {
-  /// Moves its parts on the app's transitions.
-  func usesAppMotion() {
-    animation = { amount, value in
-      switch amount {
-      case .hover: FadeAnimation(value, AppMotion.hoverFade)
-      case .press: FadeAnimation(value, AppMotion.pressFade)
-      case .focus: AtOnce(value: value)
-      }
-    }
-  }
+  /// Moves its parts on the app's transitions. Focus is there at once: whoever pressed Tab is looking for it.
+  func usesAppMotion() { animates(hover: AppMotion.hoverFade, press: AppMotion.pressFade, focus: nil) }
 }

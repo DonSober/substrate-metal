@@ -3,8 +3,8 @@ import ZeroKitMotion
 import ZeroKitCore
 
 /// Every value the playground tunes and saves, as one value: design tokens, transitions and glass
-/// materials. Values equal to their built-in fallback are left out, so two tunings are equal
-/// exactly when the app draws the same with both.
+/// materials. Values equal to their built-in fallback are left out, so two tunings are equal when the app draws the
+/// same with both. A transition set to just what its token is stays in: it no longer follows.
 struct Tuning: Equatable {
   var tokens: [String: Double]
   var motion: [String: MotionSpec]
@@ -37,7 +37,7 @@ struct Tuning: Equatable {
   }
 
   private static let tokenFallbacks = Dictionary(uniqueKeysWithValues: AppTokens.all.map { ($0.name, $0.fallback) })
-  private static let motionFallbacks = Dictionary(uniqueKeysWithValues: AppMotion.all.map { ($0.name, $0.fallback) })
+  private static let motionFallbacks = Dictionary(uniqueKeysWithValues: AppMotion.all.filter { $0.follows == nil }.map { ($0.name, $0.fallback) })
 }
 
 /// Undo for the values the playground saves. Each press, drag or typed value that changed any of

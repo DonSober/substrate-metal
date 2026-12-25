@@ -10,16 +10,30 @@ public struct MotionPreset: Hashable, Sendable {
   /// Its label there: "Follow".
   public let label: String
   public let fallback: MotionSpec
+  /// The name of the token it moves as, until it's given a value of its own.
+  public let follows: String?
 
   public init(_ name: String, group: String, label: String, _ fallback: MotionSpec) {
     self.name = name
     self.group = group
     self.label = label
     self.fallback = fallback
+    follows = nil
+  }
+
+  /// One that moves as `token` does (`MotionToken`), tuned or not. Setting it makes it an exception; `reset` ends that.
+  public init(_ name: String, group: String, label: String, follows token: MotionPreset) {
+    self.name = name
+    self.group = group
+    self.label = label
+    fallback = token.fallback
+    follows = token.name
   }
 
   public var spec: MotionSpec { MotionLibrary.shared.spec(for: self) }
   public var transition: MotionTransition { spec.transition }
+  /// It has a token to follow, and a value of its own in its place.
+  public var isException: Bool { follows != nil && MotionLibrary.shared.override(named: name) != nil }
 }
 
 /// An app's tuned transitions: overrides of each preset's fallback, loaded from a file of its own
@@ -39,7 +53,7 @@ public final class MotionLibrary: @unchecked Sendable {
   public var revision: Int { lock.withLock { _revision } }
 
   public func spec(for preset: MotionPreset) -> MotionSpec {
-    lock.withLock { specs[preset.name] } ?? preset.fallback
+    lock.withLock { specs[preset.name] ?? preset.follows.flatMap { specs[$0] } } ?? preset.fallback
   }
 
   /// The saved or tuned value, if any (nil: the preset's fallback).
@@ -94,10 +108,11 @@ public final class MotionLibrary: @unchecked Sendable {
     }
   }
 
-  /// Whether a preset, or a playground pattern, isn't what the file holds.
+  /// Whether a preset, or a playground pattern, isn't what the file holds. One that follows a token isn't changed by the
+  /// token's changing.
   public func isUnsaved(_ preset: MotionPreset, isPattern: Bool = false) -> Bool {
     lock.withLock {
-      let fallback = isPattern ? nil : preset.fallback
+      let fallback = isPattern || preset.follows != nil ? nil : preset.fallback
       return specs[preset.name] ?? fallback != savedSpecs[preset.name] ?? fallback
     }
   }
@@ -120,10 +135,10 @@ public final class MotionLibrary: @unchecked Sendable {
   }
 
   /// Every preset's current value, plus any other tuned name (a playground pattern), as the file
-  /// stores them (sorted, readable).
+  /// stores them (sorted, readable). One that follows its token isn't written, so it goes on following.
   public func encoded(_ presets: [MotionPreset]) throws -> Data {
     var current = lock.withLock { specs }
-    for preset in presets where current[preset.name] == nil { current[preset.name] = preset.fallback }
+    for preset in presets where current[preset.name] == nil && preset.follows == nil { current[preset.name] = preset.fallback }
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     return try encoder.encode(File(presets: current))

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ZeroKitCore
+import ZeroKitMotion
 import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -52,7 +53,7 @@ public struct DialogAction {
 }
 
 extension Kit {
-  private static let fade = Presence.Durations(enter: 0.2, exit: 0.12)
+  private static var fade: Presence.Durations { .init(MotionToken.enter, MotionToken.exit) }
 
   /// A dialog opened by a control, with a title, message and actions along its bottom right. It takes no room in the page.
   ///

@@ -7,12 +7,12 @@ import ZeroKitUIAdapter
 /// Motion, the home of every transition the app reads by name (`AppMotion`), plus patterns of your own.
 /// The component that uses the picked one plays it on the canvas.
 ///
-/// The panel lists the transitions; the picked one opens with only its type's sliders. With the
-/// component ⌘-clicked, only the ones it plays. Edits apply to the app at once (`MotionLibrary.shared`).
+/// The panel lists the tokens, then the transitions under the token each follows. The picked one opens with only its
+/// type's sliders, or with the token it follows and a way to stop. With the component ⌘-clicked, only the ones it plays. Edits apply to the app at once (`MotionLibrary.shared`).
 @MainActor
 final class MotionView: SystemView {
   static let listing = StoryInfo(id: "motion", name: "Motion", tier: .system,
-                                 description: "Every transition the app reads by name, played on what uses it.")
+                                 description: "The few ways things move, and every transition that follows one, played on what uses it.")
   let info = MotionView.listing
   /// Saved names under this prefix are your own patterns, not tied to any code.
   nonisolated static let patternPrefix = "pattern."
@@ -46,16 +46,14 @@ final class MotionView: SystemView {
   var players: (String) -> [String] = { _ in [] }
   var isEditingText: Bool { false }
 
-  /// The preset being tuned: an `AppMotion` one, or a pattern.
+  /// The preset being tuned: a token, an `AppMotion` one, or a pattern.
   private(set) var selected = AppMotion.all[0].name
   /// The one picked before, which Compare starts with.
   private var previous = AppMotion.all[1].name
   private var compared: String?
   /// The component picked for a transition that several play.
   private var playerChoice: [String: String] = [:]
-  private var byJob = false
-  private var tied = true
-  private var held: [MotionPreset]?
+  private var byComponent = false
   private(set) var speed: Double = 1
   private var staggerEachMs: Double = 40
   private var staggerFrom = 0
@@ -122,30 +120,40 @@ final class MotionView: SystemView {
   private var preset: MotionPreset { preset(named: selected) ?? AppMotion.all[0] }
   private var spec: MotionSpec { preset.spec }
 
-  /// The app's transitions set exactly as this one is, itself among them.
-  static func matching(_ preset: MotionPreset) -> [MotionPreset] {
-    guard AppMotion.all.contains(preset) else { return [preset] }
-    let spec = preset.spec
-    return AppMotion.all.filter { $0.spec == spec }
+  private var token: MotionPreset? { MotionToken.followed(by: preset) }
+  /// It moves as its token does, so there's nothing of its own to tune.
+  private var isFollowing: Bool { token != nil && !preset.isException }
+
+  private static func followers(of token: MotionPreset) -> [MotionPreset] {
+    AppMotion.transitions.filter { $0.follows == token.name }
   }
 
   private func setSpec(_ spec: MotionSpec) {
-    let moved = tied ? held ?? Self.matching(preset) : [preset]
-    held = moved
-    for preset in moved { MotionLibrary.shared.set(spec, named: preset.name) }
+    guard !isFollowing else { return }
+    MotionLibrary.shared.set(spec, for: preset)
     status = nil
   }
 
   // MARK: In place
 
-  private func player(of name: String) -> String? {
-    let all = players(name)
-    return playerChoice[name].flatMap { all.contains($0) ? $0 : nil } ?? all.first
+  /// What can play a transition, and which of its own it plays. A token is played by all that follow it.
+  private func casts(of name: String) -> [(story: String, transition: String)] {
+    guard let token = MotionToken.all.first(where: { $0.name == name }) else { return players(name).map { ($0, name) } }
+    var casts: [(story: String, transition: String)] = []
+    for follower in Self.followers(of: token) where !follower.isException {
+      for story in players(follower.name) where !casts.contains(where: { $0.story == story }) { casts.append((story, follower.name)) }
+    }
+    return casts
+  }
+
+  private func player(of name: String) -> (story: String, transition: String)? {
+    let all = casts(of: name)
+    return all.first { $0.story == playerChoice[name] } ?? all.first
   }
 
   /// Puts the component that plays the picked transition on the canvas.
   private func bringPlayer() {
-    let id = player(of: selected)
+    let id = player(of: selected)?.story
     guard id != inPlace?.id else { return }
     inPlace?.story.leave()
     inPlace = id.flatMap { makeStory($0, env) }.map { story in
@@ -162,15 +170,18 @@ final class MotionView: SystemView {
   func play() {
     bringPlayer()
     clock = 0
-    steps = inPlace?.story.demo(selected) ?? []
+    steps = player(of: selected).flatMap { inPlace?.story.demo($0.transition) } ?? []
     forward.toggle()
     run()
   }
 
+  /// What Compare plays beside it: the one picked there, or its token, or the one before.
+  private var comparedName: String { compared ?? (preset.isException ? token?.name : nil) ?? previous }
+
   private func run() {
     let reduce = env.reduceMotion()
     lanesPiece.play(preset.label, spec: reduce ? MotionSpec.instant : spec, forward: forward)
-    let other = preset(named: compared ?? previous) ?? preset
+    let other = preset(named: comparedName) ?? preset
     comparePiece.play(other.label, spec: reduce ? MotionSpec.instant : other.spec, forward: forward)
     let origin: MotionStagger.Origin = [.first, .center, .last][staggerFrom]
     staggerPiece.play(reduce ? MotionSpec.instant : spec, forward: forward,
@@ -182,6 +193,7 @@ final class MotionView: SystemView {
   func drawStage(_ ctx: RenderContext, _ frame: StoryFrame, _ host: StoryHost) -> [DialHit] {
     if inPlace == nil { bringPlayer() }
     curvePiece.spec = spec
+    curvePiece.hasHandles = !isFollowing
     curvePiece.panel = host.panel
     curvePiece.hovered = frame.hovered
     curvePiece.pressed = pressed
@@ -196,21 +208,20 @@ final class MotionView: SystemView {
   private func settingsRows(_ id: String, _ b: DialBuilder) {
     switch id {
     case "inPlace":
-      let all = players(selected)
+      let all = casts(of: selected).map(\.story)
       if all.count > 1 {
         for story in all {
-          b.listRow("mo.player.\(story)", Self.storyName(story), detail: "", selected: story == player(of: selected),
+          b.listRow("mo.player.\(story)", Self.storyName(story), detail: "", selected: story == player(of: selected)?.story,
                     modified: false)
         }
       } else {
         b.note(all.first.map { "Only \(Self.storyName($0)) plays it." } ?? "Nothing plays a pattern.")
       }
     case "compare":
-      let job = AppMotion.job(of: selected)
-      let close = AppMotion.all.filter { $0.name != selected && AppMotion.job(of: $0.name) == job }
-      for other in close {
+      let home = token ?? preset
+      for other in [home] + Self.followers(of: home) where other.name != selected {
         b.listRow("mo.compare.\(other.name)", "\(other.group) · \(other.label)", detail: Self.summary(other.spec),
-                  selected: other.name == compared ?? previous, modified: false)
+                  selected: other.name == comparedName, modified: false)
       }
     case "stagger":
       b.slider("mo.staggerEach", "Delay", value: staggerEachMs, range: 0...200, step: 5) { "\(Int($0)) ms" }
@@ -231,15 +242,16 @@ final class MotionView: SystemView {
 
   /// What the list holds: every transition, or those the ⌘-clicked component plays.
   private var listed: [MotionPreset] {
-    guard isFocused, let story = inPlace?.story else { return AppMotion.all + patterns }
-    return story.motions
+    if isFocused, let story = inPlace?.story { return story.motions }
+    let transitions = byComponent ? AppMotion.transitions : MotionToken.all.flatMap(Self.followers)
+    return MotionToken.all + transitions + patterns
   }
 
   func sections(_ ctx: RenderContext, _ host: StoryHost) -> [PanelSection] {
     let listed = listed
     var sections = [PanelSection { [self] b in
       b.title(isFocused ? inPlace?.name ?? info.name : info.name,
-              note: isFocused ? info.name : "\(AppMotion.all.count) transitions")
+              note: isFocused ? info.name : "\(MotionToken.all.count) tokens, \(AppMotion.transitions.count) transitions")
       var buttons: [(id: String, label: String, style: DialBuilder.ButtonStyle)] = [
         (id: "mo.replay", label: "Play", style: .plain), (id: "mo.copy", label: "Copy", style: .plain),
       ]
@@ -247,12 +259,12 @@ final class MotionView: SystemView {
       b.buttons(buttons)
       if let status { b.note(status) }
       b.slider("mo.speed", "Speed", value: speed, range: 0.1...2, step: 0.05) { String(format: "%.2f×", $0) }
-      if !isFocused { b.segmented("mo.group", "Group by", options: ["Component", "Job"], selected: byJob ? 1 : 0) }
+      if !isFocused { b.segmented("mo.group", "Group by", options: ["Token", "Component"], selected: byComponent ? 1 : 0) }
     }]
     sections.append(PanelSection(folder: "mo.folder.list", title: "Transitions") { [self] b in
       var groups: [(name: String, presets: [MotionPreset])] = []
       for p in listed {
-        let group = byJob && !isFocused ? AppMotion.job(of: p.name)?.rawValue ?? "Patterns" : p.group
+        let group = byComponent || isFocused ? p.group : MotionToken.followed(by: p).map { "Like \($0.label)" } ?? p.group
         if let i = groups.firstIndex(where: { $0.name == group }) {
           groups[i].presets.append(p)
         } else {
@@ -262,8 +274,8 @@ final class MotionView: SystemView {
       for group in groups {
         b.caption(group.name)
         for p in group.presets {
-          let label = byJob && !isFocused ? "\(p.group) · \(p.label)" : p.label
-          b.listRow("mo.pick.\(p.name)", label, detail: Self.summary(p.spec), selected: p.name == selected,
+          let label = byComponent || isFocused || p.follows == nil ? p.label : "\(p.group) · \(p.label)"
+          b.listRow("mo.pick.\(p.name)", label, detail: Self.detail(p), selected: p.name == selected,
                     modified: MotionLibrary.shared.isUnsaved(p, isPattern: p.name.hasPrefix(Self.patternPrefix)))
           if p.name == selected { open(b, p) }
         }
@@ -279,23 +291,31 @@ final class MotionView: SystemView {
   private func open(_ b: DialBuilder, _ preset: MotionPreset) {
     let spec = preset.spec
     b.space(DialStyle.gap)
+    if let token {
+      let follows = !preset.isException
+      b.segmented("mo.follow", nil, options: ["Follow \(token.label)", "Its own"], selected: follows ? 0 : 1)
+      if follows {
+        b.buttons([(id: "mo.token", label: "Tune \(token.label)", style: .plain)])
+        b.space(DialStyle.gap)
+        return
+      }
+    } else if MotionToken.all.contains(preset) {
+      let followers = Self.followers(of: preset), own = followers.filter(\.isException).count
+      b.note("Moves \(followers.count - own) \(followers.count - own == 1 ? "transition" : "transitions")" + (own > 0 ? ". \(own) more \(own == 1 ? "has its" : "have their") own." : "."))
+    }
     transitionRows(b, spec)
     playbackRows(b, spec)
-    let others = (held ?? Self.matching(preset)).filter { $0.name != preset.name }
-    if !others.isEmpty {
-      b.segmented("mo.tie", "Tune together", options: ["Off", "On"], selected: tied ? 1 : 0)
-      for other in others { b.note("\(tied ? "Moves" : "Matches") \(other.group) · \(other.label)") }
-    }
     b.space(DialStyle.gap)
   }
 
   func help(_ id: String, _ host: StoryHost) -> String? {
     if let toggle = toggles.first(where: { id == ToggleStrip.helpID($0.id) }) { return toggle.help }
     switch id {
-    case "mo.group": return "Lists them by the component they're for, or by what they do, so ones that should feel alike sit together."
-    case "mo.tie": return "On, a slider moves every transition set exactly as this one is, as one step to undo."
+    case "mo.group": return "Lists them under the token they follow, so ones that should feel alike sit together, or by the component they're for."
+    case "mo.follow": return "Following, it moves as the token does, and tuning the token moves it. Its own starts from there."
+    case "mo.token": return "Opens the token, which moves everything that follows it."
     case "mo.back": return "Back to every transition, or to the story whose link brought you here."
-    case "mo.folder.list": return "Every transition. The picked one plays, and opens with its sliders."
+    case "mo.folder.list": return "The tokens, and every transition. The picked one plays, and opens with its sliders."
     default: return PanelHelp.motion(id)
     }
   }
@@ -396,7 +416,6 @@ final class MotionView: SystemView {
   func canvasReleased(at point: CGPoint, held: Bool) {
     guard pressed != nil else { return canvas.released() }
     pressed = nil
-    self.held = nil
     // A tuned value plays at once, as DialKit's preview does.
     play()
   }
@@ -455,7 +474,6 @@ final class MotionView: SystemView {
     canvas.leave()
     cameFrom = nil
     isFocused = false
-    held = nil
   }
 
   // MARK: Saved values
@@ -476,7 +494,6 @@ final class MotionView: SystemView {
     guard preset(named: name) != nil else { return }
     if name != selected { previous = selected }
     selected = name
-    held = nil
     status = nil
     play()
   }
@@ -488,10 +505,8 @@ final class MotionView: SystemView {
     case .set(let id, let value): setSlider(id, to: value)
     case .typed(let id, let value):
       setSlider(id, to: value)
-      held = nil
       play()
     case .commit(let id):
-      held = nil
       // A tuned value plays at once, as DialKit's preview does.
       if id != "mo.speed" { play() }
     }
@@ -540,16 +555,17 @@ final class MotionView: SystemView {
       play()
       return
     case "mo.group":
-      byJob = i == 1
+      byComponent = i == 1
       return
-    case "mo.tie":
-      tied = i == 1
+    case "mo.follow":
+      if i == 0 { MotionLibrary.shared.reset(preset) } else { MotionLibrary.shared.set(spec, for: preset) }
+      status = nil
+      play()
       return
     default:
       return
     }
     setSpec(spec)
-    held = nil
     play()
   }
 
@@ -566,6 +582,7 @@ final class MotionView: SystemView {
     }
     switch id {
     case "mo.replay": play()
+    case "mo.token": if let token { pick(token.name, host) }
     case "mo.back":
       if isFocused {
         isFocused = false
@@ -601,6 +618,11 @@ final class MotionView: SystemView {
   }
 
   // MARK: Spec helpers
+
+  /// For a list: the token it follows, or its own value.
+  static func detail(_ preset: MotionPreset) -> String {
+    preset.isException || preset.follows == nil ? summary(preset.spec) : MotionToken.followed(by: preset)?.label ?? ""
+  }
 
   /// A short description for the list: "spring 305/35", "vd 0.20 b 0.20", "200 ms".
   static func summary(_ spec: MotionSpec) -> String {

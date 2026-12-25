@@ -1,5 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
+import ZeroKitMotion
 import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
@@ -9,7 +10,7 @@ extension Kit {
   /// of its own: they open above it.
   public func popover(_ id: String, _ title: String, isOpen: Control<Bool>, variant: ButtonVariant = .standard, icon: Symbol? = nil,
                       isDisabled: Bool = false, keepsState: Bool = false, content: @escaping @MainActor () -> KitBox) -> KitBox {
-    let control = keeper.popover(id, PopupOptions(open: isOpen, placement: below, animation: .init(enter: 0.15, exit: 0.15)), staysKept: keepsState)
+    let control = keeper.popover(id, PopupOptions(open: isOpen, placement: below, animation: .init(MotionToken.fade, MotionToken.exit)), staysKept: keepsState)
     let face = ButtonFace(title: title, icon: icon, end: theme.icons.opens), style = theme[button: variant]
     return attached(button(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), face, style)) { [self] _, _ in
       popup(id, control.api.popup, control.part(\.content, ""), position: { control.api.position(for: $0) }, content)

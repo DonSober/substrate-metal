@@ -1,8 +1,12 @@
 import XCTest
+import ZeroKitMotion
 @testable import SubstrateCore
 
 /// The row hover's motion rules (`doc-table.tsx`, `.doc-row-hover` in styles.css).
 final class RowHoverTests: XCTestCase {
+  /// The app's own values, which are in its file.
+  override func setUp() { MotionLibrary.shared.loadDefaultFile() }
+
   private let frame = 1000.0 / 120
 
   private func run(_ hover: inout RowHover, frames: Int) {
@@ -15,7 +19,7 @@ final class RowHoverTests: XCTestCase {
     XCTAssertEqual(hover.fillOffset, 156, "the fill jumps while invisible")
     run(&hover, frames: 1)
     XCTAssertEqual(hover.fillAlpha, 0, "a new animation holds its origin for a frame, as the web's do")
-    run(&hover, frames: 15)
+    run(&hover, frames: 18)
     XCTAssertEqual(hover.fillAlpha, 1)
   }
 
