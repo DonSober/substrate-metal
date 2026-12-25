@@ -165,11 +165,9 @@ import ZeroKitUIAdapter
   }
 
   func renderPopups(_ draw: Draw, _ viewport: CGSize) {
-    var draw = draw
-    draw.layer = .glassChrome
     renderSuggestions(draw)
     if let place = due.api.position(for: CGSize(width: 240, height: 236)) {
-      ui.part(due.part(\.content), frame: place.frame, z: 200) { look in
+      ui.popup(due.part(\.content), frame: place.frame) { look in
         draw.panel(look.frame)
         renderCalendar(draw, due.api.calendar, at: CGPoint(x: look.frame.minX + 8, y: look.frame.minY + 8))
       }
@@ -181,7 +179,7 @@ import ZeroKitUIAdapter
     let api = fruit.api, row: CGFloat = 28
     let height = CGFloat(max(1, api.listbox.count)) * row + 8
     guard let place = api.position(for: CGSize(width: 224, height: height)) else { return }
-    ui.part(fruit.part(\.content), frame: place.frame, z: 200) { look in
+    ui.popup(fruit.part(\.content), frame: place.frame) { look in
       draw.panel(look.frame)
       if api.isEmpty {
         ui.part(fruit.part(\.empty), frame: CGRect(look.frame.minX + 4, look.frame.minY + 4, look.frame.width - 8, row)) {
@@ -202,21 +200,23 @@ import ZeroKitUIAdapter
   private func renderDrawer(_ draw: Draw, _ viewport: CGSize) {
     guard details.state.popup.isMounted else { return }
     let api = details.api
-    ui.part(details.part(\.backdrop), frame: CGRect(origin: .zero, size: viewport), z: 100) {
-      draw.fill($0.frame, SIMD4(0, 0, 0, 0.3 * Float(api.progress)))
-    }
     let frame = api.layout(size: CGSize(width: viewport.width, height: 280), in: CGRect(origin: .zero, size: viewport))
-    ui.part(details.part(\.content), frame: frame, z: 101) { look in
-      draw.panel(look.frame)
-      ui.part(details.part(\.handle), frame: CGRect(look.frame.midX - 30, look.frame.minY + 6, 60, 16)) { handle in
-        draw.fill(CGRect(handle.frame.midX - 18, handle.frame.midY - 2, 36, 4), draw.colors.borderStrong, radius: 2)
-        draw.ring(handle.frame, handle.showsFocus)
+    ui.floor(details.id) {
+      ui.part(details.part(\.backdrop), frame: CGRect(origin: .zero, size: viewport)) {
+        draw.fill($0.frame, SIMD4(0, 0, 0, 0.3 * Float(api.progress)))
       }
-      draw.text(details.part(\.title), "Shipment", at: CGPoint(x: look.frame.minX + 24, y: look.frame.minY + 44), width: 300)
-      draw.text(details.part(\.description), "Drag up for more, or swipe down to close.",
-                at: CGPoint(x: look.frame.minX + 24, y: look.frame.minY + 68), width: 400, muted: true)
-      ui.part(details.part(\.close, "done", .init()), frame: CGRect(look.frame.minX + 24, look.frame.minY + 92, 80, 28)) {
-        draw.button($0, "Done")
+      ui.part(details.part(\.content), frame: frame, z: 1) { look in
+        draw.panel(look.frame)
+        ui.part(details.part(\.handle), frame: CGRect(look.frame.midX - 30, look.frame.minY + 6, 60, 16)) { handle in
+          draw.fill(CGRect(handle.frame.midX - 18, handle.frame.midY - 2, 36, 4), draw.colors.borderStrong, radius: 2)
+          draw.ring(handle.frame, handle.showsFocus)
+        }
+        draw.text(details.part(\.title), "Shipment", at: CGPoint(x: look.frame.minX + 24, y: look.frame.minY + 44), width: 300)
+        draw.text(details.part(\.description), "Drag up for more, or swipe down to close.",
+                  at: CGPoint(x: look.frame.minX + 24, y: look.frame.minY + 68), width: 400, muted: true)
+        ui.part(details.part(\.close, "done", .init()), frame: CGRect(look.frame.minX + 24, look.frame.minY + 92, 80, 28)) {
+          draw.button($0, "Done")
+        }
       }
     }
   }

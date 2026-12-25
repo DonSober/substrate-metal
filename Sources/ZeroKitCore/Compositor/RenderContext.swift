@@ -620,9 +620,6 @@ public enum RenderLayer: Int, CaseIterable, Sendable {
     case glassChrome = 3
     case promotedCard = 4
     case overlay = 5
-    /// Above the overlay: a panel that opens over menus and tooltips. Each layer draws its own text
-    /// over its own shapes, so sharing theirs would let their text show through it.
-    case popover = 6
 }
 
 public enum AXRole: String, Codable, Sendable {
@@ -851,6 +848,11 @@ public struct RenderScene {
     public let raisedGlassPx: SIMD4<Float>?
     /// The largest `withZoom` factor any glass was drawn under.
     public let glassZoom: Float
+    /// Which of the arrays above to draw over the page's first three layers, bottom to top: the rest of the page's,
+    /// then each floor's.
+    let layersAbove: [Int]
+    /// How many of those lie under the highest floor with raised glass, that floor included: what such glass can see.
+    let layersUnderRaisedGlass: Int
     public let hitRegions: [HitRegion]
     public let scrollZones: [ScrollZone]
     public let scrollbars: [String: ScrollbarGeometry]
@@ -1083,6 +1085,8 @@ public final class RenderContext {
     /// The distinct glass materials added this frame (`internGlassMaterial`), staged with the fields.
     public private(set) var glassMaterials: [GlassMaterial] = []
     private var raisedGlassPx: SIMD4<Float>?
+    /// The highest floor with raised glass on it.
+    private var raisedGlassFloor = 0
     private var glassZoom: Float = 1
 
     /// The zoom in force (`withZoom`): 1 outside one. `scale` already includes it.
@@ -1104,6 +1108,10 @@ public final class RenderContext {
     private var layerGlyphs: [[[GlyphInstanceGPU]]] = Array(repeating: [], count: RenderLayer.allCases.count)
     private var layerVibrantLighterGlyphs: [[[GlyphInstanceGPU]]] = Array(repeating: [], count: RenderLayer.allCases.count)
     private var layerVibrantDarkerGlyphs: [[[GlyphInstanceGPU]]] = Array(repeating: [], count: RenderLayer.allCases.count)
+    /// Where the floor being drawn on has its layers in the arrays above.
+    private var firstLayer = 0
+    /// The floors drawn on this frame. The one at `i` has its layers after the page's and those of the ones before it.
+    private var floors: [Int] = []
     private var rawGlassRectsPx: [SIMD4<Float>] = []
     private var cutouts: [BehindWindowCutout] = []
     private var scrollEdgePocket: ScrollEdgePocketConfig?
@@ -1211,9 +1219,13 @@ public final class RenderContext {
         scrollEdgePocket = nil
         stage3D = .flat
         raisedGlassPx = nil
+        raisedGlassFloor = 0
         glassZoom = 1
         zoom = 1
         zoomOriginPx = .zero
+        firstLayer = 0
+        floors.removeAll(keepingCapacity: true)
+        floor = 0
         liquidFields.removeAll(keepingCapacity: true)
         glassMaterials.removeAll(keepingCapacity: true)
         hitRegions.removeAll(keepingCapacity: true)
@@ -1268,6 +1280,8 @@ public final class RenderContext {
             glassMaterials: glassMaterials,
             raisedGlassPx: raisedGlassPx,
             glassZoom: glassZoom,
+            layersAbove: layersAbove(),
+            layersUnderRaisedGlass: RenderLayer.allCases.count * (1 + floors.count { $0 <= raisedGlassFloor }) - 3,
             hitRegions: hitRegions,
             scrollZones: scrollZones,
             scrollbars: scrollbars,
@@ -1285,7 +1299,7 @@ public final class RenderContext {
     public var currentHitRegions: [HitRegion] { hitRegions }
 
     public func registerHit(_ region: HitRegion) {
-        guard scopedClipPt != nil || zoom != 1 else {
+        guard scopedClipPt != nil || zoom != 1 || floor != 0 else {
             hitRegions.append(region)
             return
         }
@@ -1294,10 +1308,77 @@ public final class RenderContext {
         case (let own, let scoped): own ?? scoped
         }
         hitRegions.append(HitRegion(
-            id: region.id, rectPt: zoomed(region.rectPt), clipRectPt: clip.map(zoomed), zOrder: region.zOrder, role: region.role,
+            id: region.id, rectPt: zoomed(region.rectPt), clipRectPt: clip.map(zoomed), zOrder: region.zOrder + floor * Self.floorHeight, role: region.role,
             label: region.label, value: region.value, groupID: region.groupID, isSelected: region.isSelected,
             isEnabled: region.isEnabled, isInteractive: region.isInteractive, bodyPivotPt: region.bodyPivotPt,
             bodyAngleRad: region.bodyAngleRad, help: region.help))
+    }
+
+    // MARK: - Floors
+
+    /// The floor being drawn on: 0 for the page.
+    public private(set) var floor = 0
+    /// How much higher in the stack of hit regions each floor is than the one under it. A region's own `zOrder` counts
+    /// from its floor.
+    public static let floorHeight = 10_000
+
+    /// Draws `body` over everything on a lower floor, text and glass included. A floor has every layer afresh, so what's
+    /// drawn on it draws as it would on a page, and any clip or zoom around it stops at its edge. Floors may be drawn
+    /// in any order, and one may be gone back to.
+    public func withFloor<T>(_ number: Int, _ body: () throws -> T) rethrows -> T {
+        let outer = (scale: scale, zoom: zoom, origin: zoomOriginPx, clip: scopedClipPt)
+        scale /= zoom
+        zoom = 1
+        zoomOriginPx = .zero
+        scopedClipPt = nil
+        defer {
+            scale = outer.scale
+            zoom = outer.zoom
+            zoomOriginPx = outer.origin
+            scopedClipPt = outer.clip
+        }
+        return try onFloor(number, body)
+    }
+
+    /// Draws `body` over what this floor has so far, in the same clip and zoom: what lies on glass, or a label that has
+    /// to cover another. It goes up one floor, so leave room between those you number.
+    public func raised<T>(_ body: () throws -> T) rethrows -> T { try onFloor(floor + 1, body) }
+
+    private func onFloor<T>(_ number: Int, _ body: () throws -> T) rethrows -> T {
+        let outer = (floor: floor, first: firstLayer), perFloor = RenderLayer.allCases.count
+        defer { (floor, firstLayer) = outer }
+        floor = number
+        if number == 0 {
+            firstLayer = 0
+        } else {
+            let place = floors.firstIndex(of: number) ?? floors.count
+            if place == floors.count { floors.append(number) }
+            firstLayer = (place + 1) * perFloor
+            while layerUI.count < firstLayer + perFloor {
+                layerUI.append([])
+                layerCards.append([])
+                layerGlyphs.append([])
+                layerVibrantLighterGlyphs.append([])
+                layerVibrantDarkerGlyphs.append([])
+            }
+        }
+        return try body()
+    }
+
+    @inline(__always)
+    private func at(_ layer: RenderLayer) -> Int { firstLayer + layer.rawValue }
+
+    /// Where `withOpacity` or `withScale` found a layer. One of a floor first drawn on since had nothing in it.
+    @inline(__always)
+    private func start(_ starts: [Int], _ layer: Int) -> Int { layer < starts.count ? starts[layer] : 0 }
+
+    private func layersAbove() -> [Int] {
+        let perFloor = RenderLayer.allCases.count
+        var layers = Array(3..<perFloor)
+        for place in floors.indices.sorted(by: { floors[$0] < floors[$1] }) {
+            layers += (place + 1) * perFloor..<(place + 2) * perFloor
+        }
+        return layers
     }
 
     /// The clip every draw and hit region inside `withClip` is held to (Substrate addition).
@@ -1429,7 +1510,7 @@ public final class RenderContext {
             params2: SIMD4<Float>(0, 0, 1, 1),
             params3: SIMD4<Float>(startRad + half, half, radiusPt * scale, lineWidthPt * 0.5 * scale)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     /// Multiplies the opacity of the rects, arcs, sprites and glyphs drawn in `body` by `opacity`
@@ -1443,15 +1524,15 @@ public final class RenderContext {
         let cardStarts = layerCards.map(\.count)
         let glyphStarts = layerGlyphs.map { $0.map(\.count) }
         body()
-        for l in 0..<layerUI.count where uiStarts[l] < layerUI[l].count {
-            for i in uiStarts[l]..<layerUI[l].count { layerUI[l][i].params0.w *= opacity }
+        for l in 0..<layerUI.count where start(uiStarts, l) < layerUI[l].count {
+            for i in start(uiStarts, l)..<layerUI[l].count { layerUI[l][i].params0.w *= opacity }
         }
-        for l in 0..<layerCards.count where cardStarts[l] < layerCards[l].count {
-            for i in cardStarts[l]..<layerCards[l].count { layerCards[l][i].instance.params0.w *= opacity }
+        for l in 0..<layerCards.count where start(cardStarts, l) < layerCards[l].count {
+            for i in start(cardStarts, l)..<layerCards[l].count { layerCards[l][i].instance.params0.w *= opacity }
         }
         for l in 0..<layerGlyphs.count {
             for p in 0..<layerGlyphs[l].count {
-                let from = p < glyphStarts[l].count ? glyphStarts[l][p] : 0
+                let from = l < glyphStarts.count && p < glyphStarts[l].count ? glyphStarts[l][p] : 0
                 for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].color.w *= opacity }
             }
         }
@@ -1479,8 +1560,8 @@ public final class RenderContext {
         func scaled(_ r: SIMD4<Float>) -> SIMD4<Float> {
             SIMD4(px + (r.x - px) * factor, py + (r.y - py) * factor, r.z * factor, r.w * factor)
         }
-        for l in 0..<layerUI.count where uiStarts[l] < layerUI[l].count {
-            for i in uiStarts[l]..<layerUI[l].count {
+        for l in 0..<layerUI.count where start(uiStarts, l) < layerUI[l].count {
+            for i in start(uiStarts, l)..<layerUI[l].count {
                 layerUI[l][i].rect = scaled(layerUI[l][i].rect)
                 layerUI[l][i].params0.x *= factor
                 layerUI[l][i].params0.y *= factor
@@ -1491,8 +1572,8 @@ public final class RenderContext {
                 }
             }
         }
-        for l in 0..<layerCards.count where cardStarts[l] < layerCards[l].count {
-            for i in cardStarts[l]..<layerCards[l].count {
+        for l in 0..<layerCards.count where start(cardStarts, l) < layerCards[l].count {
+            for i in start(cardStarts, l)..<layerCards[l].count {
                 layerCards[l][i].instance.rect = scaled(layerCards[l][i].instance.rect)
                 layerCards[l][i].instance.params0.x *= factor
                 layerCards[l][i].instance.params0.y *= factor
@@ -1500,7 +1581,7 @@ public final class RenderContext {
         }
         for l in 0..<layerGlyphs.count {
             for p in 0..<layerGlyphs[l].count {
-                let from = p < glyphStarts[l].count ? glyphStarts[l][p] : 0
+                let from = l < glyphStarts.count && p < glyphStarts[l].count ? glyphStarts[l][p] : 0
                 for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].rect = scaled(layerGlyphs[l][p][i].rect) }
             }
         }
@@ -1514,7 +1595,7 @@ public final class RenderContext {
         let band = SIMD4<Float>(Float(topPt) * scale + zoomOriginPx.y, Float(bottomPt) * scale + zoomOriginPx.y, max(Float(featherPt) * scale, 0.001), 0)
         for l in 0..<layerGlyphs.count {
             for p in 0..<layerGlyphs[l].count {
-                let from = p < starts[l].count ? starts[l][p] : 0
+                let from = l < starts.count && p < starts[l].count ? starts[l][p] : 0
                 for i in from..<layerGlyphs[l][p].count { layerGlyphs[l][p][i].band = band }
             }
         }
@@ -1554,8 +1635,8 @@ public final class RenderContext {
         let xf = SIMD4<Float>(pivPx.x, pivPx.y, sinA, cosA)
 
         for l in 0..<layerUI.count {
-            if uiStarts[l] < layerUI[l].count {
-                for i in uiStarts[l]..<layerUI[l].count {
+            if start(uiStarts, l) < layerUI[l].count {
+                for i in start(uiStarts, l)..<layerUI[l].count {
                     layerUI[l][i].rect.x += dxPx
                     layerUI[l][i].rect.y += dyPx
                     if hasAngle {
@@ -1567,8 +1648,8 @@ public final class RenderContext {
                     }
                 }
             }
-            if cardStarts[l] < layerCards[l].count {
-                for i in cardStarts[l]..<layerCards[l].count {
+            if start(cardStarts, l) < layerCards[l].count {
+                for i in start(cardStarts, l)..<layerCards[l].count {
                     var inst = layerCards[l][i].instance
                     inst.rect.x += dxPx
                     inst.rect.y += dyPx
@@ -1607,9 +1688,9 @@ public final class RenderContext {
                     }
                 }
             }
-            transformGlyphPages(&layerGlyphs[l], starts: glyphStarts[l])
-            transformGlyphPages(&layerVibrantLighterGlyphs[l], starts: vlStarts[l])
-            transformGlyphPages(&layerVibrantDarkerGlyphs[l], starts: vdStarts[l])
+            transformGlyphPages(&layerGlyphs[l], starts: l < glyphStarts.count ? glyphStarts[l] : [])
+            transformGlyphPages(&layerVibrantLighterGlyphs[l], starts: l < vlStarts.count ? vlStarts[l] : [])
+            transformGlyphPages(&layerVibrantDarkerGlyphs[l], starts: l < vdStarts.count ? vdStarts[l] : [])
         }
 
         if glassStart < rawGlassRectsPx.count {
@@ -1687,7 +1768,7 @@ public final class RenderContext {
             params2: SIMD4<Float>(continuous ? 1.0 : 0.0, specialMaterial, 0, specialStrength),
             params4: (cornerRadiiPt ?? .zero) * scale
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     /// Emits a clear refractive Liquid Glass control lens (macOS 27 `LiftLayer` for pressed Switches & Sliders).
@@ -1724,7 +1805,7 @@ public final class RenderContext {
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, strength, backdrop.time, scale),
             params2: SIMD4<Float>(increaseContrast ? 1.0 : 0.0, 0, 0, 0)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     /// Live-reversed macOS 27.2 WindowServer window & sidebar material variants (mode 8).
@@ -1765,7 +1846,7 @@ public final class RenderContext {
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, 1.0, backdrop.time, scale),
             params2: SIMD4<Float>(continuous ? 1.0 : 0.0, variant.rawValue, 1.0, 0)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     /// Analytical ray-traced 3D crystal glass sphere (`mode == 9.0`) that seamlessly morphs from a 2D Liquid Glass orb
@@ -1802,7 +1883,7 @@ public final class RenderContext {
             params3: SIMD4<Float>(spinAngle, eraBeachball ? 1.0 : 0.0, 0, 0),
             params4: .zero
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     public func addSkySmoke(
@@ -1826,7 +1907,7 @@ public final class RenderContext {
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, 1.0, backdrop.time, scale),
             params2: SIMD4<Float>(featherPt * scale, 0, 0, 0)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     /// Mode 10: N-Body 3D Liquid-Crystal SDF Field (up to 10 rounded shapes fused by a smooth
@@ -1863,6 +1944,7 @@ public final class RenderContext {
             let m = SIMD4<Float>(repeating: (resolved.reachPt + 4) * scale)
             var lo = SIMD2(bboxPx.x - m.x, bboxPx.y - m.y)
             var hi = SIMD2(bboxPx.x + bboxPx.z + m.x, bboxPx.y + bboxPx.w + m.y)
+            raisedGlassFloor = max(raisedGlassFloor, floor)
             if let r = raisedGlassPx {
                 lo = simd_min(lo, SIMD2(r.x, r.y))
                 hi = simd_max(hi, SIMD2(r.x + r.z, r.y + r.w))
@@ -1921,7 +2003,7 @@ public final class RenderContext {
             params3: SIMD4<Float>(Float(fieldIndex), log2f(max(1, zoom)), 0, 0),
             params4: .zero
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
         if reduceTransparency { outlineReduced(shapes, opacity: opacity, clipPt: clipPt, layer: layer) }
     }
 
@@ -1993,7 +2075,7 @@ public final class RenderContext {
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, 0, backdrop.time, scale),
             params2: SIMD4<Float>(nL0, nL1, nR0, nR1)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     public func addSoftShadow(
@@ -2031,7 +2113,7 @@ public final class RenderContext {
             params1: SIMD4<Float>(isLightMode ? 1.0 : 0.0, effSigma * scale, effOffX * scale, scale),
             params2: SIMD4<Float>(padPt * scale, clipsToShape ? 2.0 : (occluderOpaque ? 1.0 : 0.0), effOffY * scale, 0)
         )
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     // MARK: - 3D Perspective Media Card
@@ -2097,7 +2179,7 @@ public final class RenderContext {
             videoYTexture: nil,
             videoCbCrTexture: nil
         )
-        layerCards[layer.rawValue].append(cmd)
+        layerCards[at(layer)].append(cmd)
     }
 
     /// Draws a transparent RGBA icon sprite (e.g. real `.icns`-derived macOS era icon) with crisp alpha,
@@ -2137,7 +2219,7 @@ public final class RenderContext {
             videoCbCrTexture: nil,
             retainedRefs: []
         )
-        layerCards[layer.rawValue].append(cmd)
+        layerCards[at(layer)].append(cmd)
     }
 
     /// Single-pass dual-texture GPU morphological icon morph (`mediaMode == 5.0`).
@@ -2178,12 +2260,12 @@ public final class RenderContext {
             videoCbCrTexture: nil,
             retainedRefs: []
         )
-        layerCards[layer.rawValue].append(cmd)
+        layerCards[at(layer)].append(cmd)
     }
 
     /// Appends a custom pre-built `UIInstanceGPU` directly into a render layer (used by extended control primitives).
     public func appendUIInstance(_ inst: UIInstanceGPU, layer: RenderLayer = .baseChrome) {
-        layerUI[layer.rawValue].append(inst)
+        layerUI[at(layer)].append(inst)
     }
 
     // MARK: - Retina Text & SF Symbols
@@ -2335,7 +2417,7 @@ public final class RenderContext {
                           layer: RenderLayer, vibrancy: GlyphVibrancy) -> GlyphPen {
         let xPx = xPt * scale + zoomOriginPx.x, yPx = baselinePt * scale + zoomOriginPx.y
         return GlyphPen(originPx: zoom == 1 ? SIMD2(floorf(xPx + 0.502), floorf(yPx + 0.502)) : SIMD2(xPx, yPx), raster: raster, k: scale / raster,
-                        color: SIMD4(color.x, color.y, color.z, color.w * opacity), clipPx: clipPx, sharpness: -Float(sizePt), layer: layer.rawValue, vibrancy: vibrancy)
+                        color: SIMD4(color.x, color.y, color.z, color.w * opacity), clipPx: clipPx, sharpness: -Float(sizePt), layer: at(layer), vibrancy: vibrancy)
     }
 
     @inline(__always)
@@ -2408,7 +2490,7 @@ public final class RenderContext {
             gy = (centerYPt * scale - gh * 0.5).rounded()
         }
 
-        let layerIdx = layer.rawValue
+        let layerIdx = at(layer)
         let pageIdx = e.pageIndex
         var rect = SIMD4<Float>(gx, gy, gw, gh)
         var uvRect = SIMD4<Float>(e.u0, e.v0, e.u1, e.v1)

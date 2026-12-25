@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A scroll offset driven the way a standard `NSScrollView` drives it. Every scrollable area
 /// keeps one of these and draws at `presented(scale:)`.

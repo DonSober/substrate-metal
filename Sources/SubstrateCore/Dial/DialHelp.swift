@@ -1,8 +1,9 @@
 import CoreGraphics
 import CoreText
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 /// One control a panel drew: the whole row (a segmented control is one, not its segments), with
 /// what it does.
@@ -79,7 +80,7 @@ final class DialHelp {
   /// Draws the footer, then the help over the panel. Call once its rows are drawn, outside their
   /// clip. `pressed`: something is being dragged, so the control explained stays put.
   /// `outside`: controls beside the panel, which explain themselves without dimming it.
-  func draw(_ ctx: RenderContext, panel: CGRect, controls: [DialControl], outside: [DialControl] = [], pointer: CGPoint?,
+  func draw(_ ctx: RenderContext, _ ui: ZeroKitRenderer, panel: CGRect, controls: [DialControl], outside: [DialControl] = [], pointer: CGPoint?,
             pressed: Bool) {
     let content = content(of: panel)
     drawFooter(ctx, panel)
@@ -104,7 +105,7 @@ final class DialHelp {
         ?? CGRect(x: control.rect.minX, y: control.rect.minY, width: 0, height: control.rect.height)
       let space = CGRect(x: at.minX - DialStyle.insetX, y: at.minY, width: DialStyle.panelWidth,
                          height: panel.maxY - at.minY)
-      return drawBox(ctx, control.help, by: at, panel: space, opacity: amount, layer: .popover)
+      return ui.floor("help", isTopmost: true) { drawBox(ctx, control.help, by: at, panel: space, opacity: amount) }
     }
     let scale = CGFloat(ctx.scale)
     func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }

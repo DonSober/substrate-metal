@@ -1,7 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
 import ZeroKitUI
-import ZeroKitUIAdapter
 
 /// What a popup's options are made from. Its closures and its open state aren't in here: they're read as they are now.
 struct PopupShape: Equatable {

@@ -1,11 +1,11 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitUI
 
 /// What the kit has on the move: a value for each thing that eases, and a `PanelMotion` for each open menu. It asks for
 /// frames only while one of them moves.
 @MainActor final class KitMotion {
-  enum Channel: UInt8, Hashable { case on, slide, focus, grow }
+  enum Channel: UInt8, Hashable { case on, slide, focus, grow, own }
 
   private struct Key: Hashable {
     var id: String

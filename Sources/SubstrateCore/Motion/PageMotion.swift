@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// Everything on the page that moves, each value on the transition `docs/GAME-PLAN.md` names.
 /// A change sets new targets; values keep their speed, so a second change mid-flight carries on

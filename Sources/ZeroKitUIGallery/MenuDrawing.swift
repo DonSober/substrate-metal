@@ -82,7 +82,7 @@ extension Draw {
       let entries = menu.api.entries(in: key)
       let size = CGSize(width: width, height: Lines.height(entries) + 2 * Lines.inset)
       guard let place = menu.api.position(of: key, for: size, inset: Lines.inset) else { continue }
-      ui.part(menu.part(\.content, key), frame: place.frame, z: 200) { look in
+      ui.popup(menu.part(\.content, key), frame: place.frame) { look in
         ctx.withOpacity(look.presence) {
           panel(look.frame)
           let lines = Lines(in: look.frame)

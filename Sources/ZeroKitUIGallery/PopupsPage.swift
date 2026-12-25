@@ -3,10 +3,9 @@ import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// Popups: what opens each is on the page, and what opens is drawn after it, at the root of the tree.
+/// Popups: what opens each is on the page, and what opens is drawn after it.
 ///
-/// Within a render layer all text is drawn over all shapes, so one popup that can cover another goes
-/// in a higher layer as well as a higher `z`.
+/// Each is drawn with `ui.popup`, which puts it on a floor of its own over the page and those open before it.
 @MainActor final class PopupsPage {
   typealias DialogInstance = PrimitiveInstance<DialogOptions, DialogState, DialogApi, DialogSlots>
   typealias PopoverInstance = PrimitiveInstance<PopupOptions, PopupState, PopoverApi, PopoverSlots>
@@ -104,8 +103,6 @@ import ZeroKitUIAdapter
   // MARK: What opens
 
   func renderPopups(_ draw: Draw, _ size: CGSize) {
-    var draw = draw
-    draw.layer = .glassChrome
     draw.dialog(dialog, size, title: "A modal dialog", description: "The page waits until it's closed.") { frame in
       ui.part(rename.part(\.trigger, "", .init()), frame: CGRect(frame.minX + 20, frame.minY + 72, 100, 28)) { draw.button($0, "Rename") }
       renderButton(draw, "Notify", "notify-dialog", frame: CGRect(frame.minX + 132, frame.minY + 72, 84, 28)) { [unowned self] in notify(isError: false) }
@@ -120,19 +117,17 @@ import ZeroKitUIAdapter
       ui.part(alert.part(\.close, "delete", delete), frame: CGRect(frame.maxX - 104, frame.maxY - 44, 84, 28)) { draw.button($0, "Delete") }
     }
 
-    draw.layer = .promotedCard
     renderPopover(draw, filters, "Filters", "Everything beside it stays usable")
     renderPopover(draw, rename, "Rename", "Opened from inside the dialog")
     renderCard(draw)
 
-    draw.layer = .overlay
     renderTooltip(draw, bold)
     renderTooltip(draw, italic)
   }
 
   private func renderPopover(_ draw: Draw, _ instance: PopoverInstance, _ title: String, _ description: String) {
     guard let place = instance.api.position(for: CGSize(width: 230, height: 104), arrow: Self.arrow) else { return }
-    ui.part(instance.part(\.content), frame: place.frame, z: 200) { look in
+    ui.popup(instance.part(\.content), frame: place.frame) { look in
       let frame = look.frame
       if instance === filters { filtersPresence = look.presence }
       draw.ctx.withOpacity(look.presence) {
@@ -147,7 +142,7 @@ import ZeroKitUIAdapter
 
   private func renderCard(_ draw: Draw) {
     guard let place = card.api.position(for: CGSize(width: 200, height: 66), arrow: Self.arrow) else { return }
-    ui.part(card.part(\.content), frame: place.frame, z: 200) { look in
+    ui.popup(card.part(\.content), frame: place.frame) { look in
       draw.panel(look.frame)
       renderArrow(draw, card.part(\.arrow), place)
       draw.text("Ada Lovelace", "card-name", at: CGPoint(x: look.frame.minX + 14, y: look.frame.minY + 22), width: 170)
@@ -159,7 +154,7 @@ import ZeroKitUIAdapter
     let text = tip.api.text ?? ""
     let size = CGSize(width: CGFloat(text.count) * 7 + 20, height: 26)
     guard let place = tip.api.position(for: size, arrow: Self.arrow) else { return }
-    ui.part(tip.part(\.content), frame: place.frame, z: 250) { look in
+    ui.popup(tip.part(\.content), frame: place.frame) { look in
       draw.panel(look.frame)
       renderArrow(draw, tip.part(\.arrow), place)
       draw.string(text, x: look.frame.minX + 10, y: look.frame.midY)
@@ -184,13 +179,11 @@ import ZeroKitUIAdapter
 
   /// Above everything, and on every page: a toast outlives what it's about.
   func renderToasts(_ draw: Draw, _ size: CGSize) {
-    var draw = draw
-    draw.layer = .overlay
     let toast = Self.toastSize, gap: CGFloat = 8
     let items = toasts.state.items
     let stack = ToastStack(items, heights: Dictionary(uniqueKeysWithValues: items.map { ($0.id, toast.height + gap) }))
     let region = CGRect(size.width - toast.width - 16, size.height - stack.total - 8, toast.width, max(0, stack.total - gap))
-    ui.part(toasts.part(\.region), frame: region, z: 300) { _ in
+    ui.popup(toasts.part(\.region), frame: region, isTopmost: true) { _ in
       for item in items {
         let offset = stack.offsets[item.id] ?? CGFloat(item.index) * (toast.height + gap)
         let swipe = toasts.state.swipes[item.id]?.offset ?? .zero

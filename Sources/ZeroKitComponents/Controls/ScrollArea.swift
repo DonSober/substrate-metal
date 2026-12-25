@@ -9,15 +9,14 @@ extension Kit {
                          keepsState: Bool = false, _ content: @MainActor () -> KitBox) -> KitBox {
     let inside = content()
     let control = keeper.scrollArea(id, label: label, staysKept: keepsState)
-    return box(CGSize(width: width ?? inside.size.width, height: height)) { [self] frame, layer in
-      drawScrolling(control, in: frame, content: inside.size, layer: layer) { draw(inside, in: $0, layer: layer) }
+    return box(CGSize(width: width ?? inside.size.width, height: height)) { [self] ctx, frame in
+      drawScrolling(ctx, control, in: frame, content: inside.size) { draw(inside, in: $0) }
     }
   }
 
   /// A scroll area's parts, `draw` given where its content is now, and its bars over that.
-  func drawScrolling(_ control: ControlKeeper.ScrollAreaInstance, in frame: CGRect, content size: CGSize, layer: RenderLayer,
+  func drawScrolling(_ ctx: RenderContext, _ control: ControlKeeper.ScrollAreaInstance, in frame: CGRect, content size: CGSize,
                      _ draw: (CGRect) -> Void) {
-    guard let ctx = ui.context else { return }
     let content = control.api.layout(in: frame, content: size)
     ui.part(control.part(\.root), frame: frame) { _ in
       ui.part(control.part(\.viewport), frame: frame, clip: frame) { _ in
@@ -31,7 +30,7 @@ extension Kit {
           ui.part(control.part(\.thumb, key), frame: handle) { look in
             var color = ctx.palette.textPrimary
             color.w = 0.22 + 0.16 * max(look.hover, look.press)
-            ctx.addRect(handle, radiusPt: 2.5, fill: color, opacity: bar.presence, layer: layer)
+            ctx.addRect(handle, radiusPt: 2.5, fill: color, opacity: bar.presence)
           }
         }
       }

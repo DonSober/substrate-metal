@@ -86,9 +86,9 @@ final class SetupMenu {
     let popup = PopupOptions(placement: PopupPlacement(side: .bottom, align: .end, sideOffset: 4))
     let menu = strip.keeper.menu(id, MenuOptions(entries(current: current), popup: popup))
     let ui = strip.ui, scale = CGFloat(ctx.scale)
-    func text(_ s: String, x: CGFloat, midY: CGFloat, color: SIMD4<Float>, layer: RenderLayer) {
+    func text(_ s: String, x: CGFloat, midY: CGFloat, color: SIMD4<Float>) {
       _ = ctx.drawText(s, xPt: Float(x), yPt: DialStyle.top(centringCapsOn: midY, size: 13, scale: scale),
-                       role: .systemMedium, sizePt: 13, color: color, layer: layer)
+                       role: .systemMedium, sizePt: 13, color: color)
     }
     func measure(_ s: String) -> CGFloat { ctx.atlas.measureWidth(text: s, role: .systemMedium, sizePt: 13) }
     func fitted(_ s: String, to width: CGFloat) -> String {
@@ -111,18 +111,18 @@ final class SetupMenu {
       if look.showsFocus {
         ctx.addRect(button.insetBy(dx: -2, dy: -2), radiusPt: 10, fill: .zero, border: DialStyle.focus, borderWidthPt: 2)
       }
-      text(title, x: button.minX + 12, midY: button.midY, color: DialStyle.textLabel, layer: .baseChrome)
+      text(title, x: button.minX + 12, midY: button.midY, color: DialStyle.textLabel)
       _ = ctx.drawSymbol("chevron.down", centerXPt: Float(button.maxX - 13), centerYPt: Float(button.midY), pointSize: 10,
                          role: .semibold, color: DialStyle.textSecondary)
     }
     let entries = menu.api.entries(in: "")
     let size = CGSize(width: Self.width, height: entries.reduce(10) { $0 + Self.height($1) })
     guard let place = menu.api.position(of: "", for: size, inset: 5) else { return }
-    ui.part(menu.part(\.content, ""), frame: place.frame, z: 200) { look in
+    ui.popup(menu.part(\.content, ""), frame: place.frame) { look in
       let box = look.frame
       if menu.api.popup.isOpen { frames.append(box) }
       ctx.withOpacity(look.presence) {
-        DialBuilder.card(ctx, box, layer: .popover)
+        DialBuilder.card(ctx, box)
         var y = box.minY + 5
         for (i, entry) in entries.enumerated() {
           let frame = CGRect(x: box.minX + 5, y: y, width: box.width - 10, height: Self.height(entry))
@@ -130,19 +130,19 @@ final class SetupMenu {
           guard case .item(let item) = entry else {
             ui.part(menu.part(\.separator, "\(i)"), frame: frame) { _ in
               ctx.addRect(CGRect(x: frame.minX + 4, y: frame.midY, width: frame.width - 8, height: 1),
-                          fill: DialStyle.border, layer: .popover)
+                          fill: DialStyle.border)
             }
             continue
           }
           ui.part(menu.part(\.item, item.key), frame: frame) { look in
             if menu.api.isHighlighted(item.key) {
-              ctx.addRect(frame, radiusPt: 6, fill: DialStyle.surfaceHover, layer: .popover)
+              ctx.addRect(frame, radiusPt: 6, fill: DialStyle.surfaceHover)
             }
             if item.key == current.map({ "setup.\($0.name)" }) {
-              text("✓", x: frame.minX + 8, midY: frame.midY, color: DialStyle.textPrimary, layer: .popover)
+              text("✓", x: frame.minX + 8, midY: frame.midY, color: DialStyle.textPrimary)
             }
             text(fitted(item.label, to: frame.width - 32), x: frame.minX + 24, midY: frame.midY,
-                 color: look.isDisabled ? DialStyle.textTertiary : DialStyle.textPrimary, layer: .popover)
+                 color: look.isDisabled ? DialStyle.textTertiary : DialStyle.textPrimary)
           }
         }
       }

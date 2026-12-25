@@ -38,6 +38,31 @@ extension CheckRun {
 
     try checkNewestValues(model)
     try checkNestedPopups(model)
+    try checkOwn(model)
+  }
+
+  /// What an app makes itself from the kit's pieces works as the kit's own do.
+  private func checkOwn(_ model: MoreComponentsPage.Model) throws {
+    about("your own on the kit")
+    try click("m-star/root")
+    equal("a control of your own is pressed", model.isStarred, true)
+    try click("m-day/trigger")
+    try frames(0.4)
+    try click("m-day.calendar/day:2026-10-20")
+    try frames(0.4)
+    equal("a popup of your own chooses", model.days.map(\.description), ["2026-10-20"])
+    expect("and closes", element("m-day/content") == nil)
+
+    try move(CGPoint(x: 4, y: 4))
+    try frames(0.6)
+    let themed = frame("m-side/root"), plain = frame("m-day/trigger")
+    let glass = try (pixels(in: themed), pixels(in: plain))
+    model.isGlass = false
+    try frames()
+    let flat = try (pixels(in: themed), pixels(in: plain))
+    model.isGlass = true
+    expect("a theme for one part changes it", difference(glass.0, flat.0) > 2)
+    expect("and nothing beside it", difference(glass.1, flat.1) == 0, difference(glass.1, flat.1))
   }
 
   /// A control is asked for afresh each frame, so what it was told first must never be what it does.

@@ -166,7 +166,7 @@ final class ColorView: SystemView {
       guard onBackdrop else { return }
       canvas.backdrop.rows(b) { frame in
         guard frame.intersects(b.clip) else { return editsCopy = false }
-        copyField.draw(frame: frame, style: MaterialView.fieldStyle, clip: b.clip, multiline: true, layer: b.layer)
+        copyField.draw(frame: frame, style: MaterialView.fieldStyle, clip: b.clip, multiline: true)
       }
     }
   }

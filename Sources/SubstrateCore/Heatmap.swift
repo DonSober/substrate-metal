@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// The pointer the heat map's timeline wants: an open hand over the brush, a closed one while held.

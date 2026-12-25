@@ -89,7 +89,7 @@ extension ZeroKitRenderer {
         drawsField: style.drawsField,
         axRole: look.role == .searchField ? .searchField : isMultiline ? .textArea : .textField,
         trailingInsetPt: trailingInsetPt, leadingInsetPt: style.leadingInsetPt, focusBorderOverride: style.focusBorder,
-        layer: layer, zOrder: context.hitRegions.last { $0.id == id }?.zOrder ?? 0, colors: style.colors)
+        layer: layer, zOrder: context.hitRegions.last { $0.id == id }.map { $0.zOrder - context.floor * RenderContext.floorHeight } ?? 0, colors: style.colors)
       let textFrame = RenderContext.textEditorTextRect(
         in: frame, multiline: isMultiline, fontSizePt: style.fontSizePt, leadingInsetPt: style.leadingInsetPt,
         trailingInsetPt: trailingInsetPt)

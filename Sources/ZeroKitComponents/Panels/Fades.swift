@@ -1,4 +1,4 @@
-import SubstrateMotion
+import ZeroKitMotion
 
 /// Values that fade between 0 and 1 toward a target, keyed by id: CSS transitions on a state
 /// attribute (a row's stripe, a checkbox's opacity and its checked fill). Ids at rest at 0 are

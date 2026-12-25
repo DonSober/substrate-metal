@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// Every value the playground tunes and saves, as one value: design tokens, transitions and glass

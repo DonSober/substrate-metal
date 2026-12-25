@@ -1,10 +1,9 @@
 import Foundation
 
-/// A named transition the app uses, with the value it falls back to. Reading `spec` or
-/// `transition` goes through `MotionLibrary.shared`, so a preset tuned in the playground (or saved
-/// to `motion-presets.json`) is what the next animation uses.
+/// A named transition, with the value it falls back to. Reading `spec` or `transition` goes through
+/// `MotionLibrary.shared`, so one tuned while the app runs, or saved in its presets file, is what the next animation uses.
 public struct MotionPreset: Hashable, Sendable {
-  /// Stable key in `motion-presets.json`: "headerTab.follow".
+  /// Its key in the presets file: "headerTab.follow".
   public let name: String
   /// The playground folder it appears in: "Header tab".
   public let group: String
@@ -23,8 +22,8 @@ public struct MotionPreset: Hashable, Sendable {
   public var transition: MotionTransition { spec.transition }
 }
 
-/// The app's tuned transitions: overrides of each preset's fallback, loaded from
-/// `motion-presets.json` and changed live by the playground. Thread-safe; reads are a lock and a
+/// An app's tuned transitions: overrides of each preset's fallback, loaded from a file of its own
+/// and changed while it runs. Thread-safe; reads are a lock and a
 /// dictionary lookup, made when an animation starts.
 public final class MotionLibrary: @unchecked Sendable {
   public static let shared = MotionLibrary()
@@ -110,20 +109,7 @@ public final class MotionLibrary: @unchecked Sendable {
     var presets: [String: MotionSpec]
   }
 
-  /// The checked-in file, when running from the source tree; Save writes here.
-  public static let sourceURL: URL = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().appendingPathComponent("Resources/motion-presets.json"))
-
-  /// The copy bundled with the build, for runs away from the source tree.
-  public static var bundledURL: URL? { Bundle.module.url(forResource: "motion-presets", withExtension: "json") }
-
-  /// Loads the source tree's file if it's there, else the bundled one. Replaces every override.
-  public func loadDefaultFile() {
-    let url = FileManager.default.fileExists(atPath: Self.sourceURL.path) ? Self.sourceURL : Self.bundledURL
-    guard let url, let data = try? Data(contentsOf: url) else { return }
-    try? load(data)
-  }
-
+  /// Replaces every override with a file's.
   public func load(_ data: Data) throws {
     let file = try JSONDecoder().decode(File.self, from: data)
     lock.withLock {
@@ -143,8 +129,8 @@ public final class MotionLibrary: @unchecked Sendable {
     return try encoder.encode(File(presets: current))
   }
 
-  /// Writes every preset's current value to `url` (by default the source tree's file).
-  public func save(_ presets: [MotionPreset], to url: URL = MotionLibrary.sourceURL) throws {
+  /// Writes every preset's current value to `url`.
+  public func save(_ presets: [MotionPreset], to url: URL) throws {
     var data = try encoded(presets)
     data.append(0x0A)
     try data.write(to: url, options: .atomic)

@@ -33,10 +33,10 @@ import ZeroKitUIAdapter
 }
 
 extension Kit {
-  func panelLook(_ place: Place, empty: String = "No results") -> PanelLook {
-    let kind = theme.segments, house = theme.house, finish = finish
+  func panelLook(empty: String = "No results") -> PanelLook {
+    let kind = theme.segments, house = theme.house, finish = theme.finish
     return PanelLook(
-      row: theme.row, glass: place.glass, content: place.content, empty: empty, wash: { kind.wash($0) },
+      row: theme.row, glass: houseLayer, content: houseLayer, empty: empty, wash: { kind.wash($0) },
       inks: { ctx in
         let colors = ctx.palette
         return .init(row: kind.ink(ctx), destructive: colors.danger, detail: colors.textMuted, heading: colors.textMuted, empty: colors.textMuted,
@@ -46,17 +46,18 @@ extension Kit {
       pill: { kind.pills($0.ctx, [Tray.Pill(frame: $0.frame)], finish, opacity: $0.opacity, glass: $0.glass, layer: $0.content) })
   }
 
-  /// A list of rows growing out of `origin`, or shrinking back into it once it isn't open. Closing, it has no parts.
+  /// A list of rows on a floor of its own, growing out of `origin`, or shrinking back into it once it isn't open: a
+  /// menu's, a select's, or that of any primitive with items. Closing, it has no parts. Call it every frame.
   ///
   /// - Parameters:
   ///   - position: Where one of a size goes. It's asked again, for less, if there isn't the room.
   ///   - content: The part it's all inside.
   /// - Returns: Whether any of it still shows.
   @discardableResult
-  func drawPanel(_ ctx: RenderContext, _ page: CGRect, _ id: String, isOpen: Bool, rows: [PanelRow], highlighted: String?, minWidth: CGFloat = 0,
-                 place: Place, origin: CGRect?, position: (CGSize) -> PopupPosition?, content: AnyPart, row: @escaping (PanelRow) -> AnyPart) -> Bool {
+  public func list(_ id: String, isOpen: Bool, rows: [PanelRow], highlighted: String?, minWidth: CGFloat = 0, origin: CGRect?,
+                   position: (CGSize) -> PopupPosition?, content: AnyPart, row: @escaping (PanelRow) -> AnyPart) -> Bool {
     let style = theme.panel
-    guard let panel = motion.panel(id, isOpen ? { PanelMotion(.none, style: style) } : nil) else { return false }
+    guard let ctx = ui.context, let panel = motion.panel(id, isOpen ? { PanelMotion(.none, style: style) } : nil) else { return false }
     var spot: PopupPosition?
     if isOpen {
       var layout = PanelLayout(rows, style: style, minWidth: minWidth, measurer: ctx.atlas)
@@ -80,13 +81,16 @@ extension Kit {
       scroll = keeper.scrollArea("\(id)/scroll")
       panel.motion.setScroll(scroll!.state.offset.y)
     }
-    var scene = PanelScene(panel.motion, layout: layout, look: panelLook(place), origin: panel.origin, topLeft: panel.topLeft, z: place.z)
+    var scene = PanelScene(panel.motion, layout: layout, look: panelLook(), origin: panel.origin, topLeft: panel.topLeft)
     scene.closedRadius = theme.fieldRadius.cg
-    if let spot {
-      let parts = KitPanelParts(ui: ui, part: row, scroll: scroll, contentHeight: layout.contentHeight)
-      if ui.part(content, frame: spot.frame, z: place.z, content: { _ in scene.draw(in: ctx, clip: page, parts: parts) }) { return true }
+    let page = CGRect(origin: .zero, size: ctx.viewportPt)
+    ui.floor(id) {
+      if let spot {
+        let parts = KitPanelParts(ui: ui, part: row, scroll: scroll, contentHeight: layout.contentHeight)
+        if ui.part(content, frame: spot.frame, content: { _ in scene.draw(in: ctx, clip: page, parts: parts) }) { return }
+      }
+      scene.draw(in: ctx, clip: page)
     }
-    scene.draw(in: ctx, clip: page)
     return true
   }
 }

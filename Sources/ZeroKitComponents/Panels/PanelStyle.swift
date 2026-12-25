@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitStyle
 import ZeroKitUIAdapter

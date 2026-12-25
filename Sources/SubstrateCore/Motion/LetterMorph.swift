@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// A cell's text changing in the Mask style (`letter-morph.ts`, the default of `row-morph.ts`):

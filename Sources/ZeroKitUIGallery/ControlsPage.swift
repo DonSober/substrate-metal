@@ -180,7 +180,7 @@ import ZeroKitUIAdapter
           let thumb = slider.part(\.thumb, slider.state.values.count > 1 ? "\(index)" : "")
           ui.part(thumb, frame: CGRect(center.x - 8, center.y - 8, 16, 16)) { look in
             draw.ctx.addRect(look.frame, radiusPt: 8, fill: look.isPressed ? draw.colors.accentSoft : draw.colors.surfaceElevated,
-                             border: draw.colors.accent, borderWidthPt: 2, layer: draw.layer)
+                             border: draw.colors.accent, borderWidthPt: 2)
             draw.ring(look.frame, look.showsFocus, radius: 11)
           }
         }

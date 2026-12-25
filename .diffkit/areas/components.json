@@ -3,7 +3,8 @@
   "tagline": "Ready-made controls built on ZeroKitStyle",
   "summary": "A kit of styled controls: buttons, segmented controls, checkboxes, switches, sliders, text fields, scroll areas, menus, selects, popovers, tooltips, dialogs and toasts. Each wraps a ZeroKitUI primitive and gives it a look. The behaviour and the menu motion under them are usable alone, and Substrate draws its own controls on those.",
   "paths": [
-    "Sources/ZeroKitComponents/**"
+    "Sources/ZeroKitComponents/**",
+    "Sources/ZeroKitUIAdapter/Keeper/**"
   ],
   "flow": [
     {
@@ -24,7 +25,7 @@
     {
       "kind": "component",
       "label": "Popups",
-      "note": "Menus, selects, popovers, tooltips, dialogs and toasts are drawn last. One opened from inside another lies above it."
+      "note": "Menus, selects, popovers, tooltips, dialogs and toasts each get a floor over the page, in the order they opened."
     }
   ],
   "features": [
@@ -41,12 +42,16 @@
       "summary": "An app with its own design asks the keeper for a control and draws it itself."
     },
     {
+      "name": "Controls of your own",
+      "summary": "The kit's own pieces make new controls and popups that sit beside the ready ones."
+    },
+    {
       "name": "Menu panels",
       "summary": "Rows in a panel that grows out of its button, with one highlight that slides between them."
     },
     {
       "name": "Styles and variants",
-      "summary": "A theme changes a whole window's controls, and a variant or instance overrides one."
+      "summary": "A theme changes a whole window's controls, or one part of it, and a variant changes one kind of button."
     },
     {
       "name": "Seventeen controls",

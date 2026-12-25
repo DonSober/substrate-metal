@@ -1,7 +1,7 @@
 import Foundation
 import os
 import simd
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// Glass linked to one of the app's colours takes it from `AppTokens`.

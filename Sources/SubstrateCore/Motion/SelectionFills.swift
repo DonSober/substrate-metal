@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A table's selection fills (`doc-table.tsx`, "The selection fill"): one per run of adjacent
 /// selected rows, so a run grows, shrinks and moves as one block. Each new run takes over the

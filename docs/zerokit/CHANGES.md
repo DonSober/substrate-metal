@@ -335,3 +335,14 @@ blur on small groups.
 81. **Popups open inside popups.** Each lies above the one it was opened from, for drawing as well as for input. Before, a menu
     in a popover was drawn under it.
 82. **`Tray.Kind` holds one reference**, so copying one is cheap. `TextStyle.drawnTop(centringCapsOn:scale:)` places a line by its capitals.
+83. **Floors.** `ctx.withFloor` draws over everything on a lower floor, text and glass included, and `ctx.raised` over what its own floor
+    has so far. `ui.popup` and `ui.floor` put parts on one, stacked in the order they opened, to any depth. `RenderLayer.popover` is
+    gone, and so are hand-set `z`s and layers for popups. Raised glass samples only what lies under it.
+84. **The kit is open.** `kit.box` makes a control of your own, with the drawing the kit uses: `drawButton`, `drawWell`, `drawRing`,
+    `drawHouse`, `write`, `eased`. `kit.popup` and `kit.list` open a house of content or of rows for any primitive, and a `Tray` goes in a box.
+    `Piece` draws with a context and a frame, without a layer.
+85. **`kit.themed`** changes the theme for one box and its popups. `finish` is in `Theme`. A button's `style:` argument is gone.
+    `Box.mapped` changes what a box holds and keeps its layout. `kit.render` takes no `viewport`, and `kit.dialog` returns nothing.
+86. **`ControlKeeper` is in `ZeroKitUIAdapter`**, with `FieldControl`, and `ElementButtons` keeps its buttons in one.
+    `sweep(unusedFor:)` lets go of what hasn't been asked for in some frames.
+87. **`ZeroKitMotion`** was `SubstrateMotion`. Substrate's presets file and where it's kept are in `SubstrateCore`; `MotionLibrary.save` takes a URL.

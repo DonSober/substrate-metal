@@ -18,9 +18,9 @@ extension Kit {
     return toaster.show(title, description: description, kind: kind, action: action)
   }
 
-  func drawToasts(_ ctx: RenderContext, _ viewport: CGSize) {
+  func drawToasts(_ ctx: RenderContext) {
     guard let region = toastRegion else { return }
-    let items = region.state.items, layer = RenderLayer.popover, z = 900
+    let items = region.state.items, viewport = ctx.viewportPt
     let height: CGFloat = 36, gap: CGFloat = 8, margin: CGFloat = 16
     let button = theme[button: .standard]
     let stack = ToastStack(items, heights: Dictionary(uniqueKeysWithValues: items.map { ($0.id, height + gap) }))
@@ -30,19 +30,19 @@ extension Kit {
     }
     let widest = items.reduce(1) { max($0, width($1.toast)) }, total = max(1, stack.total - gap)
     let area = CGRect(x: (viewport.width - widest) / 2, y: viewport.height - total - margin, width: widest, height: total)
-    ui.part(region.part(\.region), frame: area, z: z) { _ in
+    ui.popup(region.part(\.region), frame: area, isTopmost: true) { _ in
       for item in items {
         let offset = stack.offsets[item.id] ?? CGFloat(item.index) * (height + gap), width = width(item.toast)
         let frame = CGRect(x: ((viewport.width - width) / 2).rounded(), y: viewport.height - margin - offset - height, width: width, height: height)
         ui.part(region.part(\.toast, item.id), frame: frame) { look in
           let shown = look.presence
           @MainActor func body() {
-            theme.house(PanelLook.Shape(ctx: ctx, frame: frame, radius: height / 2, glass: layer, content: layer), finish)
-            write(ctx, item.toast.title ?? "", theme.text, x: frame.minX + margin, midY: frame.midY, ctx.palette.textPrimary, layer: layer)
+            drawHouse(ctx, frame, radius: height / 2)
+            write(ctx, item.toast.title ?? "", theme.text, x: frame.minX + margin, midY: frame.midY, ctx.palette.textPrimary)
             guard let action = item.toast.action else { return }
             let face = ButtonFace(title: action.label), size = size(face, button)
             let area = CGRect(x: frame.maxX - size.width - 5, y: frame.midY - size.height / 2, width: size.width, height: size.height)
-            ui.part(region.part(\.action, item.id), frame: area) { drawButton($0, face, button, layer: layer) }
+            ui.part(region.part(\.action, item.id), frame: area) { drawButton(ctx, $0, face, button) }
           }
           // Up from the edge it comes from.
           ctx.withOpacity(shown) {

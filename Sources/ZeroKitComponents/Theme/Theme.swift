@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitStyle
 
@@ -73,6 +73,8 @@ public struct Theme: Sendable {
     .quiet: ButtonStyle(isRaised: false, states: KitTokens.States.quiet),
     .icon: ButtonStyle(isRaised: false, states: KitTokens.States.quiet, padding: 5),
   ]
+  /// Whether trays, pills and what floats are flat or glass.
+  public var finish: Finish = .flat
   /// The dialog's button that does what can't be undone.
   public var confirmDanger = ButtonStyle(.kitDanger, hasHouse: true)
   /// Segments and tabs lie in one of these.

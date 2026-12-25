@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitUIAdapter
 
 /// One table's column header in motion (`doc-table.tsx` "Sort headers", `SortHeader`): the tab,

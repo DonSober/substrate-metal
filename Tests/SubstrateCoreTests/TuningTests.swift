@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import XCTest
 import ZeroKitCore
 @testable import SubstrateCore

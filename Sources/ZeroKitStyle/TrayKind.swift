@@ -123,7 +123,7 @@ extension Tray {
     public func width(_ label: String, _ measurer: TextMeasuring) -> CGFloat { text.width(label, measurer).rounded() }
 
     /// The layer what lies on it goes on.
-    public func content(_ finish: Finish, _ layer: RenderLayer) -> RenderLayer { values.isAlwaysFlat ? layer : finish.content(on: layer) }
+    public func content(_ finish: Finish, _ layer: RenderLayer = .baseChrome) -> RenderLayer { values.isAlwaysFlat ? layer : finish.content(on: layer) }
 
     // MARK: Drawing
 

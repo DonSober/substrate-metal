@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// The texts in a row that morph letter by letter. Second lines (number, item count, note) and

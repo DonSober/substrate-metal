@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// The picked transition's curve, large. A bezier has two handles to drag.

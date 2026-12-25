@@ -128,22 +128,15 @@ final class ToggleStrip {
       let instance = popover(toggle.id)
       let height = min(heights[toggle.id] ?? 200, area.height - 56)
       guard let place = instance.api.position(for: CGSize(width: Self.cardWidth, height: height)) else { continue }
-      ui.part(instance.part(\.content), frame: place.frame, z: 200) { look in
+      ui.popup(instance.part(\.content), frame: place.frame) { look in
         let card = look.frame
         if instance.api.popup.isOpen { self.card = card }
         ctx.withOpacity(look.presence) {
-          DialBuilder.card(ctx, card, layer: .popover)
-          panel.baseZ = 200
-          panel.layer = .popover
-          defer {
-            panel.baseZ = 0
-            panel.layer = .baseChrome
-          }
+          DialBuilder.card(ctx, card)
           let box = card.insetBy(dx: 1, dy: 1)
           panel.scroll(ctx, "\(prefix).card.\(toggle.id)", box: box) { offset in
             let builder = DialBuilder(ctx: ctx, x: card.minX + DialStyle.insetX, width: card.width - DialStyle.insetX * 2,
                                       top: card.minY + 10 - offset, clip: box, hovered: hovered, panel: panel, help: help)
-            builder.layer = .popover
             builder.typesValues = false
             let start = builder.y
             ctx.withClip(box) { rows(toggle.id, builder) }

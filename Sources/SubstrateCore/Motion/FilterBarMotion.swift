@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// The filter button turning into a row of chips and back (`.filter-chips`): the bar's width

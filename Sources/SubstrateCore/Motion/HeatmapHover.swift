@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 
 /// The heat map's hover (`heatmap.css`): the tile under the pointer pops up to 1.5× on a springy
 /// curve and eases back when the pointer leaves, and a tooltip opens under it, gliding from tile

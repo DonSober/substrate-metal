@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A table's header tab (`header-tab.ts`): one shape for the whole header row that marks a column
 /// the way a browser marks its tabs. At rest it sits on the sorted column, filled 10% white; while

@@ -36,14 +36,13 @@ import ZeroKitUIAdapter
   }
 
   func render(_ draw: Draw) {
-    let size = draw.ctx.viewportPt
-    kit.render(draw.ctx, viewport: size) {
+    kit.render(draw.ctx) {
       renderPage(draw)
     }
   }
 
-  private func place(_ box: KitBox, _ x: CGFloat, _ y: CGFloat, _ draw: Draw, layer: RenderLayer? = nil) {
-    kit.draw(box, in: CGRect(x: x, y: y, width: box.size.width, height: box.size.height), layer: layer ?? draw.layer)
+  private func place(_ box: KitBox, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
+    kit.draw(box, in: CGRect(x: x, y: y, width: box.size.width, height: box.size.height))
   }
 
   private func heading(_ text: String, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
@@ -130,7 +129,7 @@ import ZeroKitUIAdapter
       model.last = ok ? "confirmed" : "cancelled"
     })
     place(confirm, bx, 454, draw)
-    _ = kit.dialog("c-dialog", isOpen: Control(model, \.dialogOpen), title: "Delete invoice?",
+    kit.dialog("c-dialog", isOpen: Control(model, \.dialogOpen), title: "Delete invoice?",
                    message: "You can't undo this.", actions: [.cancel, .danger("Delete") { model.dialogPresses += 1 }])
 
     heading("Scroll area", 340, 356, draw)

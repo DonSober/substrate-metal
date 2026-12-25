@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// Every design value a component reads by name, grouped by the component that owns it. Each

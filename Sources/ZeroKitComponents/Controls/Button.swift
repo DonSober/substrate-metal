@@ -5,11 +5,17 @@ import ZeroKitUI
 import ZeroKitUIAdapter
 
 /// What's on a button, side by side.
-struct ButtonFace {
-  var title: String
-  var icon: Symbol?
+public struct ButtonFace {
+  public var title: String
+  public var icon: Symbol?
   /// An icon at its end: that it opens something.
-  var end: Symbol?
+  public var end: Symbol?
+
+  public init(title: String = "", icon: Symbol? = nil, end: Symbol? = nil) {
+    self.title = title
+    self.icon = icon
+    self.end = end
+  }
 
   static let iconWidth: CGFloat = 16
   static let gap: CGFloat = 6
@@ -19,25 +25,23 @@ extension Kit {
   /// A button, with its action run as soon as it's pressed.
   public func button(_ id: String, _ title: String, variant: ButtonVariant = .standard, icon: Symbol? = nil,
                      label: String? = nil, isDisabled: Bool = false, keepsState: Bool = false,
-                     style change: ((inout ButtonStyle) -> Void)? = nil,
                      action: @escaping @MainActor () throws -> Void) -> KitBox {
     let control = keeper.button(id, label: label ?? title, isDisabled: isDisabled, staysKept: keepsState, action: action)
-    return button(control, ButtonFace(title: title, icon: icon), buttonStyle(variant, change))
+    return button(control, ButtonFace(title: title, icon: icon), theme[button: variant])
   }
 
   /// A button whose action runs asynchronously, showing as pending until it returns.
   public func button(_ id: String, _ title: String, variant: ButtonVariant = .standard, icon: Symbol? = nil,
                      label: String? = nil, isDisabled: Bool = false, keepsState: Bool = false,
-                     style change: ((inout ButtonStyle) -> Void)? = nil,
                      wait action: @escaping @MainActor () async throws -> Void) -> KitBox {
     let control = keeper.button(id, label: label ?? title, isDisabled: isDisabled, staysKept: keepsState, wait: action)
-    return button(control, ButtonFace(title: title, icon: icon), buttonStyle(variant, change))
+    return button(control, ButtonFace(title: title, icon: icon), theme[button: variant])
   }
 
   private func button(_ control: ControlKeeper.ButtonInstance, _ face: ButtonFace, _ style: ButtonStyle) -> KitBox {
-    box(size(face, style)) { [self] frame, layer in
+    box(size(face, style)) { [self] ctx, frame in
       ui.part(control.part(\.root), frame: frame) { look in
-        drawButton(look, control.state.isPending ? ButtonFace(title: "…") : face, style, layer: layer)
+        drawButton(ctx, look, control.state.isPending ? ButtonFace(title: "…") : face, style)
       }
     }
   }
@@ -47,15 +51,9 @@ extension Kit {
                      isDisabled: Bool = false, keepsState: Bool = false) -> KitBox {
     let control = keeper.toggle(id, isOn.checked, label: title, isDisabled: isDisabled, staysKept: keepsState)
     let face = ButtonFace(title: title, icon: icon), style = theme[button: variant]
-    return box(size(face, style)) { [self] frame, layer in
-      ui.part(control.part(\.root), frame: frame) { drawButton($0, face, style, layer: layer) }
+    return box(size(face, style)) { [self] ctx, frame in
+      ui.part(control.part(\.root), frame: frame) { drawButton(ctx, $0, face, style) }
     }
-  }
-
-  func buttonStyle(_ variant: ButtonVariant, _ change: ((inout ButtonStyle) -> Void)? = nil) -> ButtonStyle {
-    var style = theme[button: variant]
-    change?(&style)
-    return style
   }
 
   private func width(_ face: ButtonFace, _ text: TextStyle) -> CGFloat {
@@ -66,20 +64,21 @@ extension Kit {
     return width
   }
 
-  func size(_ face: ButtonFace, _ style: ButtonStyle) -> CGSize {
+  /// How big a button is with that on it.
+  public func size(_ face: ButtonFace, _ style: ButtonStyle) -> CGSize {
     let kind = style.kind
     let ends = (style.padding?.cg ?? kind.pillPadding) + (style.hasHouse ? kind.padding : 0)
     return CGSize(width: width(face, kind.text) + 2 * ends, height: style.height)
   }
 
-  func drawButton(_ look: PartVisuals, _ face: ButtonFace, _ style: ButtonStyle, layer: RenderLayer) {
-    guard let ctx = ui.context else { return }
+  /// Any part drawn as a button: a primitive's trigger, say.
+  public func drawButton(_ ctx: RenderContext, _ look: PartVisuals, _ face: ButtonFace, _ style: ButtonStyle) {
     let kind = style.kind, state = look.state, frame = look.frame
     let shown = (style.states ?? kind.style).look(state)
     let pill = style.hasHouse ? frame.insetBy(dx: kind.padding, dy: kind.padding) : frame
-    if style.hasHouse { kind.house(ctx, frame, finish, opacity: shown.opacity, layer: layer) }
-    if style.isRaised { kind.pills(ctx, [Tray.Pill(frame: pill)], finish, opacity: shown.opacity, layer: layer) }
-    let content = kind.content(finish, layer)
+    if style.hasHouse { kind.house(ctx, frame, theme.finish, opacity: shown.opacity) }
+    if style.isRaised { kind.pills(ctx, [Tray.Pill(frame: pill)], theme.finish, opacity: shown.opacity) }
+    let content = kind.content(theme.finish)
     Surface.wash(ctx, pill, radius: pill.height / 2, shown, kind.wash(ctx), opacity: shown.opacity, layer: content)
     drawRing(frame, amount: state.focus, radius: frame.height / 2, layer: content)
 

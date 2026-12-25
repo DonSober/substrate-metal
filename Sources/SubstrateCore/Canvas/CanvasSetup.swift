@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A named set of toggles, positions and backdrop: the fast way back to a comparison.
 struct CanvasSetup: Codable, Equatable {

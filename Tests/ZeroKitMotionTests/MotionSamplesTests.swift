@@ -1,5 +1,5 @@
 import XCTest
-@testable import SubstrateMotion
+@testable import ZeroKitMotion
 
 /// Each test replays samples recorded from Motion 15.0.3 (`tools/motion-samples.mjs`) and requires
 /// the Swift port to agree to within 1e-9 (relative to the value's scale).
@@ -95,11 +95,11 @@ final class MotionSamplesTests: XCTestCase {
 final class MotionValueTests: XCTestCase {
   func testRetargetInheritsVelocityAndSettles() {
     var v = MotionValue(0)
-    v.animate(to: 100, with: MotionPresets.reshape)
+    v.animate(to: 100, with: MotionTransition.spring(stiffness: 305, damping: 35, mass: 1))
     for _ in 0..<7 { v.advance(dtMs: 1000.0 / 120) }
     XCTAssertGreaterThan(v.velocity, 0)
     let before = v.value
-    v.animate(to: 0, with: MotionPresets.reshape)
+    v.animate(to: 0, with: MotionTransition.spring(stiffness: 305, damping: 35, mass: 1))
     v.advance(dtMs: 1000.0 / 120)
     XCTAssertGreaterThan(v.value, before - 0.5, "carries its upward speed into the reversal")
     var frames = 0
@@ -110,7 +110,7 @@ final class MotionValueTests: XCTestCase {
 
   func testTweenReachesTargetExactly() {
     var v = MotionValue(0)
-    v.animate(to: 1, with: MotionPresets.columnRefit)
+    v.animate(to: 1, with: MotionTransition.tween(durationMs: 300, ease: motionCubicBezier(0.25, 1, 0.5, 1)))
     var frames = 0
     while v.advance(dtMs: 1000.0 / 120) { frames += 1 }
     XCTAssertEqual(v.value, 1)

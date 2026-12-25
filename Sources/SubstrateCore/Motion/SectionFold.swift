@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A table's section folding away or opening up (`doc-table.tsx`, "Folding"): its height (the
 /// 32 pt under it included) closes to nothing, clipping what it holds, while it fades and shrinks

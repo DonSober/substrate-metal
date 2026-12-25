@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitUIAdapter
 
@@ -412,7 +412,7 @@ final class ComponentBrowser {
       return b.y - start + 6
     }
     reveal(found, in: clip, isSettled: panel.contentHeight(panelID) == height)
-    help.draw(ctx, panel: rect, controls: drawn, outside: story.stripControls, pointer: pointer,
+    help.draw(ctx, panel.ui, panel: rect, controls: drawn, outside: story.stripControls, pointer: pointer,
               pressed: story.pressedControl != nil || panel.isDragging)
     hits.append(contentsOf: rows)
   }

@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A table's row hover fill (`doc-table.tsx`, "The row hover fill"): one fill per table that
 /// glides from row to row rather than a wash on each row. The hovered row's own changes (its

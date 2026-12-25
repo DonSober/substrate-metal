@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitUI
 

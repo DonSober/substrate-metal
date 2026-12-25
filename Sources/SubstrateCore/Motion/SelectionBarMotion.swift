@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// The selection bar coming and going (`selection-bar.tsx`): it rises in from a little low and
 /// small and transparent on a spring with no overshoot, and leaves quicker than it came. With

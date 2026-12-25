@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 
 /// Every transition the app reads by name, grouped as the playground's "App motion" panel shows
 /// them. Each falls back to the value the web reference uses; `motion-presets.json` (written by the

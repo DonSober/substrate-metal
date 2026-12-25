@@ -24,24 +24,27 @@ extension StateStyle {
 /// keep it, and hand it to every tray drawn between `ui.begin` and `ui.end`.
 @MainActor
 public final class ElementButtons: ElementControls {
-  private typealias Instance = PrimitiveInstance<ButtonOptions, ButtonState, ButtonApi, ButtonSlots>
-  private struct Kept {
-    let instance: Instance
-    /// The last frame that drew it.
-    var frame: Int
-  }
-
   public let ui: ZeroKitRenderer
   /// Called with the id of the element pressed.
   public var pressed: (String) -> Void
+  private let keeper: ControlKeeper
   private let prefix: String
-  private var buttons: [String: Kept] = [:]
-  /// How many it keeps before it lets go of those that are gone.
-  private var room = 200
+  /// How many buttons there may be before it lets go of those that are gone. None: `keeper` is someone else's to sweep.
+  private var room: Int?
 
-  /// `prefix`: keeps the same ids apart when one renderer has several of these.
+  /// With a keeper of its own.
   public init(_ ui: ZeroKitRenderer, prefix: String = "", pressed: @escaping (String) -> Void) {
     self.ui = ui
+    keeper = ControlKeeper(ui)
+    self.prefix = prefix
+    self.pressed = pressed
+    room = 200
+  }
+
+  /// With its buttons among those `keeper` has, like a `Kit`'s. `prefix` keeps the same ids apart.
+  public init(_ keeper: ControlKeeper, prefix: String, pressed: @escaping (String) -> Void) {
+    ui = keeper.ui
+    self.keeper = keeper
     self.prefix = prefix
     self.pressed = pressed
   }
@@ -52,32 +55,15 @@ public final class ElementButtons: ElementControls {
   public func state(_ style: StateStyle, _ id: String, isOn: Bool) -> PartState { ui.state(of: part(id), isOn: isOn) }
 
   public func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String) {
-    let instance: Instance
-    if let found = buttons.index(forKey: id) {
-      buttons.values[found].frame = ui.frame
-      instance = buttons.values[found].instance
-      if instance.state.label != label { instance.setOptions(options(id, label)) }
-    } else {
-      if buttons.count >= room { forget() }
-      instance = ZeroKitUI.button.make(id: prefix + id, host: ui.runtime, options: options(id, label))
-      buttons[id] = Kept(instance: instance, frame: ui.frame)
+    if let room, keeper.count >= room {
+      // A list that scrolls keeps bringing new ids.
+      keeper.sweep(unusedFor: 1)
+      self.room = max(200, keeper.count * 2)
     }
-    ui.part(instance.part(\.root), frame: frame) { [ui] in
+    let button = keeper.button(prefix + id, label: label) { [weak self] in self?.pressed(id) }
+    ui.part(button.part(\.root), frame: frame) { [ui] in
       // Over any glass, and round as the pill is.
       ui.drawFocusRing($0.frame, amount: $0.focus, radius: Float($0.frame.height / 2 + ui.tokens.ringOutset), layer: .overlay)
     }
-  }
-
-  /// Lets go of those that neither this frame nor the last one drew, since a list that scrolls keeps bringing new ids.
-  private func forget() {
-    for (id, kept) in buttons where kept.frame < ui.frame - 1 {
-      kept.instance.destroy()
-      buttons[id] = nil
-    }
-    room = max(200, buttons.count * 2)
-  }
-
-  private func options(_ id: String, _ label: String) -> ButtonOptions {
-    ButtonOptions(.run { [weak self] _ in self?.pressed(id) }) { $0.label = label }
   }
 }

@@ -22,7 +22,7 @@ Before building a new UI element, ask which reference to follow: the SolidJS app
 Read the source; it is the documentation.
 
 - App: `Sources/Substrate` (window, launch options, snapshots, `--agent-inspect`), `Sources/SubstrateCore`
-  (page, scenes, layout, motion, theme), `Sources/SubstrateMotion` (springs, tweens).
+  (page, scenes, layout, motion, theme), `Sources/ZeroKitMotion` (springs, tweens).
 - Component browser stories (`Sources/SubstrateCore/Stories`), how to add one and what comes next: `docs/PLAYGROUND.md`
 - Host view, live resize, events, IME, `performKeyEquivalent`, scroll axis lock: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
 - Controller protocol: `Sources/ZeroKitMac/ZeroKitPageController.swift`
@@ -40,7 +40,7 @@ Read the source; it is the documentation.
   `Sources/ZeroKitStyle`, `docs/zerokit/STYLE.md`. Substrate's own values: `Sources/SubstrateCore/Tokens`, `Scene/TrayKind.swift`, `Scene/Chrome.swift`
 - Scroll input: `Sources/ZeroKitCore/Input/ScrollResampler.swift`, `MomentumFriction.swift`
 - Controls: `Sources/ZeroKitUI/Primitives`, listed in `AGENTS.md`; the renderer that draws their parts: `Sources/ZeroKitUIAdapter`
-- Ready-made controls, keeping controls by id (`ControlKeeper`), and menu panels: `Sources/ZeroKitComponents`, `docs/zerokit/KIT.md`
+- Ready-made controls, pieces to make your own of, controls kept by id (`ControlKeeper`), and menu panels: `docs/zerokit/KIT.md`
 - `textEditor`, which ZeroKitUI's fields draw with through `ui.textEditor`: `Sources/ZeroKitCore/Primitives/UIPrimitives.swift`
 - What differs from upstream ZeroKit, and why: `docs/zerokit/CHANGES.md`
 

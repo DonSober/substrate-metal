@@ -1,16 +1,16 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 import ZeroKitStyle
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// One thing in a layout: its size, and how it draws itself when placed.
+/// One thing in a layout: its size, and how it draws itself where it's put.
 public struct Piece {
   public var size: CGSize
-  var draw: @MainActor (CGRect, RenderLayer) -> Void
+  let draw: @MainActor (RenderContext, CGRect) -> Void
 
-  public init(size: CGSize, draw: @escaping @MainActor (CGRect, RenderLayer) -> Void) {
+  public init(size: CGSize, draw: @escaping @MainActor (RenderContext, CGRect) -> Void) {
     self.size = size
     self.draw = draw
   }
@@ -20,42 +20,26 @@ public typealias KitBox = Box<Piece>
 
 /// Ready-made controls: `ControlKeeper`'s behaviour, drawn as a `Theme` says. One kit per window.
 ///
-///     kit.render(ctx, viewport: size) {
+///     kit.render(ctx) {
 ///       kit.draw(kit.button("save", "Save") { save() }, in: frame)
 ///     }
 ///
 /// Ask for a control each time you draw. It does what it was last told to, and one no longer asked for is let go of.
-/// Menus, dialogs and the rest that floats are drawn after the page, and one opened from inside another lies above it.
+/// It comes back as a `Box`, and so does one you make yourself with `box`, so either goes wherever the other does.
+/// Menus, dialogs and the rest that floats lie over the page, in the order they opened.
 @MainActor public final class Kit {
   public let ui: ZeroKitRenderer
-  /// The controls' behaviour, for a page that draws some of its own beside the kit's.
+  /// The controls' behaviour, for those you draw yourself.
   public let keeper: ControlKeeper
+  /// How everything looks. For only some of it, see `themed`.
   public var theme: Theme
   public let toaster: Toaster
-  /// Whether trays, pills and panels are flat or glass.
-  public var finish: Finish = .flat
 
   let motion: KitMotion
   /// The questions being asked, and those still fading out.
   var questions: [Question] = []
   var toastRegion: ToastRegionInstance?
-  private var floating: [Floating] = []
-  /// How many popups deep the one being drawn is. The page is 0.
-  private var level = 0
   private var widths: [Words: CGFloat] = [:]
-
-  /// Something drawn after the page. `lift` puts it further up than one level above what it was opened from.
-  private struct Floating {
-    var lift: Int
-    var draw: @MainActor (RenderContext, CGRect) -> Void
-  }
-
-  /// Where in the stack a popup goes.
-  struct Place {
-    var z: Int
-    var glass: RenderLayer
-    var content: RenderLayer
-  }
 
   private struct Words: Hashable {
     var text: String
@@ -74,21 +58,18 @@ public typealias KitBox = Box<Piece>
 
   // MARK: Frames
 
-  /// Renders a whole frame: begins it, runs `body`, draws what floats above the page, and ends it.
-  public func frame(_ ctx: RenderContext, viewport: CGSize, pointer: CGPoint? = nil, _ body: () -> Void) {
+  /// Renders a whole frame: begins it, runs `body`, and ends it.
+  public func frame(_ ctx: RenderContext, pointer: CGPoint? = nil, _ body: () -> Void) {
     ui.begin(ctx, pointer: pointer)
-    render(ctx, viewport: viewport, body)
+    render(ctx, body)
     ui.end()
   }
 
   /// Renders inside a frame the page already began.
-  public func render(_ ctx: RenderContext, viewport: CGSize, _ body: () -> Void) {
-    let page = CGRect(origin: .zero, size: viewport)
-    floating.removeAll(keepingCapacity: true)
+  public func render(_ ctx: RenderContext, _ body: () -> Void) {
     body()
-    for question in questions { float(lift: 1) { [self] in draw(question, $0, $1) } }
-    drawFloating(ctx, page)
-    drawToasts(ctx, viewport)
+    for question in questions { draw(question, ctx) }
+    drawToasts(ctx)
     questions.removeAll { question in
       guard question.isAnswered, !question.control.api.popup.state.isMounted else { return false }
       question.control.destroy()
@@ -98,43 +79,52 @@ public typealias KitBox = Box<Piece>
     motion.sweep()
   }
 
-  /// Draws something after the page, above whatever is being drawn now.
-  func float(lift: Int = 0, _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) {
-    floating.append(Floating(lift: lift, draw: draw))
+  /// Places and draws a box of pieces.
+  public func draw(_ box: KitBox, in frame: CGRect) {
+    guard let ctx = ui.context else { return }
+    box.place(in: frame) { piece, rect in piece.draw(ctx, rect) }
   }
 
-  /// Each, then at once what was opened from inside it.
-  private func drawFloating(_ ctx: RenderContext, _ page: CGRect) {
-    guard !floating.isEmpty else { return }
-    let mine = floating
-    floating = []
-    for item in mine {
-      level += 1 + item.lift
-      item.draw(ctx, page)
-      drawFloating(ctx, page)
-      level -= 1 + item.lift
+  // MARK: Looks for some of it
+
+  /// A box with the theme changed for it alone: its controls, and the popups they open.
+  ///
+  ///     kit.themed(kit.segmented(…)) { $0.finish = .glass }
+  ///
+  /// Make the box right there, not before: its controls are measured by the theme they're made under.
+  public func themed(_ box: @autoclosure () -> KitBox, _ change: (inout Theme) -> Void) -> KitBox {
+    var inner = theme
+    change(&inner)
+    // The controls read the theme both when they're measured and when they're drawn.
+    return wearing(inner, box).mapped { [self] piece in
+      Piece(size: piece.size) { [self] ctx, frame in wearing(inner) { piece.draw(ctx, frame) } }
     }
   }
 
-  /// The place of the popup being drawn, or of one `above` it. A layer draws its text over all its shapes, so each
-  /// level has one of its own; past the last they share it.
-  func place(above: Int = 0) -> Place {
-    let level = level + above
-    let layers: [RenderLayer] = finish == .flat ? [.glassChrome, .promotedCard, .overlay, .popover] : [.promotedCard, .overlay, .popover]
-    let layer = layers[min(max(level, 1), layers.count) - 1]
-    return Place(z: 200 + level * 20, glass: layer, content: layer)
+  private func wearing<T>(_ inner: Theme, _ body: () -> T) -> T {
+    let outer = theme
+    theme = inner
+    defer { theme = outer }
+    return body()
   }
 
-  /// Places and draws a box of pieces.
-  public func draw(_ box: KitBox, in frame: CGRect, layer: RenderLayer = .baseChrome) {
-    box.place(in: frame) { piece, rect in piece.draw(rect, layer) }
-  }
+  // MARK: Boxes
 
-  // MARK: Layout helpers
-
-  /// A box around one piece.
-  func box(_ size: CGSize, _ draw: @escaping @MainActor (CGRect, RenderLayer) -> Void) -> KitBox {
+  /// A box you draw yourself. With a primitive from `keeper` and the drawing below, that's a control of your own.
+  ///
+  ///     func star(_ id: String, isOn: Control<Bool>) -> KitBox {
+  ///       let star = keeper.toggle(id, isOn.checked, label: "Star")
+  ///       return box(CGSize(width: 26, height: 26)) { [self] ctx, frame in
+  ///         ui.part(star.part(\.root), frame: frame) { look in … }
+  ///       }
+  ///     }
+  public func box(_ size: CGSize, _ draw: @escaping @MainActor (RenderContext, CGRect) -> Void) -> KitBox {
     Box(Piece(size: size, draw: draw), size: size)
+  }
+
+  /// A tray of elements, as a box among the kit's.
+  public func box(_ tray: Tray, controls: (any ElementControls)? = nil) -> KitBox {
+    box(tray.size) { [self] ctx, frame in tray.draw(ctx, in: frame, theme.finish, controls: controls) }
   }
 
   /// A label as a piece, in the theme's text style.
@@ -142,14 +132,13 @@ public typealias KitBox = Box<Piece>
                     align: Box<Piece>.Align = .start) -> KitBox {
     let style = style ?? theme.text
     let measured = labelWidth(text, style)
-    return box(CGSize(width: width ?? measured, height: height)) { [self] frame, layer in
-      guard let ctx = ui.context else { return }
+    return box(CGSize(width: width ?? measured, height: height)) { [self] ctx, frame in
       let x: CGFloat = switch align {
       case .start: frame.minX
       case .center: (frame.midX - measured / 2).rounded()
       case .end: frame.maxX - measured
       }
-      write(ctx, text, style, x: x, midY: frame.midY, color(ink, ctx), layer: layer)
+      write(ctx, text, style, x: x, midY: frame.midY, color(ink, ctx))
     }
   }
 
@@ -166,27 +155,42 @@ public typealias KitBox = Box<Piece>
     return width
   }
 
-  // MARK: Shared drawing
+  // MARK: Drawing, for controls of your own
 
   /// A line of text with its capitals centred on `midY`.
-  func write(_ ctx: RenderContext, _ text: String, _ style: TextStyle, x: CGFloat, midY: CGFloat, _ color: SIMD4<Float>, opacity: Float = 1,
-             maxWidth: CGFloat? = nil, layer: RenderLayer) {
+  public func write(_ ctx: RenderContext, _ text: String, _ style: TextStyle, x: CGFloat, midY: CGFloat, _ color: SIMD4<Float>,
+                    opacity: Float = 1, maxWidth: CGFloat? = nil, layer: RenderLayer = .baseChrome) {
     ctx.drawText(text, xPt: Float(x), yPt: Float(style.drawnTop(centringCapsOn: midY, scale: CGFloat(ctx.scale))), role: style.role,
                  sizePt: style.size, color: color, opacity: opacity, maxWidthPt: maxWidth, layer: layer, features: style.features)
   }
 
-  func drawRing(_ frame: CGRect, amount: Float, radius: CGFloat, layer: RenderLayer) {
+  /// The keyboard's focus ring round a shape. `amount` is a part's `state.focus`.
+  public func drawRing(_ frame: CGRect, amount: Float, radius: CGFloat, layer: RenderLayer = .baseChrome) {
     guard amount > 0 else { return }
     ui.drawFocusRing(frame, amount: amount, radius: Float(radius + ui.tokens.ringOutset), layer: layer)
   }
 
   /// What a checkbox, a radio button and a field are drawn on.
-  func drawWell(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, look: StateLook, border: SIMD4<Float>, layer: RenderLayer) {
-    ctx.addRect(frame, radiusPt: Float(radius), fill: ctx.palette.surface, border: border, borderWidthPt: 1, opacity: look.opacity, layer: layer)
-    Surface.wash(ctx, frame, radius: radius, look, theme.segments.wash(ctx), opacity: look.opacity, layer: layer)
+  public func drawWell(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, look: StateLook, border: SIMD4<Float>) {
+    ctx.addRect(frame, radiusPt: Float(radius), fill: ctx.palette.surface, border: border, borderWidthPt: 1, opacity: look.opacity)
+    Surface.wash(ctx, frame, radius: radius, look, theme.segments.wash(ctx), opacity: look.opacity)
   }
 
-  func color(_ ink: Ink, _ ctx: RenderContext) -> SIMD4<Float> { theme.color(ink, ctx.palette) }
+  /// What everything that floats lies on. Draw what's on it with `ctx.raised`, so it's over the house's glass.
+  public func drawHouse(_ ctx: RenderContext, _ frame: CGRect, radius: CGFloat, open: Float = 1, opacity: Float = 1) {
+    let layer = houseLayer
+    theme.house(PanelLook.Shape(ctx: ctx, frame: frame, radius: radius, open: open, opacity: opacity, glass: layer, content: layer), theme.finish)
+  }
+
+  var houseLayer: RenderLayer { theme.finish.content(on: .baseChrome) }
+
+  public func color(_ ink: Ink, _ ctx: RenderContext) -> SIMD4<Float> { theme.color(ink, ctx.palette) }
+
+  /// A value on its way to `target`, this frame. It's kept by `id` while you ask for it, and asks for frames while it
+  /// moves. Asked for the first time it's there already, or sets off from `start`.
+  public func eased(_ id: String, to target: Double, _ preset: MotionPreset, from start: Double? = nil) -> Double {
+    motion.eased(id, .own, to: target, preset, from: start)
+  }
 
   /// How far something that's on or off has come to being on.
   func on(_ id: String, _ isOn: Bool) -> Float {

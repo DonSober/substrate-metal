@@ -1,7 +1,6 @@
 import CoreGraphics
 import ZeroKitCore
 import ZeroKitUI
-import ZeroKitUIAdapter
 
 /// A text field on the `input` primitive: focus, keyboard, pointer selection and VoiceOver.
 ///

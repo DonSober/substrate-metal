@@ -133,7 +133,7 @@ final class MaterialView: SystemView {
     case "backdrop":
       canvas.backdrop.rows(b) { frame in
         guard frame.intersects(b.clip) else { return editsCopy = false }
-        copyField.draw(frame: frame, style: Self.fieldStyle, clip: b.clip, multiline: true, layer: b.layer)
+        copyField.draw(frame: frame, style: Self.fieldStyle, clip: b.clip, multiline: true)
       }
     default: break
     }

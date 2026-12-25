@@ -283,26 +283,23 @@ import ZeroKitUIAdapter
   // MARK: What opens
 
   func renderPopups(_ draw: Draw, _ viewport: CGSize) {
-    var draw = draw
-    draw.layer = .glassChrome
     draw.dialog(order, viewport, title: "Your order", description: "Pick a size, and add a note.") { frame in
       renderTrigger(draw, size, frame: CGRect(frame.minX + 20, frame.minY + 72, 120, 28))
       let field = CGRect(frame.minX + 152, frame.minY + 71, 128, 30)
       ui.part(note.part(\.root), frame: field) { _ in
-        ui.textEditor(note.part(\.control), frame: field, text: note.api.value, trailingInsetPt: 24, layer: draw.layer) { [note] in note.api.setText($0) }
+        ui.textEditor(note.part(\.control), frame: field, text: note.api.value, trailingInsetPt: 24) { [note] in note.api.setText($0) }
         ui.part(note.part(\.clear), frame: CGRect(field.maxX - 24, field.minY + 5, 20, 20)) { draw.string("x", x: $0.frame.minX + 7, y: $0.frame.midY - 1, size: 12) }
       }
       ui.part(order.part(\.close, "", .init()), frame: CGRect(frame.maxX - 104, frame.maxY - 44, 84, 28)) { draw.button($0, "Done") }
     }
 
-    draw.layer = .promotedCard
     draw.menus(actions)
     draw.menus(context)
     draw.menus(bar)
     for select in [fruit, size] { renderList(draw, select) }
     renderSearch(draw)
     if let place = languages.api.position(for: CGSize(width: 200, height: draw.height(of: languages.api))) {
-      ui.part(languages.part(\.content), frame: place.frame, z: 200) { look in
+      ui.popup(languages.part(\.content), frame: place.frame) { look in
         draw.panel(look.frame)
         let lines = Lines(in: look.frame)
         draw.options(languages, lines) { check(draw, languages.part(\.indicator, $0), $1) }
@@ -314,7 +311,7 @@ import ZeroKitUIAdapter
   private func renderList(_ draw: Draw, _ select: SelectInstance) {
     guard let anchor = select.api.popup.anchorFrame,
           let place = select.api.position(for: CGSize(width: anchor.width, height: draw.height(of: select.api))) else { return }
-    ui.part(select.part(\.content), frame: place.frame, z: 200) { look in
+    ui.popup(select.part(\.content), frame: place.frame) { look in
       draw.ctx.withOpacity(look.presence) {
         draw.panel(look.frame)
         let lines = Lines(in: look.frame)
@@ -327,10 +324,10 @@ import ZeroKitUIAdapter
   private func renderSearch(_ draw: Draw) {
     let list = draw.height(of: cities.api)
     guard let place = cities.api.position(for: CGSize(width: 200, height: list + 38)) else { return }
-    ui.part(cities.part(\.content), frame: place.frame, z: 200) { look in
+    ui.popup(cities.part(\.content), frame: place.frame) { look in
       draw.panel(look.frame)
       let field = CGRect(look.frame.minX + 6, look.frame.minY + 6, look.frame.width - 12, 30)
-      ui.textEditor(cities.part(\.input), frame: field, text: cities.api.query, layer: draw.layer) { [cities] in cities.api.setText($0) }
+      ui.textEditor(cities.part(\.input), frame: field, text: cities.api.query) { [cities] in cities.api.setText($0) }
       ui.part(cities.part(\.list), frame: CGRect(look.frame.minX, look.frame.minY + 38, look.frame.width, list)) { look in
         let lines = Lines(in: look.frame)
         draw.options(cities, lines) { check(draw, cities.part(\.indicator, $0), $1) }

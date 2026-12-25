@@ -24,9 +24,9 @@ extension Kit {
   public func segmented(_ id: String, _ choices: [Segment], value: Control<String?>, label: String? = nil,
                         isDisabled: Bool = false, keepsState: Bool = false) -> KitBox {
     let control = keeper.segmented(id, choices.map(\.item), value, label: label, isDisabled: isDisabled, staysKept: keepsState)
-    return box(segmentsSize(choices)) { [self] frame, layer in
+    return box(segmentsSize(choices)) { [self] ctx, frame in
       ui.part(control.part(\.root), frame: frame) { _ in
-        drawSegments(id, choices, chosen: control.state.value, in: frame, layer: layer) { control.part(\.item, $0) }
+        drawSegments(ctx, id, choices, chosen: control.state.value, in: frame) { control.part(\.item, $0) }
       }
     }
   }
@@ -38,20 +38,19 @@ extension Kit {
   }
 
   /// A tray of segments, with one pill that slides to the chosen one.
-  func drawSegments(_ id: String, _ choices: [Segment], chosen: String?, in frame: CGRect, layer: RenderLayer, part: (String) -> AnyPart) {
-    guard let ctx = ui.context else { return }
-    let kind = theme.segments, text = kind.text, content = kind.content(finish, layer)
+  func drawSegments(_ ctx: RenderContext, _ id: String, _ choices: [Segment], chosen: String?, in frame: CGRect, part: (String) -> AnyPart) {
+    let kind = theme.segments, text = kind.text, content = kind.content(theme.finish)
     var x = frame.minX + kind.padding
     let frames = choices.map { choice in
       let width = labelWidth(choice.title, text) + 2 * kind.pillPadding
       defer { x += width + kind.gap }
       return CGRect(x: x, y: frame.midY - kind.pillHeight / 2, width: width, height: kind.pillHeight)
     }
-    kind.house(ctx, frame, finish, layer: layer)
+    kind.house(ctx, frame, theme.finish)
     if let index = choices.firstIndex(where: { $0.key == chosen }) {
       let at = min(max(0, CGFloat(motion.eased(id, .slide, to: Double(index), theme.motions.slide))), CGFloat(choices.count - 1))
       let from = Int(at)
-      kind.pills(ctx, [Tray.Pill(frame: mix(frames[from], frames[min(from + 1, choices.count - 1)], at - CGFloat(from)))], finish, layer: layer)
+      kind.pills(ctx, [Tray.Pill(frame: mix(frames[from], frames[min(from + 1, choices.count - 1)], at - CGFloat(from)))], theme.finish)
     }
     let ink = kind.ink(ctx), wash = kind.wash(ctx)
     for (choice, frame) in zip(choices, frames) {

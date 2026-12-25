@@ -219,6 +219,6 @@ for (const [name, c] of Object.entries(sequenceCases())) {
   sequences[name] = { durationMs, labels: Object.fromEntries([...(info.labels ?? new Map())].map(([k, v]) => [k, v * 1000])), values };
 }
 
-mkdirSync("../Tests/SubstrateMotionTests/Fixtures", { recursive: true });
-writeFileSync("../Tests/SubstrateMotionTests/Fixtures/motion-samples.json", JSON.stringify({ motion: "15.0.3", springs, retargets, beziers, inertias, easeCurves, interpolates, colorMixes, keyframeSamples, staggers, defaults, tracks, sequences }));
+mkdirSync("../Tests/ZeroKitMotionTests/Fixtures", { recursive: true });
+writeFileSync("../Tests/ZeroKitMotionTests/Fixtures/motion-samples.json", JSON.stringify({ motion: "15.0.3", springs, retargets, beziers, inertias, easeCurves, interpolates, colorMixes, keyframeSamples, staggers, defaults, tracks, sequences }));
 console.log("wrote samples for", Object.keys(springs).length, "springs,", Object.keys(inertias).length, "inertias");

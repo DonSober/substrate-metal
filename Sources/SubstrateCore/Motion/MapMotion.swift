@@ -1,5 +1,5 @@
 import Foundation
-import SubstrateMotion
+import ZeroKitMotion
 
 /// The heat map's position through time, in weeks from home (negative: into the past), and
 /// everything that moves it (`map-motion.ts`).

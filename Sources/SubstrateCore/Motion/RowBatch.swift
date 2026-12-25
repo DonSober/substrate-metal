@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// A "Show more" or "Show less" under way (`doc-table.tsx` `step`, `doc-table-motion.ts`): the
 /// batch of rows coming in, top first, or going out, bottom first, each on its own spring a step

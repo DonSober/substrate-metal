@@ -8,17 +8,16 @@ import ZeroKitUIAdapter
   let ctx: RenderContext
   let ui: ZeroKitRenderer
   let area: Area
-  var layer = RenderLayer.baseChrome
   var colors: ZeroKitPalette { ctx.palette }
 
   func fill(_ frame: CGRect, _ color: SIMD4<Float>, radius: Float = 0) {
-    ctx.addRect(frame, radiusPt: radius, fill: color, layer: layer)
+    ctx.addRect(frame, radiusPt: radius, fill: color)
   }
   func well(_ frame: CGRect) {
-    ctx.addRect(frame, radiusPt: 6, fill: colors.surfaceSubtle, border: colors.border, borderWidthPt: 1, layer: layer)
+    ctx.addRect(frame, radiusPt: 6, fill: colors.surfaceSubtle, border: colors.border, borderWidthPt: 1)
   }
   func ring(_ frame: CGRect, _ isShown: Bool, radius: Float? = nil) {
-    ui.drawFocusRing(frame, amount: isShown ? 1 : 0, radius: radius, layer: layer)
+    ui.drawFocusRing(frame, amount: isShown ? 1 : 0, radius: radius)
   }
   /// Centered on `y`. `isTrailing` ends it at `x`.
   func string(_ string: String, x: CGFloat, y: CGFloat, muted: Bool = false, size: CGFloat? = nil, width: CGFloat? = nil,
@@ -26,7 +25,7 @@ import ZeroKitUIAdapter
     let size = size ?? ui.tokens.textSize
     let x = isTrailing ? x - self.width(string, font: font, size: size) : x
     ctx.drawText(string, xPt: Float(x), yPt: Float(y - size * 0.62), role: font, sizePt: size,
-                 color: color ?? (muted ? colors.textMuted : colors.textPrimary), maxWidthPt: width, layer: layer)
+                 color: color ?? (muted ? colors.textMuted : colors.textPrimary), maxWidthPt: width)
   }
   func width(_ string: String, font: FontRole = .regular, size: CGFloat = 13) -> CGFloat {
     ctx.atlas.measureWidth(text: string, role: font, sizePt: size)
@@ -45,13 +44,13 @@ import ZeroKitUIAdapter
   }
   /// A button's box. `on` fills it.
   func box(_ look: PartVisuals, _ title: String, on: Bool = false, inset: CGFloat? = nil) {
-    ui.drawControl(look, isOn: on, layer: layer)
+    ui.drawControl(look, isOn: on)
     label(title, in: look.frame, muted: look.isDisabled, inset: inset)
   }
   func box(_ frame: CGRect, _ title: String, hover: Float, on: Bool = false, ring: Float, inset: CGFloat? = nil) {
-    ui.drawControl(frame, hover: hover, isOn: on, layer: layer)
+    ui.drawControl(frame, hover: hover, isOn: on)
     label(title, in: frame, muted: false, inset: inset)
-    ui.drawFocusRing(frame, amount: ring, layer: layer)
+    ui.drawFocusRing(frame, amount: ring)
   }
   private func label(_ title: String, in frame: CGRect, muted: Bool, inset: CGFloat?) {
     let inset = inset ?? ui.tokens.padding
@@ -63,16 +62,19 @@ import ZeroKitUIAdapter
     text(title, look.ref.description, at: CGPoint(x: look.frame.minX + 10, y: look.frame.midY), width: look.frame.width - 14, muted: look.isDisabled)
   }
   /// What a popup is drawn on.
-  func panel(_ frame: CGRect) { ui.drawPanel(frame, layer: layer) }
+  func panel(_ frame: CGRect) { ui.drawPanel(frame) }
   /// A dialog in the middle of the page, over its backdrop.
   func dialog(_ instance: PrimitiveInstance<DialogOptions, DialogState, DialogApi, DialogSlots>, _ size: CGSize,
               title: String, description: String, content: (CGRect) -> Void) {
-    ui.part(instance.part(\.backdrop), frame: CGRect(origin: .zero, size: size), z: 100) { fill($0.frame, SIMD4(0, 0, 0, 0.3)) }
-    ui.part(instance.part(\.content), frame: CGRect((size.width - 300) / 2, 140, 300, 190), z: 101) { look in
-      panel(look.frame)
-      text(instance.part(\.title), title, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 28), width: 260)
-      text(instance.part(\.description), description, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 50), width: 260, muted: true)
-      content(look.frame)
+    guard instance.api.popup.state.isMounted else { return }
+    ui.floor(instance.id) {
+      ui.part(instance.part(\.backdrop), frame: CGRect(origin: .zero, size: size)) { fill($0.frame, SIMD4(0, 0, 0, 0.3)) }
+      ui.part(instance.part(\.content), frame: CGRect((size.width - 300) / 2, 140, 300, 190), z: 1) { look in
+        panel(look.frame)
+        text(instance.part(\.title), title, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 28), width: 260)
+        text(instance.part(\.description), description, at: CGPoint(x: look.frame.minX + 20, y: look.frame.minY + 50), width: 260, muted: true)
+        content(look.frame)
+      }
     }
   }
   /// A checkbox's or a radio's box and mark.
@@ -80,7 +82,7 @@ import ZeroKitUIAdapter
     let radius = round ? Float(frame.width / 2) : 4
     let isOn = checked != .off
     ctx.addRect(frame, radiusPt: radius, fill: isOn && !muted ? colors.accent : isOn ? colors.borderStrong : colors.surface,
-                border: colors.borderStrong, borderWidthPt: isOn ? 0 : 1, layer: layer)
+                border: colors.borderStrong, borderWidthPt: isOn ? 0 : 1)
     switch checked {
     case .off: break
     case .mixed: fill(CGRect(x: frame.minX + 4, y: frame.midY - 1, width: frame.width - 8, height: 2), SIMD4(1, 1, 1, 1))

@@ -53,7 +53,7 @@ extension ZeroKitRenderer {
   }
 
   /// What a popup, menu or toast is drawn on.
-  public func drawPanel(_ frame: CGRect, layer: RenderLayer) {
+  public func drawPanel(_ frame: CGRect, layer: RenderLayer = .baseChrome) {
     guard let context else { return }
     context.addRect(frame, radiusPt: tokens.popupRadius, fill: context.palette.surfaceElevated,
                     border: context.palette.borderStrong, borderWidthPt: tokens.borderWidth, layer: layer)

@@ -1,13 +1,12 @@
 import CoreGraphics
 import ZeroKitCore
 import ZeroKitUI
-import ZeroKitUIAdapter
 
 /// Keeps controls by id, so a page can ask for one each time it draws and hand over how it is now.
 ///
 /// It's behaviour alone: press, drag, keys, focus and VoiceOver. It gives back the primitive, whose parts the
-/// caller renders and draws in its own looks. `Kit` draws its ready-made ones over this, and an app with a
-/// design of its own uses it without `Kit`.
+/// caller renders and draws in its own looks. Everything above is built on it: a tray's buttons (`ElementButtons`), the
+/// ready-made `Kit`, and an app with a design of its own.
 ///
 /// - A control is made the first time its id is asked for.
 /// - Its value and its closures are always the newest given, whichever form of `Control` they came in.
@@ -36,6 +35,7 @@ import ZeroKitUIAdapter
     if let found = kept[id] {
       if let entry = found as? Entry {
         entry.round = round
+        entry.frame = ui.frame
         entry.staysKept = staysKept
         entry.latest.input = input
         if entry.shape != shape {
@@ -50,6 +50,7 @@ import ZeroKitUIAdapter
     let latest = Latest(input)
     let entry = Entry(primitive().make(id: id, host: ui.runtime, options: options(latest)), shape: shape, latest: latest)
     entry.round = round
+    entry.frame = ui.frame
     entry.staysKept = staysKept
     kept[id] = entry
     return entry.instance
@@ -62,6 +63,15 @@ import ZeroKitUIAdapter
       kept[id] = nil
     }
     round += 1
+  }
+
+  /// Lets go of every control that hasn't been asked for in this many frames. For a page that draws only some of them each
+  /// frame, or for a list that scrolls and keeps bringing new ids: call it now and then.
+  public func sweep(unusedFor frames: Int) {
+    for (id, entry) in kept where entry.frame < ui.frame - frames && !entry.staysKept {
+      entry.destroy()
+      kept[id] = nil
+    }
   }
 
   /// The control kept under `id`, if there is one of that kind. It doesn't count as asking for it.
@@ -93,6 +103,8 @@ import ZeroKitUIAdapter
 
 @MainActor private class AnyKept {
   var round = 0
+  /// The last frame that asked for it.
+  var frame = 0
   var staysKept = false
   var made: AnyObject? { nil }
   func destroy() {}
@@ -342,7 +354,7 @@ extension Control {
   }
 
   /// The same control seen as another type.
-  @MainActor func seen<Other: Equatable>(as to: @escaping @MainActor (Value) -> Other,
+  @MainActor public func seen<Other: Equatable>(as to: @escaping @MainActor (Value) -> Other,
                                          back: @escaping @MainActor (Other) -> Value) -> Control<Other> {
     let change: @MainActor (Other, ChangeDetails) -> Void = { onChange?(back($0), $1) }
     let commit: @MainActor (Other, ChangeDetails) -> Void = { onCommit?(back($0), $1) }
@@ -357,10 +369,10 @@ extension Control where Value == Bool {
 }
 
 extension Control where Value == Double {
-  @MainActor var list: Control<[Double]> { seen(as: { [$0] }, back: { $0.first ?? 0 }) }
+  @MainActor public var list: Control<[Double]> { seen(as: { [$0] }, back: { $0.first ?? 0 }) }
 }
 
 extension Control where Value == String {
   /// For a list that has several values or none: "" is none.
-  @MainActor var selection: Control<[String]> { seen(as: { $0.isEmpty ? [] : [$0] }, back: { $0.first ?? "" }) }
+  @MainActor public var selection: Control<[String]> { seen(as: { $0.isEmpty ? [] : [$0] }, back: { $0.first ?? "" }) }
 }

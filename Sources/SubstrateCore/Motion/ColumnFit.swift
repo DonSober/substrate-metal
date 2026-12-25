@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// The columns as they are on screen: each shown column's track (gap included) and how much of it
 /// shows. Between two fits a column that is coming or going has a narrowing or widening track and

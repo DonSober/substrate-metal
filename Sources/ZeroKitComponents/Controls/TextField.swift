@@ -19,30 +19,28 @@ extension Kit {
     let height = theme.fieldHeight.cg
     let lines = note.flatMap { note in ui.context.map { $0.atlas.layout(Paragraph(note, theme.smallText), widthPt: width) } }
     let size = CGSize(width: width, height: nameHeight + height + (lines.map { gap + $0.size.height } ?? 0))
-    return box(size) { [self] frame, layer in
-      guard let ctx = ui.context else { return }
+    return box(size) { [self] ctx, frame in
       let area = CGRect(x: frame.minX, y: frame.minY + nameHeight, width: frame.width, height: height)
       let dimmed = theme.fieldStates.look(PartState(isDisabled: isDisabled)).opacity
       ui.part(field.part(\.root), frame: frame) { _ in
         if let name {
           let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 16)
           ui.part(field.part(\.label), frame: line) { _ in
-            write(ctx, name, theme.smallText, x: line.minX, midY: line.midY, ctx.palette.textSecondary, opacity: dimmed, layer: layer)
+            write(ctx, name, theme.smallText, x: line.minX, midY: line.midY, ctx.palette.textSecondary, opacity: dimmed)
           }
         }
-        ui.part(input.part(\.root), frame: area) { _ in drawInput(id, input, in: area, isSearch: isSearch, layer: layer) }
+        ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch) }
         guard let lines else { return }
         let below = CGRect(x: frame.minX, y: area.maxY + gap, width: frame.width, height: lines.size.height)
         ui.part(error == nil ? field.part(\.description) : field.part(\.error, "", .init()), frame: below) { _ in
           ctx.drawParagraph(lines, xPt: Float(below.minX), yPt: Float(below.minY), color: color(error == nil ? .muted : .danger, ctx),
-                            opacity: dimmed, layer: layer)
+                            opacity: dimmed)
         }
       }
     }
   }
 
-  private func drawInput(_ id: String, _ input: ControlKeeper.InputInstance, in area: CGRect, isSearch: Bool, layer: RenderLayer) {
-    guard let ctx = ui.context else { return }
+  private func drawInput(_ ctx: RenderContext, _ id: String, _ input: ControlKeeper.InputInstance, in area: CGRect, isSearch: Bool) {
     let padding = theme.fieldPadding.cg, text = theme.text, icons = theme.icons
     let radius = isSearch ? area.height / 2 : min(theme.fieldRadius.cg, area.height / 2)
     let hasClear = input.state.isFilled && !input.state.isLocked
@@ -54,25 +52,25 @@ extension Kit {
       // The editor keeps 12 of its own.
       $0.leadingInsetPt = padding - 12 + (isSearch ? icons.search.size + 7 : 0)
     }
-    ui.textEditor(input.part(\.control), frame: area, text: input.api.value, trailingInsetPt: hasClear ? 24 : 0, layer: layer, style: style,
+    ui.textEditor(input.part(\.control), frame: area, text: input.api.value, trailingInsetPt: hasClear ? 24 : 0, style: style,
                   background: { look in
       var state = look.state
       let ring = state.focus
       state.focus = Float(motion.eased(id, .focus, to: look.isFocused ? 1 : 0, theme.motions.toggle))
       let shown = theme.fieldStates.look(state)
-      drawWell(ctx, area, radius: radius, look: shown, border: state.isInvalid ? ctx.palette.danger : ctx.palette.border, layer: layer)
+      drawWell(ctx, area, radius: radius, look: shown, border: state.isInvalid ? ctx.palette.danger : ctx.palette.border)
       if isSearch {
         ctx.draw(icons.search, center: CGPoint(x: area.minX + padding + icons.search.size / 2, y: area.midY), color: ctx.palette.textMuted,
-                 opacity: shown.opacity, layer: layer)
+                 opacity: shown.opacity)
       }
-      drawRing(area, amount: ring, radius: radius, layer: layer)
+      drawRing(area, amount: ring, radius: radius)
     }) { input.api.setText($0) }
     if hasClear {
       let clear = CGRect(x: area.maxX - 26, y: area.midY - 10, width: 20, height: 20)
       ui.part(input.part(\.clear), frame: clear) { look in
         let state = KitTokens.States.quiet.look(look.state)
-        Surface.wash(ctx, clear, radius: clear.height / 2, state, theme.segments.wash(ctx), layer: layer)
-        ctx.draw(icons.clear, center: CGPoint(x: clear.midX, y: clear.midY), color: ctx.palette.textPrimary, opacity: state.ink, layer: layer)
+        Surface.wash(ctx, clear, radius: clear.height / 2, state, theme.segments.wash(ctx))
+        ctx.draw(icons.clear, center: CGPoint(x: clear.midX, y: clear.midY), color: ctx.palette.textPrimary, opacity: state.ink)
       }
     }
   }

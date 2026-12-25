@@ -950,7 +950,7 @@ public final class Compositor {
                 for cutout in scene.cutouts {
                     drawCalls += encodeCutout(enc: enc, cutout: cutout, res: res)
                 }
-                for layerIdx in 3..<RenderLayer.allCases.count {
+                for layerIdx in scene.layersAbove {
                     drawCalls += encodeLayer(
                         enc: enc,
                         layerIdx: layerIdx,
@@ -1118,7 +1118,7 @@ public final class Compositor {
                 }
             }
 
-            for layerIdx in 3..<RenderLayer.allCases.count {
+            for layerIdx in scene.layersAbove {
                 drawCalls += encodeLayer(
                     enc: enc,
                     layerIdx: layerIdx,
@@ -1185,8 +1185,11 @@ public final class Compositor {
                                             aux: SIMD4<Float>(0, scene.isLightMode ? 1.0 : 0.0, scene.scale, 0),
                                             stage3D0: .zero, stage3D1: .zero)
             // `.promotedCard` too: a floating panel there, over the chrome's text, can hold raised glass.
-            for layer in [RenderLayer.glassChrome, .promotedCard] {
-                draws += encodeUISurfaces(enc: enc, layerIdx: layer.rawValue, scene: scene, staging: staging,
+            // Nothing on a floor above the glass, which it can't see. With glass on several floors, they share the
+            // highest one's view.
+            let perFloor = RenderLayer.allCases.count, highest = RenderLayer.promotedCard.rawValue
+            for layerIdx in scene.layersAbove.prefix(scene.layersUnderRaisedGlass) where layerIdx % perFloor <= highest {
+                draws += encodeUISurfaces(enc: enc, layerIdx: layerIdx, scene: scene, staging: staging,
                                           frame: &frameU, glassMipTex: mipTex, sceneTex: sceneTex, raised: nil, drawsRaised: false)
             }
             enc.endEncoding()

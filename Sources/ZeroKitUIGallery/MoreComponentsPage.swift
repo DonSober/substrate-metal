@@ -21,6 +21,10 @@ import ZeroKitUIAdapter
     var isAsking = false
     var nested = "one"
     var nestedRan = "nothing"
+    var isStarred = false
+    var days: [PlainDate] = []
+    var side: String? = "left"
+    var isGlass = true
   }
 
   let model = Model()
@@ -35,13 +39,13 @@ import ZeroKitUIAdapter
   }
 
   func render(_ draw: Draw) {
-    kit.render(draw.ctx, viewport: draw.ctx.viewportPt) {
+    kit.render(draw.ctx) {
       renderPage(draw)
     }
   }
 
   private func place(_ box: KitBox, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
-    kit.draw(box, in: CGRect(x: x, y: y, width: box.size.width, height: box.size.height), layer: draw.layer)
+    kit.draw(box, in: CGRect(x: x, y: y, width: box.size.width, height: box.size.height))
   }
 
   private func heading(_ text: String, _ x: CGFloat, _ y: CGFloat, _ draw: Draw) {
@@ -78,8 +82,22 @@ import ZeroKitUIAdapter
     }
   }
 
+  /// What the kit hasn't got, made of what it's made of, and a part of the page with looks of its own.
+  private func renderOwn(_ draw: Draw) {
+    let model = self.model
+    heading("Your own", 300, 300, draw)
+    let finish = model.isGlass ? Finish.glass : .flat
+    let sides = kit.themed(kit.segmented("m-side", [Segment("left", "Left"), Segment("right", "Right")], value: Control(model, \.side), label: "Side")) { $0.finish = finish }
+    place(Box(.row, gap: 10, [
+      kit.star("m-star", isOn: Control(model, \.isStarred)),
+      kit.dayButton("m-day", "Pick a day", Control(model, \.days)),
+      sides,
+    ]), 300, 316, draw)
+  }
+
   private func renderPage(_ draw: Draw) {
     let model = self.model
+    renderOwn(draw)
     renderNewest(draw)
     renderNested(draw)
     heading("Tabs", 24, 64, draw)
@@ -114,9 +132,52 @@ import ZeroKitUIAdapter
       let ctx = draw.ctx
       var fill = ctx.palette.textSecondary
       fill.w = 0.16
-      Surface.pill(ctx, rawFrame, fill: fill, hairline: .init(ctx.palette.border, width: 0.6), layer: draw.layer)
+      Surface.pill(ctx, rawFrame, fill: fill, hairline: .init(ctx.palette.border, width: 0.6))
       Surface.centredLabel(ctx, rawBadge.state.label, TextStyle(.semibold, 11), in: rawFrame, color: ctx.palette.textSecondary,
-                           opacity: look.isDisabled ? 0.4 : 1, layer: draw.layer)
+                           opacity: look.isDisabled ? 0.4 : 1)
     }
+  }
+}
+
+extension Kit {
+  /// A control of your own: a primitive from `keeper`, a size, and how it looks.
+  fileprivate func star(_ id: String, isOn: Control<Bool>) -> KitBox {
+    let star = keeper.toggle(id, isOn.checked, label: "Star")
+    return box(CGSize(width: 26, height: 26)) { [self] ctx, frame in
+      ui.part(star.part(\.root), frame: frame) { look in
+        let lit = Float(eased(id, to: star.state.pressed == .on ? 1 : 0, theme.motions.toggle))
+        drawWell(ctx, frame, radius: 8, look: theme.fieldStates.look(look.state), border: ctx.palette.border)
+        ctx.draw(Symbol("star.fill", size: 12), center: CGPoint(x: frame.midX, y: frame.midY), color: ctx.palette.accent, opacity: lit)
+        ctx.draw(Symbol("star", size: 12), center: CGPoint(x: frame.midX, y: frame.midY), color: ctx.palette.textMuted, opacity: 1 - lit)
+        drawRing(frame, amount: look.focus, radius: 8)
+      }
+    }
+  }
+
+  /// A popup of your own, on a primitive `keeper` has no method for.
+  fileprivate func dayButton(_ id: String, _ title: String, _ days: Control<[PlainDate]>) -> KitBox {
+    let picker = keeper.keep(id, datePicker, shape: title, input: days) { latest in
+      DatePickerOptions(calendar: CalendarOptions(value: latest.control { $0 }) { $0.today = PlainDate(2026, 10, 14) }) { $0.placeholder = title }
+    }
+    let face = ButtonFace(title: picker.api.text, icon: Symbol("calendar", size: 12)), style = theme[button: .standard]
+    return box(size(face, style)) { [self] ctx, frame in
+      ui.part(picker.part(\.trigger, "", .init(label: title)), frame: frame) { drawButton(ctx, $0, face, style) }
+      popup(id, picker.api.popup, picker.part(\.content), position: { picker.api.position(for: $0) }) { month(picker.api.calendar) }
+    }
+  }
+
+  private func month(_ calendar: PrimitiveInstance<CalendarOptions, CalendarState, CalendarApi, CalendarSlots>) -> KitBox {
+    Box(.column, calendar.api.weeks.map { week in
+      Box(.row, week.map { date in
+        box(CGSize(width: 28, height: 26)) { [self] ctx, frame in
+          let day = calendar.api.day(date), text = String(date.day), style = theme.text
+          ui.part(calendar.part(\.day, date.description), frame: frame) { look in
+            if day.isSelected { ctx.addRect(frame, radiusPt: 8, fill: ctx.palette.accentSoft) }
+            write(ctx, text, style, x: frame.midX - labelWidth(text, style) / 2, midY: frame.midY, color(day.isOutside ? .muted : .primary, ctx))
+            drawRing(frame, amount: look.focus, radius: 8)
+          }
+        }
+      })
+    })
   }
 }

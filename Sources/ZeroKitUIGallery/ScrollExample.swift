@@ -56,25 +56,25 @@ import ZeroKitUIAdapter
         ui.part(instance.part(\.content), frame: origin) { _ in render(origin) }
         draw.ring(look.frame.insetBy(dx: 3, dy: 3), look.showsFocus)
       }
-      // ZeroKit draws a layer's text over all its shapes, so what lies over the content goes a layer up.
-      var above = draw
-      above.layer = .promotedCard
-      for axis in [Axis.horizontal, .vertical] {
-        let key = ScrollAreaState.key(axis), track = api.track(axis, in: box, thickness: Self.thickness)
-        ui.part(instance.part(\.scrollbar, key), frame: track) { look in
-          above.ctx.withOpacity(look.presence) {
-            ui.part(instance.part(\.thumb, key), frame: api.thumb(axis, in: track)) {
-              above.fill($0.frame.insetBy(dx: 2, dy: 2), above.colors.borderStrong, radius: 3)
+      // ZeroKit draws a layer's text over all its shapes, so what lies over the content is raised.
+      draw.ctx.raised {
+        for axis in [Axis.horizontal, .vertical] {
+          let key = ScrollAreaState.key(axis), track = api.track(axis, in: box, thickness: Self.thickness)
+          ui.part(instance.part(\.scrollbar, key), frame: track) { look in
+            draw.ctx.withOpacity(look.presence) {
+              ui.part(instance.part(\.thumb, key), frame: api.thumb(axis, in: track)) {
+                draw.fill($0.frame.insetBy(dx: 2, dy: 2), draw.colors.borderStrong, radius: 3)
+              }
             }
           }
         }
-      }
-      // Only a view that follows its end has a way back to it.
-      guard instance === log else { return }
-      ui.part(instance.part(\.scrollToEnd), frame: CGRect(box.midX - 45, box.maxY - 30, 90, 24), z: 1) { look in
-        above.panel(look.frame)
-        above.string("Latest ↓", x: look.frame.minX + 18, y: look.frame.midY)
-        above.ring(look.frame, look.showsFocus)
+        // Only a view that follows its end has a way back to it.
+        guard instance === log else { return }
+        ui.part(instance.part(\.scrollToEnd), frame: CGRect(box.midX - 45, box.maxY - 30, 90, 24), z: 1) { look in
+          draw.panel(look.frame)
+          draw.string("Latest ↓", x: look.frame.minX + 18, y: look.frame.midY)
+          draw.ring(look.frame, look.showsFocus)
+        }
       }
     }
   }

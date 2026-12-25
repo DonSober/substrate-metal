@@ -4,7 +4,7 @@
   "tagline": "Motion's springs, tweens and inertia in Swift",
   "summary": "A Swift port of Motion's solvers and the scroll model built on them, so the app moves the way the web reference does.",
   "paths": [
-    "Sources/SubstrateMotion/**",
+    "Sources/ZeroKitMotion/**",
     "Sources/SubstrateCore/Motion/ScrollPosition.swift",
     "Sources/ZeroKitCore/Input/MomentumFriction.swift",
     "Sources/ZeroKitCore/Input/ScrollResampler.swift",

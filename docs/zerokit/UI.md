@@ -9,7 +9,7 @@ input. VoiceOver reads the same tree of parts that answers clicks and Tab.
 | Kernel | `ZeroKitUI/Kernel` | Stores, changes, slots, parts, layers, input, `UIRuntime` | Foundation, CoreGraphics |
 | Behaviors | `ZeroKitUI` | One interaction each, usable without a primitive | the kernel |
 | Primitives | `ZeroKitUI` | Behaviors combined into a component with `definePrimitive` | the kernel, behaviors |
-| Adapter | `ZeroKitUIAdapter` | `ZeroKitRenderer`: render parts, translate input, keep time | ZeroKitCore |
+| Adapter | `ZeroKitUIAdapter` | `ZeroKitRenderer`: render parts, floors for popups, translate input, keep time. `ControlKeeper`: controls by id | ZeroKitCore |
 | Host | `ZeroKitMac/ZeroKitComponentAccessibility.swift` | Canvas focus, timer wakes, VoiceOver | AppKit |
 
 A frame goes: `step` runs timers and frame callbacks; the page renders its parts, reading state to
@@ -100,9 +100,9 @@ card.place(in: CGRect(origin: origin, size: card.size)) { piece, frame in
 `wrap` is `pretty` unless you say. Use `balance` for a heading, and `stable` for text being typed, whose lines above
 the caret then stay put. In a row, let one text `fill`: texts that hug take the room they want in order.
 
-- `clip` applies to a part and everything in it. Render a popup outside the clip, with a higher `z`.
+- `clip` applies to a part and everything in it. It stops at a popup's floor.
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
-- `z` orders hits and VoiceOver, not drawing. Draw popups in a higher `RenderLayer` too.
+- `z` orders hits and VoiceOver, not drawing, on the floor it's on. For what lies over the page, use `ui.popup`.
 
 `ZeroKitUIPage` forwards every input call to the parts, so a page writes none of them:
 
@@ -130,7 +130,7 @@ ui.part(save.part(\.root), frame: frame) { look in
 }
 ```
 
-`ui.drawPanel(frame, layer:)` is what popups, menus and toasts sit on, and `ui.drawFocusRing` a ring
+`ui.drawPanel(frame)` is what popups, menus and toasts sit on, and `ui.drawFocusRing` a ring
 alone. They draw text for nobody: render yours, with a label, as below. Sizes are in `ui.tokens`
 (`LookTokens`), so change one there, not at each call. Colors are `ctx.palette`'s, which follows
 light, dark and the accessibility settings.
@@ -148,7 +148,7 @@ A part's drawing has its states as booleans, and as values from 0 to 1 that ease
 ```swift
 let popup = popover.make(id: "filters", host: ui.runtime, options: .init(animation: .init(enter: 0.15, exit: 0.1)))
 
-ui.part(popup.part(\.content), frame: place.frame, z: 200) { look in
+ui.popup(popup.part(\.content), frame: place.frame) { look in
   ctx.withOpacity(look.presence) { … }  // and everything in it
 }
 ```
@@ -202,22 +202,23 @@ scroll zone, and `runtime` has no pinch: forward `handlePinch` to the behavior, 
 
 ### Popups
 
-Render what opens a popup where it belongs, and the popup itself after the page, at the root:
+`ui.popup` is `ui.part` on a floor of its own, over the page. Call it anywhere, like right after what opens it:
 
 ```swift
 if let place = filters.api.position(for: size, arrow: arrowSize) {
-  ui.part(filters.part(\.content), frame: place.frame, z: 200) { look in … }  // skipped while closed
+  ui.popup(filters.part(\.content), frame: place.frame) { look in … }  // skipped while closed
 }
 ```
 
 - Ask for the position on every frame, after the trigger is rendered, so the popup moves with it. It's
   nil for a dialog, which you place yourself over its `backdrop`.
 - `place.arrowOffset` is where an arrow starts along the edge that faces the trigger, `place.side`.
-- A popup opened from inside a modal dialog is usable above it wherever it's rendered.
-- ZeroKit draws all of a `RenderLayer`'s text over all its shapes. Popups that can cover each other
-  each need a layer of their own: the gallery has dialogs in `.glassChrome`, popovers and menus in
-  `.promotedCard`, and tooltips and toasts in `.overlay`. A submenu beside its menu can share its layer.
-- Render a toast region on every frame, even without toasts, or their time stands still.
+- Floors stack in the order they opened, to any depth, for drawing, input and VoiceOver alike. So don't pick a `z` or a
+  `RenderLayer` for a popup: both start again from the bottom on each floor. No clip or zoom around the call reaches it.
+- For several parts on one floor, like a dialog and its backdrop, or a popup still shrinking away without its parts, use
+  `ui.floor(id) { … }`. Don't call it while there's nothing to show, or it holds a place in the stack.
+- On a floor, `ctx.raised { … }` draws over what's there so far, like text on a house of glass.
+- Render a toast region with `isTopmost: true`, so nothing opened later covers it. Render it on every frame, even without toasts, or their time stands still.
 
 ### Scrolling
 
@@ -240,7 +241,7 @@ ui.part(log.part(\.root), frame: box) { _ in
 ```
 
 - It scrolls for the wheel, the trackpad and the keys, and brings what takes keyboard focus into view.
-- Draw scrollbars and anything else over the content in a higher `RenderLayer`, or the content's text
+- Draw scrollbars and anything else over the content inside `ctx.raised { … }`, or the content's text
   covers them.
 - `stickToEnd` follows content that grows until the reader scrolls up. Render `scrollToEnd` to offer
   the way back.
@@ -256,7 +257,7 @@ instance, whose parts are keyed by submenu, `""` being the menu itself:
 for key in actions.api.mounted {
   let entries = actions.api.entries(in: key)
   guard let place = actions.api.position(of: key, for: size(of: entries), inset: topInset) else { continue }
-  ui.part(actions.part(\.content, key), frame: place.frame, z: 200) { look in … }  // an `item` part for each entry
+  ui.popup(actions.part(\.content, key), frame: place.frame) { look in … }  // an `item` part for each entry
 }
 ```
 
@@ -384,7 +385,10 @@ ask where the content goes and draw it there, with a backdrop dimmed by `api.pro
 
 ```swift
 let frame = details.api.layout(size: CGSize(width: viewport.width, height: 280), in: CGRect(origin: .zero, size: viewport))
-ui.part(details.part(\.content), frame: frame, z: 101) { look in … }  // with a `handle` part in it
+ui.floor(details.id) {
+  ui.part(details.part(\.backdrop), frame: page) { … }
+  ui.part(details.part(\.content), frame: frame, z: 1) { look in … }  // with a `handle` part in it
+}
 ```
 
 A drag on the handle or the content's empty space moves it, and a fling or a drag past its smallest
@@ -402,7 +406,7 @@ there once it has; drawing it is yours.
 - `attrs` is `Semantics`: typed values with no attribute names.
 - Parts are rendered every frame, so `present` and `semantics` are functions of state and nothing is
   patched. What a behavior measures is the frame its part was last rendered at.
-- Popups needn't be portaled for stacking, only to escape a clip.
+- A floor is a portal: a popup is rendered where its trigger is, and lies over everything.
 - Time is the runtime's (`host.now`, `after`, `onFrame`), so tests step it.
 - `press` fires on release for the pointer and on key down for Return and Space.
 

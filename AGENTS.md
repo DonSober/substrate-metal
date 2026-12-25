@@ -9,8 +9,9 @@ the sizes in `ui.tokens` rather than your own numbers.
 state, and trays of pills. Use it for any size, colour or state that belongs to a design: `docs/zerokit/STYLE.md`. It holds no
 app's values. Substrate's are in `Sources/SubstrateCore/Tokens` and `Scene/TrayKind.swift`.
 
-`ZeroKitComponents` has ready-made controls on both: `docs/zerokit/KIT.md`. An app with its own design, like Substrate, draws
-on its `ControlKeeper` and `Panels`, which are the behaviour and motion without the looks. Other packages `import ZeroKit`, which is all of it.
+`ZeroKitComponents` has ready-made controls on both, and the pieces to make your own of: `docs/zerokit/KIT.md`. An app with its
+own design, like Substrate, draws on `ControlKeeper` and `Panels`, which are the behaviour and motion without the looks.
+`ZeroKitMotion` is the springs and tweens. The framework never imports Substrate: what only the app needs stays in `SubstrateCore`. Other packages `import ZeroKit`, which is all of it.
 
 ## Check your work
 
@@ -98,7 +99,7 @@ For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, us
 
 - Key list parts by ID, never by index.
 - Give a control a name that says what it does. The gallery's check only sees that it has one.
-- Draw a popup in a higher `RenderLayer` as well. Its `z` is checked, but orders only input.
+- Draw what lies over the page with `ui.popup` or `ui.floor`, never with a high `z` or `RenderLayer`.
 - Call `ui.sync()` before changing a component from outside a frame or an input call, like when a request
   finishes. Without it, timers the change starts are wrong.
 

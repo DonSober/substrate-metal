@@ -3,7 +3,6 @@ import PackageDescription
 
 // Substrate, rebuilt on Metal.
 //
-//   SubstrateMotion  Motion's solvers, ported exactly. No dependencies.
 //   SubstrateCore    The page: state, input map, layout, motion, drawing. Platform-neutral
 //                    (ZeroKitCore only), so an iOS host can reuse all of it.
 //   Substrate        The macOS app: launch options, window, and the ZeroKit controller adapter.
@@ -16,13 +15,15 @@ import PackageDescription
 // differs from upstream. It and the app target build in Swift 5 mode because ZeroKit's controller
 // protocol predates strict concurrency.
 //
+//   ZeroKitMotion     Motion's solvers, ported exactly, and named transitions that can be tuned. No dependencies.
 //   ZeroKitUI         Interaction behaviors and primitives, ported from UI SDK (Apache 2.0). Plain
 //                     Swift: no drawing, no AppKit, no Metal. docs/zerokit/UI.md
-//   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore and feeds them input.
+//   ZeroKitUIAdapter  Renders ZeroKitUI's parts through ZeroKitCore, on the page or on floors over it, feeds them
+//                     input, and keeps controls by id.
 //   ZeroKitStyle      Styling: tuned tokens, colours, text styles, how a control looks in each state,
 //                     and trays of pills. An app names its own values. docs/zerokit/STYLE.md
-//   ZeroKitComponents Controls kept by id, panels that grow out of what opens them, and the ready-made kit
-//                     built on both. docs/zerokit/KIT.md
+//   ZeroKitComponents Panels that grow out of what opens them, and the ready-made kit, whose pieces an app can
+//                     build its own controls from. docs/zerokit/KIT.md
 //   ZeroKit           All of the above in one import, for other packages: the library product.
 //   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
 /// Swift 6 checks at run time that main-actor closures run on the main thread. Debug builds keep that; release builds don't need it.
@@ -55,22 +56,22 @@ let package = Package(
     .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle", swiftSettings: quickRelease),
     .target(
       name: "ZeroKitComponents",
-      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitMotion"],
       path: "Sources/ZeroKitComponents",
       swiftSettings: quickRelease
     ),
     .target(
       name: "ZeroKit",
-      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
       path: "Sources/ZeroKit"
     ),
-    .target(name: "SubstrateMotion", path: "Sources/SubstrateMotion", resources: [.copy("Resources/motion-presets.json")], swiftSettings: quickRelease),
+    .target(name: "ZeroKitMotion", path: "Sources/ZeroKitMotion", swiftSettings: quickRelease),
     .target(
       name: "SubstrateCore",
-      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "SubstrateMotion"],
+      dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
       path: "Sources/SubstrateCore",
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
-                  .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json")],
+                  .copy("Resources/motion-presets.json"), .copy("Resources/glass-presets.json"), .copy("Resources/playground-setups.json")],
       swiftSettings: quickRelease
     ),
     .executableTarget(
@@ -86,9 +87,9 @@ let package = Package(
       path: "Sources/ZeroKitUIGallery"
     ),
     .testTarget(
-      name: "SubstrateMotionTests",
-      dependencies: ["SubstrateMotion"],
-      path: "Tests/SubstrateMotionTests",
+      name: "ZeroKitMotionTests",
+      dependencies: ["ZeroKitMotion"],
+      path: "Tests/ZeroKitMotionTests",
       resources: [.copy("Fixtures")]
     ),
     .testTarget(

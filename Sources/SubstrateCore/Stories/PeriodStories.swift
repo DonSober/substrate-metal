@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 import ZeroKitCore
 
 /// The period bar's state and motion for the stories that show it: the app's own `PageState`, so

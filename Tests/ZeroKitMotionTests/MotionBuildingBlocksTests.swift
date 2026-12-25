@@ -1,5 +1,5 @@
 import XCTest
-@testable import SubstrateMotion
+@testable import ZeroKitMotion
 
 /// The building blocks on top of the solvers, replayed against samples recorded from Motion 15.0.3
 /// (`tools/motion-samples.mjs`): easings, interpolate, colour mixing, keyframes, stagger, default

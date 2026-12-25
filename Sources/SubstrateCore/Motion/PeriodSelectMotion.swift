@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// The period select's motion (`playground/glass-select.tsx`).
 ///

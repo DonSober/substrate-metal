@@ -12,15 +12,15 @@ extension Kit {
     let panel = chosen.map(content)
     let bar = segmentsSize(choices), gap = theme.labelGap.cg
     let size = CGSize(width: max(bar.width, panel?.size.width ?? 0), height: bar.height + (panel.map { gap + $0.size.height } ?? 0))
-    return box(size) { [self] frame, layer in
+    return box(size) { [self] ctx, frame in
       ui.part(control.part(\.root), frame: frame) { _ in
         let list = CGRect(origin: frame.origin, size: bar)
         ui.part(control.part(\.list), frame: list) { _ in
-          drawSegments(id, choices, chosen: chosen, in: list, layer: layer) { control.part(\.tab, $0) }
+          drawSegments(ctx, id, choices, chosen: chosen, in: list) { control.part(\.tab, $0) }
         }
         guard let chosen, let panel else { return }
         let area = CGRect(x: frame.minX, y: list.maxY + gap, width: max(1, panel.size.width), height: panel.size.height)
-        ui.part(control.part(\.panel, chosen, .init()), frame: area) { _ in draw(panel, in: area, layer: layer) }
+        ui.part(control.part(\.panel, chosen, .init()), frame: area) { _ in draw(panel, in: area) }
       }
     }
   }

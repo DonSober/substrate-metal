@@ -1,5 +1,5 @@
 import CoreGraphics
-import SubstrateMotion
+import ZeroKitMotion
 
 /// One panel in motion: its house grows out of whatever opened it into a panel of rows, and shrinks
 /// back (`grow`, 0 to 1). One pill follows the highlight (`menu-pill.ts`): from the button it opened

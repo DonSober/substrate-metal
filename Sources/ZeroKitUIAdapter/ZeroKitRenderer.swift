@@ -80,13 +80,21 @@ import ZeroKitUI
   /// The children gathered so far of each part being rendered, outermost first.
   private var open: [Open] = []
   private struct Open {
+    /// Counted from the floor it's on.
     var z: Int
+    /// It holds what's on a floor and is no part itself.
+    var isFloor = false
     /// The frame of the closest part that takes input, which speaks for plain parts drawn inside it.
     var target: CGRect?
     var nodes: [ComponentNode] = []
   }
   /// The hit region IDs of the parts being rendered, outermost first.
   private var parents: [String] = []
+
+  /// What has a floor of its own, in the order it opened, and whether this frame has drawn it.
+  private var floors: [(id: String, isDrawn: Bool)] = []
+  /// The parts on this frame's floors.
+  private var onFloors: [(floor: Int, nodes: [ComponentNode])] = []
 
   public init(runtime: UIRuntime = UIRuntime()) { self.runtime = runtime }
 
@@ -98,6 +106,48 @@ import ZeroKitUI
     runtime.viewport = CGRect(origin: .zero, size: context.viewportPt)
     refs.removeAll(keepingCapacity: true)
     open = [Open(z: 0)]
+    parents = []
+    onFloors = []
+    // One that a frame leaves out has closed, and opens on top the next time.
+    floors.removeAll { !$0.isDrawn }
+    for i in floors.indices { floors[i].isDrawn = false }
+  }
+
+  // MARK: Floors
+
+  /// Draws `body` and the parts in it over the page, on a floor of its own. Call it wherever suits you, like inside the
+  /// button that opens it: no clip, zoom or part around the call reaches it, only a fade or a scale does. Floors stack
+  /// in the order they opened, so a menu opened from a dialog lies over that dialog, and so on up. On it, draw as you
+  /// would on a page: `z` and `RenderLayer` both start again from the bottom.
+  ///
+  /// It opens the first frame you call this, so don't while there's nothing to show. `popup` sees to that itself.
+  ///
+  /// - Parameters:
+  ///   - id: Which floor it is from one frame to the next.
+  ///   - isTopmost: Over every other floor, whenever it opened, like toasts.
+  public func floor(_ id: String, isTopmost: Bool = false, _ body: () -> Void) {
+    guard let context, !open.isEmpty else { return assertionFailure("Draw floors between begin and end") }
+    let place = floors.firstIndex { $0.id == id } ?? floors.count
+    if place == floors.count { floors.append((id, true)) }
+    floors[place].isDrawn = true
+    // Room between them for what's `raised` on each.
+    let number = (place + 1 + (isTopmost ? 1000 : 0)) * 8
+    let outer = (open: open, parents: parents)
+    open = [Open(z: 0, isFloor: true)]
+    parents = []
+    context.withFloor(number, body)
+    onFloors.append((number, open[0].nodes))
+    (open, parents) = outer
+  }
+
+  /// A part on a floor of its own, like a menu, a popover or a dialog. See `floor` and `part`.
+  @discardableResult public func popup(_ part: AnyPart, frame: CGRect, isTopmost: Bool = false,
+                                       content: (PartVisuals) -> Void = { _ in }) -> Bool {
+    // One that's closed has no place in the stack yet.
+    guard let context, part.read(at: context.zoomed(frame)) != nil else { return false }
+    var isPresent = false
+    floor(part.ref.description, isTopmost: isTopmost) { isPresent = self.part(part, frame: frame, content: content) }
+    return isPresent
   }
 
   /// Renders a part and, through nested calls in `content`, the parts inside it. A part that isn't
@@ -109,8 +159,9 @@ import ZeroKitUI
   ///
   /// - Parameters:
   ///   - clip: Clips the part and its content, on top of the clips around it.
-  ///   - z: Its place in the stack; by default that of the part around it. A part raised above its
-  ///     surroundings, like a popup, keeps the pointer from what it covers even if it takes no input.
+  ///   - z: Its place in the stack for input, on its floor; by default that of the part around it. A part raised above
+  ///     its surroundings keeps the pointer from what it covers even if it takes no input. For one that has to be drawn
+  ///     above them too, like a popup, use `popup`.
   ///   - scrollsSideways: Registers a horizontal scroll zone, which the canvas needs before it sends
   ///     sideways scrolling. On by itself for a part with a horizontal `orientation` and `onScroll`.
   /// - Returns: Whether the part is present.
@@ -123,7 +174,7 @@ import ZeroKitUI
       return false
     }
     // Only these two: a copy of the whole entry would share its `nodes`, and every part would copy its siblings.
-    let around = (z: open[open.count - 1].z, target: open[open.count - 1].target)
+    let around = (z: open[open.count - 1].z, target: open[open.count - 1].target, isFloor: open[open.count - 1].isFloor)
     // Pointer input is measured against this, so under a zoom it's where the part shows on the canvas.
     // At once, so a popup rendered after its trigger is placed against where that is now.
     let onCanvas = context.zoomed(frame)
@@ -134,9 +185,9 @@ import ZeroKitUI
 
     let place = z ?? around.z
     let takesInput = reading.takesInput
-    let isRaised = place > around.z
+    let isRaised = place > around.z || around.isFloor
     assert(isRaised || (reading.role != .dialog && reading.role != .alertDialog && reading.role != .tooltip),
-           "Render \(id) with a higher z than what's around it, or what it covers takes its input")
+           "Render \(id) with `popup`, or what it covers takes its input")
     var inner = Open(z: place, target: takesInput ? frame : around.target)
 
     func render() {
@@ -156,7 +207,8 @@ import ZeroKitUI
       parents.removeLast()
       inner = open.removeLast()
       open[open.count - 1].nodes.append(
-        ComponentNode(part: part, frame: onCanvas, clip: context.scopedClipPt.map(context.zoomed), z: place, children: inner.nodes))
+        ComponentNode(part: part, frame: onCanvas, clip: context.scopedClipPt.map(context.zoomed), z: place + context.floor * RenderContext.floorHeight,
+                      children: inner.nodes))
     }
     if let clip { context.withClip(clip, render) } else { render() }
     return true
@@ -166,8 +218,9 @@ import ZeroKitUI
   /// for another frame through `runtime.onInvalidate`, which the canvas answers.
   public func end() {
     guard open.count == 1 else { return assertionFailure("end without begin") }
-    let roots = open[0].nodes
+    let roots = open[0].nodes + onFloors.sorted { $0.floor < $1.floor }.flatMap(\.nodes)
     open = []
+    onFloors = []
     runtime.commit(roots)
     editors = editors.filter { refs[$0.key] != nil }
     hoverIsStale = true

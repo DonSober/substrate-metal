@@ -127,6 +127,27 @@ public struct Box<Content> {
     return box
   }
 
+  /// The same box, holding something else in place of each thing it holds.
+  @inlinable public func mapped<Other>(_ change: @escaping (Content) -> Other) -> Box<Other> {
+    var box = Box<Other>(content.map(change), size: bare)
+    box.children = children.map { $0.mapped(change) }
+    box.width = width
+    box.height = height
+    box.axis = axis == .row ? .row : .column
+    box.align = align == .start ? .start : align == .center ? .center : .end
+    box.isFluid = isFluid
+    box.gap = gap
+    (box.leading, box.trailing, box.top, box.bottom) = (leading, trailing, top, bottom)
+    (box.minWidth, box.maxWidth, box.minHeight, box.maxHeight) = (minWidth, maxWidth, minHeight, maxHeight)
+    if let fit {
+      box.fit = {
+        let (size, content) = fit($0)
+        return (size, content.map(change))
+      }
+    }
+    return box
+  }
+
   // MARK: Layout
 
   /// The size it asks for. Text asks for one line until it's `fitted`.

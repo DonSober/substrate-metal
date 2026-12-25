@@ -11,16 +11,22 @@ extension Kit {
                       isDisabled: Bool = false, keepsState: Bool = false, content: @escaping @MainActor () -> KitBox) -> KitBox {
     let control = keeper.popover(id, PopupOptions(open: isOpen, placement: below, animation: .init(enter: 0.15, exit: 0.15)), staysKept: keepsState)
     let face = ButtonFace(title: title, icon: icon, end: theme.icons.opens), style = theme[button: variant]
-    float { [self] in drawPopover($0, $1, id, control, content) }
-    return box(size(face, style)) { [self] frame, layer in
-      ui.part(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), frame: frame) { drawButton($0, face, style, layer: layer) }
+    return box(size(face, style)) { [self] ctx, frame in
+      ui.part(control.part(\.trigger, "", .init(label: title, isDisabled: isDisabled)), frame: frame) { drawButton(ctx, $0, face, style) }
+      popup(id, control.api.popup, control.part(\.content, ""), position: { control.api.position(for: $0) }, content)
     }
   }
 
-  private func drawPopover(_ ctx: RenderContext, _ page: CGRect, _ id: String, _ control: ControlKeeper.PopoverInstance,
-                           _ content: @MainActor () -> KitBox) {
-    let popup = control.api.popup, padding = theme.popoverPadding.cg, style = theme.panel, place = place()
-    guard popup.isOpen || motion.isShown(id, .grow) else { return }
+  /// Whatever you like in a house that grows out of what opened it, for any primitive with a popup. Call it where you
+  /// draw its trigger, after it.
+  ///
+  /// - Parameters:
+  ///   - part: The primitive's content part.
+  ///   - position: Where one of a size goes.
+  ///   - content: Asked for only while it's open.
+  public func popup(_ id: String, _ popup: Popup, _ part: AnyPart, position: (CGSize) -> PopupPosition?, _ content: () -> KitBox) {
+    let padding = theme.popoverPadding.cg, style = theme.panel
+    guard let ctx = ui.context, popup.isOpen || motion.isShown(id, .grow) else { return }
     let grow = CGFloat(motion.eased(id, .grow, to: popup.isOpen ? 1 : 0, style.motions.morph, from: 0))
     let open = Float(max(0, min(1, grow)))
     // It keeps the last place it had while it closes.
@@ -30,28 +36,29 @@ extension Kit {
       let shell = mix(panel.origin, target, grow)
       let closed = min(theme.fieldRadius.cg, panel.origin.height / 2)
       let radius = min(closed + (style.radius.cg - closed) * CGFloat(open), shell.height / 2)
-      theme.house(PanelLook.Shape(ctx: ctx, frame: shell, radius: radius, open: open, opacity: min(1, open * 5), glass: place.glass,
-                                  content: place.content), finish)
+      drawHouse(ctx, shell, radius: radius, open: open, opacity: min(1, open * 5))
       return shell
     }
-    if popup.state.isMounted {
-      let inside = content()
-      let size = CGSize(width: inside.size.width + 2 * padding, height: inside.size.height + 2 * padding)
-      if let spot = control.api.position(for: size) {
-        panel.topLeft = spot.frame.origin
-        panel.size = spot.frame.size
-        panel.origin = popup.anchorFrame ?? panel.origin
-        let shown = ui.part(control.part(\.content, ""), frame: spot.frame, z: place.z) { _ in
-          let shell = house(spot.frame)
-          ctx.withClip(shell) {
-            ctx.withOpacity(max(0, open * 2 - 1)) {
-              draw(inside, in: spot.frame.insetBy(dx: padding, dy: padding), layer: place.content)
+    ui.floor(id) {
+      if popup.state.isMounted {
+        let inside = content()
+        let size = CGSize(width: inside.size.width + 2 * padding, height: inside.size.height + 2 * padding)
+        if let spot = position(size) {
+          panel.topLeft = spot.frame.origin
+          panel.size = spot.frame.size
+          panel.origin = popup.anchorFrame ?? panel.origin
+          let shown = ui.part(part, frame: spot.frame) { _ in
+            let shell = house(spot.frame)
+            ctx.raised {
+              ctx.withClip(shell) {
+                ctx.withOpacity(max(0, open * 2 - 1)) { draw(inside, in: spot.frame.insetBy(dx: padding, dy: padding)) }
+              }
             }
           }
+          if shown { return }
         }
-        if shown { return }
       }
+      _ = house(CGRect(origin: panel.topLeft, size: panel.size))
     }
-    _ = house(CGRect(origin: panel.topLeft, size: panel.size))
   }
 }
