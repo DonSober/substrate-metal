@@ -7,11 +7,9 @@ import ZeroKitCore
 /// falls back to the value the web reference uses (`styles.css`); `component-tokens.json`
 /// (written by the inspector's Save) overrides it.
 public enum AppTokens {
-  /// `component-tokens.json`: the checked-in one when running from the source tree, which Save writes to,
-  /// else the copy bundled with the build.
+  /// `component-tokens.json`: the one in `PresetFile.folder`, which Save writes to, else the copy bundled with the build.
   public static let file = TokenFile(
-    PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("Resources/component-tokens.json")),
+    PresetFile.url("component-tokens.json"),
     bundled: Bundle.module.url(forResource: "component-tokens", withExtension: "json"))
 
   /// The sizes components share. Every other size is its component's own, with no scale to fit: what's round it decides it.

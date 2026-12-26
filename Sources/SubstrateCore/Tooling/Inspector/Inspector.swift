@@ -585,6 +585,7 @@ final class Inspector {
   }
 
   private func changeRows(_ form: InspectorForm) {
+    if PresetFile.folder == nil { form.b.notice(PresetFile.NoFolder().description) }
     for (name, why) in PresetFile.unread.sorted(by: { $0.key < $1.key }) {
       form.b.notice("\(name) couldn't be read. \(why) The app is on built-in values for it, and Save won't write it.")
     }
@@ -619,8 +620,8 @@ final class Inspector {
     do {
       status = "Saved to \(try Tuning.save().joined(separator: " and "))"
       changedAt = []
-    } catch is PresetFile.Unread {
-      // The note above the buttons says which file and why.
+    } catch is PresetFile.Unread, is PresetFile.NoFolder {
+      // The note above the buttons says which file and why, or that there's nowhere to save to.
       status = "Nothing was saved."
     } catch {
       status = "Couldn't save: \(error)"
