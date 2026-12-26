@@ -3,8 +3,10 @@ import ZeroKitStyle
 import ZeroKitUIAdapter
 
 /// The kit's own values, for an app that tunes and saves them with its own: add `KitTokens.all` to what it saves, or
-/// give a `Theme` other ones.
+/// give a `Theme` other ones. One the default look has too falls back to that one (`LookTokens.standard`).
 public enum KitTokens {
+  private static let look = LookTokens.standard
+
   public static let checkbox = Token("kit.checkbox.size", "Checkbox", 16, 12...28, help: "A checkbox's side, and a radio button's.")
   public static let checkboxRadius = Token("kit.checkbox.radius", "Checkbox radius", 5, 0...14, step: 0.5, help: "A checkbox's corner radius.")
   public static let labelGap = Token("kit.label.gap", "Label gap", 8, 2...20, help: "Between a control and the words beside it.")
@@ -13,11 +15,11 @@ public enum KitTokens {
   public static let switchWidth = Token("kit.switch.width", "Switch width", 34, 24...64, help: "A switch's width.")
   public static let sliderHandle = Token("kit.slider.handle", "Slider handle", 16, 10...30, help: "A slider's round handle.")
   public static let sliderTrack = Token("kit.slider.track", "Slider track", 4, 2...16, help: "How thick a slider's track is.")
-  public static let fieldHeight = Token("kit.field.height", "Field height", 32, 24...52, help: "A text field's height, and a select's.")
+  public static let fieldHeight = Token("kit.field.height", "Field height", Double(look.controlHeight), 24...52, help: "A text field's height, and a select's.")
   public static let fieldPadding = Token("kit.field.padding", "Field padding", 12, 6...24, help: "From a field's edge to its text.")
   public static let fieldRadius = Token("kit.field.radius", "Field radius", 10, 0...26, step: 0.5, help: "A text field's corner radius.")
   public static let panelRadius = Token("kit.panel.radius", "Panel radius", 16, 4...28, step: 0.5, help: "The corners of a menu, a list or a popover.")
-  public static let panelRow = Token("kit.panel.row", "Panel row", 26, 20...44, help: "A row of a menu or a list, and the pill on it.")
+  public static let panelRow = Token("kit.panel.row", "Panel row", Double(look.rowHeight), 20...44, help: "A row of a menu or a list, and the pill on it.")
   public static let popoverPadding = Token("kit.popover.padding", "Popover padding", 12, 4...32, help: "The space round a popover's content.")
   public static let popupOffset = Token("kit.popup.offset", "Popup offset", 6, 0...20, help: "How far a popup opens from its button.")
   public static let dialogWidth = Token("kit.dialog.width", "Dialog width", 340, 240...640, help: "A dialog's width.")
@@ -28,8 +30,8 @@ public enum KitTokens {
                              fieldHeight, fieldPadding, fieldRadius, panelRadius, panelRow, popoverPadding, popupOffset, dialogWidth,
                              dialogPadding, dialogRadius, tooltipWidth]
 
-  public static let text = TextToken("kit.text", "Text", TextStyle(.medium, 13), help: "Labels, rows and buttons.")
-  public static let small = TextToken("kit.text.small", "Small text", TextStyle(.medium, 11), help: "A field's name and help, badges and shortcuts.")
+  public static let text = TextToken("kit.text", "Text", TextStyle(.medium, look.textSize), help: "Labels, rows and buttons.")
+  public static let small = TextToken("kit.text.small", "Small text", TextStyle(.medium, look.captionSize), help: "A field's name and help, badges and shortcuts.")
   public static let title = TextToken("kit.text.title", "Title", TextStyle(.semibold, 15), help: "A dialog's title.")
   public static let texts = [text, small, title]
 

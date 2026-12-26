@@ -1,6 +1,7 @@
 import CoreGraphics
 import simd
 import ZeroKitCore
+import ZeroKitUIAdapter
 
 extension Tray {
   /// A raised pill in a tray: where it is and how much of it shows.
@@ -144,9 +145,11 @@ extension Tray {
 }
 
 extension Tray.Kind {
-  /// A tray in the context's own colours, light or dark, for before an app has designed one.
+  /// A tray in the context's own colours, light or dark, for before an app has designed one. Its sizes are the
+  /// default look's (`LookTokens.standard`).
   public static let plain = Tray.Kind(
-    "plain", height: 32, padding: 3, pillHeight: 26, pillPadding: 10, gap: 3, text: TextStyle(.medium, 13), style: plainStyle,
+    "plain", height: LookTokens.standard.controlHeight, padding: 3, pillHeight: LookTokens.standard.rowHeight,
+    pillPadding: LookTokens.standard.padding, gap: 3, text: TextStyle(.medium, LookTokens.standard.textSize), style: plainStyle,
     ink: { at(1, $0.palette.textPrimary) }, wash: { Surface.WashColors(dark: at(1, $0.palette.textPrimary)) },
     tray: { drawing, frame in
       let ctx = drawing.ctx, colors = ctx.palette

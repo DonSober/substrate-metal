@@ -57,7 +57,7 @@ final class StoryTable {
 
   var sort: DocSort? { state.sorts[Self.slot] }
   var selectedCount: Int { state.selected.count }
-  private var size: PageState.TableSize? { limit.map { PageState.TableSize(limit: $0, total: docs.count) } }
+  private var size: PageState.TableSize? { limit.map { PageState.TableSize(limit: $0, total: docs.count, batch: DocTableMetrics.batch) } }
 
   /// Down to its top row while it folds away, and until it has opened again.
   private var shown: [Doc] {

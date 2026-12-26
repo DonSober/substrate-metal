@@ -142,7 +142,8 @@ ui.part(save.part(\.root), frame: frame) { look in
 
 `ui.drawPanel(frame)` is what popups, menus and toasts sit on, and `ui.drawFocusRing` a ring
 alone. They draw text for nobody: render yours, with a label, as below. Sizes are in `ui.tokens`
-(`LookTokens`), so change one there, not at each call. Colors are `ctx.palette`'s, which follows
+(`LookTokens`), so change one there, not at each call. `LookTokens.standard` is the set as it starts,
+and what the plain tray and the kit start from. Colors are `ctx.palette`'s, which follows
 light, dark and the accessibility settings.
 
 VoiceOver can't see text you draw. A part with a label in its options has its name. One named by what it shows,

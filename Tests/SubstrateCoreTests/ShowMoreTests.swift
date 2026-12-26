@@ -4,7 +4,7 @@ import XCTest
 @testable import SubstrateCore
 
 final class ShowMoreTests: XCTestCase {
-  private let size = PageState.TableSize(limit: 3, total: 12)
+  private let size = PageState.TableSize(limit: 3, total: 12, batch: 5)
 
   private func press(_ state: inout PageState, _ action: Action) {
     state.apply(action, sizes: { [size] _ in size })

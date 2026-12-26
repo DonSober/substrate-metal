@@ -22,16 +22,18 @@ public struct PageState: Equatable, Sendable {
   public private(set) var sorts: [TableSlot: DocSort] = [:]
   /// How many rows past its limit each table shows, by slot (`doc-table.tsx` `extra`).
   public private(set) var extra: [TableSlot: Int] = [:]
-  /// Rows each "Show more" adds and each "Show less" takes away.
-  public static var batch: Int { max(1, Int(AppTokens.DocTable.batch.value)) }
 
-  /// A table's rows: how many show before "Show more", and how many there are.
+  /// A table's rows: how many show before "Show more", how many there are, and how many each "Show more" adds and each
+  /// "Show less" takes away.
   public struct TableSize: Equatable, Sendable {
     public var limit: Int
     public var total: Int
-    public init(limit: Int, total: Int) {
+    /// At least one.
+    public let batch: Int
+    public init(limit: Int, total: Int, batch: Int) {
       self.limit = limit
       self.total = total
+      self.batch = max(1, batch)
     }
   }
 
@@ -137,11 +139,11 @@ public struct PageState: Equatable, Sendable {
       let from = shownCount(slot, size)
       let to: Int
       if case .showMore = action {
-        to = min(size.total, from + Self.batch)
+        to = min(size.total, from + size.batch)
       } else {
         // Back to the end of the batch before.
-        let batches = Int((Double(from - size.limit) / Double(Self.batch)).rounded(.up))
-        to = size.limit + max(0, batches - 1) * Self.batch
+        let batches = Int((Double(from - size.limit) / Double(size.batch)).rounded(.up))
+        to = size.limit + max(0, batches - 1) * size.batch
       }
       guard to != from else { return [] }
       extra[slot] = to - size.limit

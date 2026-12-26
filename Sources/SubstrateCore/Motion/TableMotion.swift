@@ -36,13 +36,13 @@ struct TableMotion {
   /// A "Show more" or "Show less" from `from` rows of `sorted` to `to`.
   mutating func step(from: Int, to: Int, of sorted: [Doc]) {
     let leaving = to < from ? Array(sorted[min(to, sorted.count)..<min(from, sorted.count)]) : []
-    batch = RowBatch(from: from, to: to, batch: PageState.batch, leaving: leaving)
+    batch = RowBatch(from: from, to: to, batch: DocTableMetrics.batch, leaving: leaving)
   }
 
   /// The table's rows change from `was` to `count` rows: coming in or going out top first, all of
   /// them within one batch's time.
   mutating func reflow(from was: [Doc], to count: Int) {
-    batch = RowBatch(from: was.count, to: count, batch: max(abs(count - was.count), PageState.batch),
+    batch = RowBatch(from: was.count, to: count, batch: max(abs(count - was.count), DocTableMetrics.batch),
                      leaving: was.count > count ? Array(was[count...]) : [], leavesTopFirst: true)
   }
 

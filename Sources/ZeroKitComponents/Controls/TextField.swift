@@ -13,7 +13,7 @@ extension Kit {
     let field = keeper.field("\(id)/field", isDisabled: isDisabled, staysKept: keepsState), model = field.api.model
     let input = keeper.input("\(id)/input", value, label: label, placeholder: placeholder, isSearch: isSearch, isDisabled: isDisabled,
                              field: model, staysKept: keepsState)
-    let isMultiline = rows > 1, height = isMultiline ? CGFloat(rows) * 18 + 16 : theme.field.layout.height ?? 32
+    let isMultiline = rows > 1, height = isMultiline ? CGFloat(rows) * 18 + 16 : theme.field.layout.height ?? LookTokens.standard.controlHeight
     return fieldBox(field, label: showsLabel ? label : nil, help: help, error: error, isDisabled: isDisabled,
                     size: CGSize(width: width, height: height)) { [self] ctx, area in
       ui.part(input.part(\.root), frame: area) { _ in drawInput(ctx, id, input, in: area, isSearch: isSearch, isMultiline: isMultiline) }

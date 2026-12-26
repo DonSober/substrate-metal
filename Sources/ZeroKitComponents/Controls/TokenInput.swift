@@ -30,7 +30,7 @@ extension Kit {
     options.field = field.api.model
     let input = keeper.tokenInput("\(id)/input", options, staysKept: keepsState)
     let tag = theme.tag, text = theme.text, tagText = tag.draft.text?.value ?? theme.smallText
-    let lineHeight = (tag.layout.height ?? 20) + 4, inset = max(2, ((theme.field.layout.height ?? 32) - lineHeight) / 2)
+    let lineHeight = (tag.layout.height ?? 20) + 4, inset = max(2, ((theme.field.layout.height ?? LookTokens.standard.controlHeight) - lineHeight) / 2)
     let isLocked = input.state.isLocked, tokens = input.api.value.tokens
     // A little room after each, so two of them don't touch.
     let widths = tokens.map { token in

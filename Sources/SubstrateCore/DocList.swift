@@ -143,7 +143,7 @@ final class DocList {
   }
 
   private func size(_ group: DocGroup) -> PageState.TableSize? {
-    group.limit.map { PageState.TableSize(limit: $0, total: group.docs.count) }
+    group.limit.map { PageState.TableSize(limit: $0, total: group.docs.count, batch: DocTableMetrics.batch) }
   }
 
   private func widths(_ group: DocGroup, _ shown: [Doc]) -> [DocColumn: CGFloat] {

@@ -4,7 +4,18 @@ import ZeroKitCore
 /// The sizes a default look is made of. Colors aren't here: they're the context's `palette`, which
 /// follows light, dark and the accessibility settings. Change one on `ui.tokens` and everything drawn
 /// with it follows.
+///
+/// Each size is written here and nowhere else. The plain tray, a panel's style and the kit's tokens
+/// start from `standard`, so a size they share can't come apart.
 public struct LookTokens: Hashable, Sendable {
+  /// The sizes as they start. What has no renderer to ask reads these: a tray's kind, a panel's
+  /// style, what a kit token falls back to.
+  public static let standard = LookTokens()
+
+  /// A control's height: a field, a select, a tray of pills.
+  public var controlHeight: CGFloat = 32
+  /// A row of a menu or a list, and a pill in a tray.
+  public var rowHeight: CGFloat = 26
   /// The corners of a button, a field or a row.
   public var controlRadius: Float = 6
   /// The corners of what opens over the page.
@@ -13,7 +24,7 @@ public struct LookTokens: Hashable, Sendable {
   public var ringWidth: Float = 2
   /// How far outside a part its focus ring sits.
   public var ringOutset: CGFloat = 3
-  /// From a control's edge to its text.
+  /// From a control's edge to its text, and a row's.
   public var padding: CGFloat = 10
   public var textSize: CGFloat = 13
   public var captionSize: CGFloat = 11

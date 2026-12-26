@@ -407,3 +407,7 @@ blur on small groups.
     input without a sound. A page with nothing to do for one writes the empty body and says why. The scroll calls without `isMomentum` and
     `cancelled` are gone: a wheel notch now comes through the one with `isMomentum`, as false. The optional hooks keep their defaults.
     A `ZeroKitUIPage` writes `handlePinch`, `handleKeyUp` and `handleTextInputSubmit` itself, which the parts don't take.
+111. **The default sizes are written once.** `LookTokens` has `controlHeight` (32) and `rowHeight` (26) beside its text sizes and padding,
+    and `LookTokens.standard` is the set as it starts. `Tray.Kind.plain`, a `PanelStyle`'s rows and text, and what `KitTokens.fieldHeight`,
+    `panelRow`, `text` and `small` fall back to all read it. Each wrote the number out itself before, so one could be changed and the
+    others not. No value is different. A changed `ui.tokens` still reaches only what the renderer draws: a tray and the kit read `standard`.

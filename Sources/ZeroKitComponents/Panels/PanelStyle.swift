@@ -39,17 +39,20 @@ public struct PanelRow: Equatable, Identifiable, Sendable {
   }
 }
 
-/// A panel's sizes, text and motion. What it's drawn with is its `PanelLook`.
+/// A panel's sizes, text and motion. What it's drawn with is its `PanelLook`. A size the default look has too
+/// starts as that one (`LookTokens.standard`).
 public struct PanelStyle: Sendable {
+  private static let look = LookTokens.standard
+
   /// The space round its rows.
   public var inset: Size = 3
   /// The narrowest it opens. It widens to fit its longest row.
   public var minWidth: Size = 140
   public var radius: Size = 16
-  public var rowHeight: Size = 26
+  public var rowHeight = Size(look.rowHeight)
   public var rowGap: Size = 2
   /// Between a row's ends and its text.
-  public var rowPadding: Size = 10
+  public var rowPadding = Size(look.padding)
   /// The least space between a row's title and what's at its end.
   public var detailGap: Size = 16
   /// Room for a mark before the titles, in a panel that has any.
@@ -63,7 +66,7 @@ public struct PanelStyle: Sendable {
 
   /// A header that is the button it opened from: its height, where its text starts, and how much lower than the open
   /// panel's inset the button's own pill sits.
-  public var triggerHeight: Size = 26
+  public var triggerHeight = Size(look.rowHeight)
   public var triggerTextX: Size = 36
   public var triggerLead: Size = 0
 
@@ -72,9 +75,9 @@ public struct PanelStyle: Sendable {
   public var fieldWidth: Size = 360
   public var rowsShown: Size = 9
 
-  public var text = Lettering(TextStyle(.medium, 13))
-  public var detail = Lettering(TextStyle(.medium, 11))
-  public var heading = Lettering(TextStyle(.medium, 11))
+  public var text = Lettering(TextStyle(.medium, look.textSize))
+  public var detail = Lettering(TextStyle(.medium, look.captionSize))
+  public var heading = Lettering(TextStyle(.medium, look.captionSize))
   public var motions = PanelMotions()
 
   public init(_ change: (inout PanelStyle) -> Void = { _ in }) { change(&self) }

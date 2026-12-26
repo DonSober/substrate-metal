@@ -3,6 +3,9 @@ import ZeroKitCore
 
 /// The list's tables, from `styles.css` ("Pinned sections", `.doc-*`). Points.
 public enum DocTableMetrics {
+  /// Rows each "Show more" adds and each "Show less" takes away.
+  public static var batch: Int { max(1, Int(AppTokens.DocTable.batch.value)) }
+
   // MARK: Text
 
   public static var primary: TextStyle { AppTokens.Text.body.value }
