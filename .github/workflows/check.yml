@@ -20,6 +20,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      # A commit, not the tag: what runs here changes only when this line does. v4.4.0, which v4 was on 2026-12-25.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Run the local checks
         run: tools/check.sh

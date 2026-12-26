@@ -18,8 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      # A commit, not the branch: what runs here changes only when this line does. It was main on 2026-12-25.
+      # Commits, not a tag or a branch: what runs here changes only when these lines do.
+      # v4.4.0, which v4 was on 2026-12-25.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      # It was main on 2026-12-25.
       - uses: stylessh/diffkit/skills/product-map/action@7bc23f3e9dc3bb123fca91204d00eb2e0bb79786
         with:
           fail-on-unmapped: "false"

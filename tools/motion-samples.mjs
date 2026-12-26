@@ -1,5 +1,5 @@
 // Records samples from Motion itself, for the Swift port's tests to match.
-// Run: cd tools && npm i && node motion-samples.mjs
+// Run: cd tools && npm ci && node motion-samples.mjs
 import { spring, inertia, keyframes, interpolate, getDefaultTransition, JSAnimation } from "motion-dom";
 import { mixLinearColor } from "./node_modules/motion-dom/dist/es/utils/mix/color.mjs";
 import * as easings from "motion-utils";
