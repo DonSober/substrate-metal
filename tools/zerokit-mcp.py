@@ -23,8 +23,8 @@ import tempfile
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 CHANGES = ["week", "month", "next", "prev", "focus", "list", "grid", "timeline"]
-OPS = ["step", "hover", "click", "diagnose_click", "drag", "scroll", "swipe", "pinch", "type", "key", "keyup",
-       "change", "resize", "record"]
+OPS = ["step", "hover", "click", "rightclick", "diagnose_click", "drag", "press", "dragto", "release", "blur", "scroll", "swipe",
+       "pinch", "type", "key", "keyup", "change", "resize", "record"]
 
 
 def resolve_binary() -> tuple[list[str], int]:
@@ -48,6 +48,17 @@ def run_inspect(arguments: dict) -> dict:
 
     include_image = bool(arguments.get("include_image"))
     screenshot_path = arguments.get("screenshot")
+    if screenshot_path:
+        # The path comes from the agent, and the binary writes over whatever is there.
+        screenshot_path = os.path.realpath(os.path.join(REPO_ROOT, str(screenshot_path)))
+        roots = [os.path.realpath(REPO_ROOT), os.path.realpath(tempfile.gettempdir())]
+        inside = any(os.path.commonpath([root, screenshot_path]) == root for root in roots)
+        in_git = os.sep + ".git" + os.sep in screenshot_path
+        if not inside or in_git or not screenshot_path.lower().endswith(".png"):
+            return {
+                "content": [{"type": "text", "text": "screenshot takes a .png path in this repository or the temporary folder."}],
+                "isError": True,
+            }
     temp_png = None
     if include_image and not screenshot_path:
         fd, temp_png = tempfile.mkstemp(prefix="zerokit_mcp_", suffix=".png")
@@ -128,7 +139,7 @@ TOOLS = [
             "ID or point, drag, scroll, swipe the heat map, pinch to zoom a story's stage, type, key, change period or layout, step the "
             "clock, resize, record frames), then return every hit region, the NSAccessibility tree, frame "
             "metrics and invariant checks (non-blank frame, AX tree, no ghost clicks, precompiled shaders, "
-            "120 Hz encode budget). Set include_image to get the PNG too."
+            "draw counts within their limits). Set include_image to get the PNG too."
         ),
         "inputSchema": {
             "type": "object",
@@ -143,7 +154,7 @@ TOOLS = [
                         "type": "object",
                         "properties": {
                             "op": {"type": "string", "enum": OPS},
-                            "id": {"type": "string", "description": "Hit-region ID (click, diagnose_click, hover)"},
+                            "id": {"type": "string", "description": "Hit-region ID (click, rightclick, diagnose_click, hover, press): the pointer goes to its middle, and the log says what it was over, what the press came to, or the menu a right click gets. press leaves the button down for dragto (x, y), release, or blur (the window stops being key); each of those logs what is still held"},
                             "x": {"type": "number"}, "y": {"type": "number"},
                             "clear": {"type": "boolean", "description": "hover: take the pointer away"},
                             "fromX": {"type": "number"}, "fromY": {"type": "number"},

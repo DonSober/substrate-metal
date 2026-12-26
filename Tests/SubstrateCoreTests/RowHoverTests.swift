@@ -5,7 +5,7 @@ import ZeroKitMotion
 /// The row hover's motion rules (`doc-table.tsx`, `.doc-row-hover` in styles.css).
 final class RowHoverTests: XCTestCase {
   /// The app's own values, which are in its file.
-  override func setUp() { MotionLibrary.shared.loadDefaultFile() }
+  override func setUpWithError() throws { try MotionLibrary.shared.loadDefaultFile() }
 
   private let frame = 1000.0 / 120
 

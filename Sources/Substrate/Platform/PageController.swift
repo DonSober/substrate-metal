@@ -179,6 +179,7 @@ final class PageController: ZeroKitPageController {
   }
 
   func handlePointerDrag(pointPt: CGPoint) {
+    pointerPt = pointPt
     page.ui.pointerDragged(to: pointPt)
     if page.inspector.isPressed {
       page.inspector.drag(to: pointPt)
@@ -197,6 +198,23 @@ final class PageController: ZeroKitPageController {
     if page.open.release(at: pointPt) { requestRender() }
     // The canvas only updates the pointer on moves.
     if wasGrabbing { (preferredCursor(for: nil, pointPt: pointPt) ?? .arrow).set() }
+  }
+
+  /// The window stopped being key with the button down, and the canvas won't send its release: what was held is let
+  /// go where the pointer last was, or the page stays pressed until the next whole click.
+  func cancelActiveGestures() {
+    page.ui.runtime.cancelInput()
+    if page.inspector.isPressed {
+      page.inspector.release()
+    } else {
+      _ = page.open.release(at: pointerPt ?? .zero)
+    }
+    requestRender()
+  }
+
+  /// A right click is a part's first, for one that shows a menu of its own.
+  func contextMenu(at pointPt: CGPoint, hit: HitRegion?, defaultMenu: NSMenu?) -> NSMenu? {
+    page.ui.secondaryDown(at: pointPt) ? nil : defaultMenu
   }
 
   /// An open hand over the timeline's brush, a closed one while it's held.

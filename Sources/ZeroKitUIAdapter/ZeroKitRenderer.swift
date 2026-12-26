@@ -87,6 +87,9 @@ import ZeroKitUI
     /// The frame of the closest part that takes input, which speaks for plain parts drawn inside it.
     var target: CGRect?
     var nodes: [ComponentNode] = []
+    /// What `says` was told while it was rendered, piece by piece. Joined once, when the part closes: joining as
+    /// each piece comes would copy all of them again for every text drawn.
+    var words: [String] = []
   }
   /// The hit region IDs of the parts being rendered, outermost first.
   private var parents: [String] = []
@@ -208,10 +211,18 @@ import ZeroKitUI
       inner = open.removeLast()
       open[open.count - 1].nodes.append(
         ComponentNode(part: part, frame: onCanvas, clip: context.scopedClipPt.map(context.zoomed), z: place + context.floor * RenderContext.floorHeight,
-                      children: inner.nodes))
+                      children: inner.nodes, text: inner.words.isEmpty ? nil : inner.words.joined(separator: " ")))
     }
     if let clip { context.withClip(clip, render) } else { render() }
     return true
+  }
+
+  /// Tells VoiceOver the text drawn in the part being rendered, which it can't see. Call it inside `part`, beside the
+  /// drawing. A part with no label of its own is then named by it, like a title, and so is what that part labels or
+  /// describes: a dialog by its title, a control by its field's label and help. One with a label keeps that.
+  public func says(_ words: String) {
+    guard open.count > 1, !words.isEmpty else { return }
+    open[open.count - 1].words.append(words)
   }
 
   /// Ends the frame: new parts bind, parts that left unbind. A state change made while binding asks

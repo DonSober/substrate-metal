@@ -24,7 +24,14 @@ Read the source; it is the documentation.
 - App: `Sources/Substrate` (window, launch options, snapshots, `--agent-inspect`), `Sources/SubstrateCore`
   (page, scenes, layout, motion, theme), `Sources/ZeroKitMotion` (springs, tweens).
 - The playground, and how to add a component (`Sources/SubstrateCore/Stories`) or a control to it: `docs/PLAYGROUND.md`
-- Host view, live resize, events, IME, `performKeyEquivalent`, scroll axis lock: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
+- Host view, its window and layers, and its state: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
+- Live resize, the display link, going idle and drawing a frame: `Sources/ZeroKitMac/ZeroKitCanvasView+Frames.swift`
+- IME, the text commands and the Edit menu's actions: `Sources/ZeroKitMac/ZeroKitCanvasView+TextInput.swift`
+- Pointer, right button, pinch, keys and `performKeyEquivalent`: `Sources/ZeroKitMac/ZeroKitCanvasView+Input.swift`
+- Scrolling from events to frames, and the scroll axis lock: `Sources/ZeroKitMac/CanvasScroll.swift`
+- Which buttons and keys are down between events: `Sources/ZeroKitMac/CanvasHeld.swift`
+- How far each frame steps, when one is owed, and the frame rate: `Sources/ZeroKitMac/CanvasFrameClock.swift`
+- The display link, the caret's blink, and when the canvas rests and gives memory back: `Sources/ZeroKitMac/CanvasLoop.swift`
 - Controller protocol: `Sources/ZeroKitMac/ZeroKitPageController.swift`
 - Accessibility bridge: `Sources/ZeroKitMac/ZeroKitAccessibilityBridge.swift`
 - Behind-window glass: `Sources/ZeroKitMac/ZeroKitBehindWindowBackdrop.swift`

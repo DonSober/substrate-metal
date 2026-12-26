@@ -15,11 +15,19 @@ import ZeroKitMac
 // Actions (each an object with "op"):
 //   {"op":"step","frames":60,"dt":0.00833}           advance the clock
 //   {"op":"hover","x":700,"y":640} | {"op":"hover","id":"…"} | {"op":"hover","clear":true}
-//   {"op":"click","id":"…"} | {"op":"click","x":…,"y":…}   press and release, as the canvas does
+// Pointer and key actions go through the canvas's own entry points, the ones the window's events use.
+//
+//   {"op":"click","id":"…"} | {"op":"click","x":…,"y":…}   press and release
+//   {"op":"rightclick","id":"…"} | {"op":"rightclick","x":…,"y":…}   the right button: its menu's items, or who took it
 //   {"op":"diagnose_click","id":"…"}                 can that target be clicked? (no click)
 //   {"op":"drag","fromX":…,"fromY":…,"toX":…,"toY":…,"frames":30,"option":false,"dir":"optional/frames"}
-//   {"op":"scroll","dy":300}                         a trackpad scroll, then its release
-//   {"op":"swipe","zone":"…","dx":-200}               a sideways swipe over a zone (heat map)
+//   {"op":"press","id":"…"} | {"op":"press","x":…,"y":…}   the button goes down and stays down
+//   {"op":"dragto","x":…,"y":…}                      the pointer moves with the button down
+//   {"op":"release"} | {"op":"release","x":…,"y":…}  the button comes up, where the pointer is or at a point
+//   {"op":"blur"}                                    the window stops being key, with whatever is held still down
+//                                                    Each of these four logs "held": what is still down after it.
+//   {"op":"scroll","dy":300}                         a trackpad scroll where the pointer is, then its release
+//   {"op":"swipe","zone":"…","dx":-200}               a sideways swipe over the middle of a zone (heat map)
 //   {"op":"pinch","delta":1.0}                       a trackpad pinch at the pointer (1.0 doubles)
 //   {"op":"type","text":"inv"}                       into the focused text field
 //   {"op":"key","key":"escape","cmd":false,"shift":false,"option":false}   press and release;
@@ -68,17 +76,17 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
   controller.page.saveFiles = { files in
     for file in files {
       let url = FileManager.default.temporaryDirectory.appendingPathComponent("substrate-inspect-\(file.name)")
-      try? file.data.write(to: url)
-      savedFiles.append(["name": file.name, "path": url.path, "bytes": file.data.count])
+      do {
+        try file.data.write(to: url)
+        savedFiles.append(["name": file.name, "path": url.path, "bytes": file.data.count])
+      } catch {
+        savedFiles.append(["name": file.name, "error": "\(error.localizedDescription)"])
+      }
     }
   }
   controller.page.scroll(by: options.scrollY)
   var snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
-  for point in options.pointer {
-    let id = snap.scene.hitTest(pointPt: point)?.id
-    canvas.setSyntheticPointer(point, hoveredID: id)
-    controller.handleHover(id: id, pointerPt: point)
-  }
+  for point in options.pointer { canvas.pointerMoved(to: point) }
   if let change = options.change { controller.page.apply(change.action) }
 
   var now: CFTimeInterval = 1
@@ -104,10 +112,30 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
     try savePNG(image, to: String(format: "%@/frame_%05d.png", dir, recordIndex))
     recordIndex += 1
   }
-  func hover(_ point: CGPoint?) {
-    let id = point.flatMap { snap.scene.hitTest(pointPt: $0)?.id }
-    canvas.setSyntheticPointer(point, hoveredID: id)
-    controller.handleHover(id: id, pointerPt: point)
+  /// A trackpad gesture from touch to lift, as the canvas gets one: its movement, the lift, and then a frame late
+  /// enough to hand over all of it at once.
+  func trackpad(dx: Float, dy: Float, at point: CGPoint) {
+    canvas.processScrollEvent(deltaX: dx, deltaY: dy, locationPt: point, isPrecise: true, phase: .began, momentumPhase: [])
+    canvas.processScrollEvent(deltaX: 0, deltaY: 0, locationPt: point, isPrecise: true, phase: .ended, momentumPhase: [])
+    canvas.drainScroll(frameTime: CACurrentMediaTime() + 1)
+  }
+  /// What is still down: the canvas's press, the part that is pressed or has the pointer, and the page's own hold,
+  /// which its closed hand shows.
+  func held() -> [String: Any] {
+    let cursor = controller.preferredCursor(for: canvas.hoveredElementID, pointPt: canvas.pointerPt ?? .zero)
+    let name = cursor == NSCursor.closedHand ? "closedHand" : cursor == NSCursor.openHand ? "openHand"
+      : cursor == NSCursor.crosshair ? "crosshair" : "default"
+    let runtime = controller.componentRuntime
+    return ["press": canvas.isPointerDragging, "part": (runtime?.pressed ?? runtime?.captured)?.description ?? "",
+            "cursor": name]
+  }
+  func describe(_ outcome: ZeroKitCanvasView.PressOutcome) -> String {
+    switch outcome {
+    case .held: "held"
+    case .acted(let id): "acted:\(id)"
+    case .dragsWindow: "dragsWindow"
+    case .missed: "missed"
+    }
   }
 
   if let json = inspect.actionsJSON {
@@ -127,17 +155,17 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
 
       case "hover":
         if (act["clear"] as? Bool) == true {
-          hover(nil)
+          canvas.pointerMoved(to: nil)
         } else if let x = number("x"), let y = number("y") {
-          hover(CGPoint(x: x, y: y))
+          canvas.pointerMoved(to: CGPoint(x: x, y: y))
         } else if let id = act["id"] as? String, let region = snap.scene.hitRegions.last(where: { $0.id == id }) {
-          canvas.setSyntheticPointer(region.screenCenterPt, hoveredID: id)
-          controller.handleHover(id: id, pointerPt: region.screenCenterPt)
+          // The pointer goes to its middle. What it's over there is the canvas's to say, as for a person's.
+          canvas.pointerMoved(to: region.screenCenterPt)
         } else {
           fail(["op": op, "ok": false, "reason": "missingTargetOrPoint"])
           continue
         }
-        log.append(["op": op, "ok": true])
+        log.append(["op": op, "ok": true, "over": canvas.hoveredElementID ?? ""])
 
       case "click", "diagnose_click":
         let targetID = act["id"] as? String
@@ -176,22 +204,43 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           ]
           if !reachable { failedDiagnoses.append(diagnostic) }
         }
+        var record: [String: Any] = ["op": op, "target": targetID ?? "\(Int(point.x)),\(Int(point.y))", "ok": reachable,
+                                     "diagnostic": diagnostic]
         if op == "click" && reachable {
-          // As the canvas does: the controller sees the press first, and only an unclaimed press
-          // acts on what's under it.
-          hover(point)
-          let hit = snap.scene.hitTest(pointPt: point)
           var modifiers: KeyModifiers = []
           if act["cmd"] as? Bool == true { modifiers.insert(.command) }
           if act["option"] as? Bool == true { modifiers.insert(.option) }
-          if controller.handlePointerDown(pointPt: point, clickCount: 1, modifiers: modifiers) {
-            controller.handlePointerUp(pointPt: point)
-          } else if let id = hit?.id {
-            controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)
-          }
+          canvas.pointerMoved(to: point)
+          record["press"] = describe(canvas.pointerDown(at: point, clickCount: 1, modifiers: modifiers))
+          canvas.pointerUp(at: point)
         }
-        log.append(["op": op, "target": targetID ?? "\(Int(point.x)),\(Int(point.y))", "ok": reachable,
-                    "diagnostic": diagnostic])
+        log.append(record)
+
+      case "rightclick":
+        let point: CGPoint? = if let id = act["id"] as? String {
+          snap.scene.hitRegions.last(where: { $0.id == id })?.screenCenterPt
+        } else if let x = number("x"), let y = number("y") {
+          CGPoint(x: x, y: y)
+        } else {
+          nil
+        }
+        guard let point else {
+          fail(["op": op, "ok": false, "reason": "missingTargetOrPoint"])
+          continue
+        }
+        canvas.pointerMoved(to: point)
+        var record: [String: Any] = ["op": op, "ok": true, "over": canvas.hoveredElementID ?? ""]
+        switch canvas.secondaryDown(at: point) {
+        case .menu(let menu):
+          // Reported, not shown: a menu on screen would wait for a person.
+          record["menu"] = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }
+        case .held:
+          record["press"] = "held"
+          canvas.secondaryUp(at: point)
+        case .passed:
+          record["press"] = "passed"
+        }
+        log.append(record)
 
       case "drag":
         guard let fx = number("fromX"), let fy = number("fromY"), let tx = number("toX"), let ty = number("toY") else {
@@ -202,43 +251,80 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
         let dt = Float(number("dt") ?? 1 / 60)
         let dir = act["dir"] as? String
         let start = CGPoint(x: fx, y: fy)
-        hover(start)
-        let held = controller.handlePointerDown(pointPt: start, clickCount: 1,
-                                                modifiers: act["option"] as? Bool == true ? .option : [])
+        canvas.pointerMoved(to: start)
+        let press = canvas.pointerDown(at: start, clickCount: 1, modifiers: act["option"] as? Bool == true ? .option : [])
         for f in 0..<frames {
           let u = Double(f) / Double(frames - 1)
           let s = u * u * (3 - 2 * u)
           let p = CGPoint(x: fx + (tx - fx) * s, y: fy + (ty - fy) * s)
-          canvas.setSyntheticPointer(p, hoveredID: nil)
-          controller.handlePointerDrag(pointPt: p)
+          canvas.pointerDragged(to: p)
           step(frames: 1, dt: dt)
           if let dir, !dir.isEmpty {
             snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
             try writeFrame(snap.image, dir: dir)
           }
         }
-        controller.handlePointerUp(pointPt: CGPoint(x: tx, y: ty))
-        log.append(["op": op, "frames": frames, "pressClaimed": held, "ok": true])
+        canvas.pointerUp(at: CGPoint(x: tx, y: ty))
+        log.append(["op": op, "frames": frames, "pressClaimed": press == .held, "press": describe(press), "ok": true])
+
+      case "press":
+        var point: CGPoint?
+        if let id = act["id"] as? String {
+          guard let region = snap.scene.hitRegions.last(where: { $0.id == id }) else {
+            fail(["op": op, "target": id, "ok": false, "reason": "targetNotInScene"])
+            continue
+          }
+          point = region.screenCenterPt
+        } else if let x = number("x"), let y = number("y") {
+          point = CGPoint(x: x, y: y)
+        }
+        guard let point else {
+          fail(["op": op, "ok": false, "reason": "missingTargetOrPoint"])
+          continue
+        }
+        canvas.pointerMoved(to: point)
+        let press = canvas.pointerDown(at: point, clickCount: 1, modifiers: act["option"] as? Bool == true ? .option : [])
+        log.append(["op": op, "press": describe(press), "held": held(), "ok": true])
+
+      case "dragto":
+        guard let x = number("x"), let y = number("y") else {
+          fail(["op": op, "ok": false, "reason": "missingCoords"])
+          continue
+        }
+        canvas.pointerDragged(to: CGPoint(x: x, y: y))
+        step(frames: 1, dt: Float(number("dt") ?? 1 / 60))
+        log.append(["op": op, "held": held(), "ok": true])
+
+      case "release":
+        let wasHeld = canvas.isPointerDragging
+        let at = number("x").flatMap { x in number("y").map { CGPoint(x: x, y: $0) } } ?? canvas.pointerPt ?? .zero
+        canvas.pointerUp(at: at)
+        log.append(["op": op, "wasHeld": wasHeld, "held": held(), "ok": true])
+
+      case "blur":
+        canvas.windowResignedKey()
+        log.append(["op": op, "held": held(), "ok": true])
 
       case "scroll":
         let dy = Float(number("dy") ?? 0)
-        // A trackpad gesture: the movement, then the lift with no movement of its own.
-        controller.handleVerticalScroll(deltaY: dy, isPrecise: true, began: true, ended: false, viewportPt: viewport())
-        controller.handleVerticalScroll(deltaY: 0, isPrecise: true, began: false, ended: true, viewportPt: viewport())
+        trackpad(dx: 0, dy: dy, at: canvas.pointerPt ?? CGPoint(x: viewport().width / 2, y: viewport().height / 2))
         log.append(["op": op, "dy": Double(dy), "ok": true])
 
       case "swipe":
         let zone = act["zone"] as? String ?? Page.heatmapZoneID
         let dx = Float(number("dx") ?? 0)
-        controller.handleHorizontalScroll(zoneID: zone, deltaX: dx, isPrecise: true, began: true, ended: false,
-                                          isMomentum: false, cancelled: false, viewportPt: viewport())
-        controller.handleHorizontalScroll(zoneID: zone, deltaX: 0, isPrecise: true, began: false, ended: true,
-                                          isMomentum: false, cancelled: false, viewportPt: viewport())
+        // Over the middle of the zone as it's drawn. One that isn't on screen can't be swiped.
+        guard let rect = snap.scene.scrollZones.last(where: { $0.id == zone && $0.isHorizontal })?.rectPt else {
+          fail(["op": op, "zone": zone, "ok": false, "reason": "zoneNotInScene",
+                "zones": snap.scene.scrollZones.filter(\.isHorizontal).map(\.id)])
+          continue
+        }
+        trackpad(dx: dx, dy: 0, at: CGPoint(x: rect.midX, y: rect.midY))
         log.append(["op": op, "zone": zone, "dx": Double(dx), "ok": true])
 
       case "pinch":
         let delta = Float(number("delta") ?? 0)
-        controller.handlePinch(magnificationDelta: delta, phase: .changed, timestamp: 0)
+        canvas.pinched(by: delta)
         log.append(["op": op, "delta": Double(delta), "ok": true])
 
       case "type":
@@ -250,7 +336,7 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           fail(["op": op, "text": text, "ok": false, "reason": "noActiveTextEditor"])
           continue
         }
-        controller.mutateActiveTextEditor { $0.insertText(text) }
+        canvas.insertTyped(text)
         log.append(["op": op, "text": text, "ok": true])
 
       case "key", "keyup":
@@ -264,10 +350,17 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           continue
         }
         let event = KeyEvent(keyCode: code, characters: chars, charactersIgnoringModifiers: chars, modifiers: modifiers)
-        let handled = op == "keyup" || controller.handleKeyDown(event)
-        if handled, op == "keyup" || (act["hold"] as? Bool) != true { controller.handleKeyUp(event) }
+        if op == "keyup" {
+          log.append(["op": op, "key": name, "ok": true, "wasHeld": canvas.keyReleased(code: code)])
+          break
+        }
+        let outcome = canvas.keyPressed(event)
+        let handled = outcome == .handled
+        if handled, (act["hold"] as? Bool) != true { canvas.keyReleased(code: code) }
         let record: [String: Any] = ["op": op, "key": name, "ok": handled, "handled": handled]
-        if handled { log.append(record) } else { fail(record.merging(["reason": "keyNotHandled"]) { $1 }) }
+        // A key that's the edited text's goes to the input method, which there is none of here: use "type".
+        let reason = outcome == .text ? "keyIsForTheTextField" : "keyNotHandled"
+        if handled { log.append(record) } else { fail(record.merging(["reason": reason]) { $1 }) }
 
       case "change":
         guard let name = act["to"] as? String, let change = LaunchOptions.Change(rawValue: name) else {
@@ -296,7 +389,7 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
           if let fx = path.0, let fy = path.1, let tx = path.2, let ty = path.3 {
             let u = frames > 1 ? Double(f) / Double(frames - 1) : 1
             let s = u * u * (3 - 2 * u)
-            hover(CGPoint(x: fx + (tx - fx) * s, y: fy + (ty - fy) * s))
+            canvas.pointerMoved(to: CGPoint(x: fx + (tx - fx) * s, y: fy + (ty - fy) * s))
           }
           step(frames: 1, dt: dt)
           snap = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
@@ -313,9 +406,8 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
 
   if let path = inspect.screenshotPath { try savePNG(snap.image, to: path) }
 
-  // The accessibility tree as VoiceOver would get it from the canvas.
-  let bridge = ZeroKitAccessibilityBridge(hostView: canvas)
-  let topLevel = (bridge.children() as? [ZeroKitAXElement]) ?? []
+  // The accessibility tree as VoiceOver gets it: the canvas's own children, not a second bridge's.
+  let topLevel = (canvas.accessibilityChildren() as? [ZeroKitAXElement]) ?? []
   var roles = Set<String>()
   var nodeCount = 0
   func serialize(_ element: ZeroKitAXElement) -> [String: Any] {
@@ -340,16 +432,28 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
       "zOrder": r.zOrder, "isSelected": r.isSelected, "isEnabled": r.isEnabled, "isInteractive": r.isInteractive,
     ]
   }
+  // Where a scroll or a swipe lands: a swipe names one, and a press in one is the zone's.
+  let zones: [[String: Any]] = snap.scene.scrollZones.map { z in
+    ["id": z.id, "horizontal": z.isHorizontal,
+     "rect": ["x": round1(z.rectPt.minX), "y": round1(z.rectPt.minY), "w": round1(z.rectPt.width), "h": round1(z.rectPt.height)]]
+  }
 
   let luma = lumaRange(snap.image)
+  // What a frame costs, counted in what it draws: the same on every Mac and on every run, where the time it takes isn't.
+  // Each limit is about twice what the app's largest screen draws today. Past one, a frame has grown enough to look at:
+  // draw less, or raise the limit here if the growth was meant.
+  let budget: [(name: String, unit: String, count: Int, limit: Int)] = [
+    ("draw_calls_within_budget", "drawCalls", snap.metrics.drawCalls, 100),
+    ("ui_instances_within_budget", "uiInstances", snap.metrics.uiInstances, 600),
+    ("glyph_quads_within_budget", "glyphQuads", snap.metrics.glyphQuads, 4000),
+  ]
   let checks: [[String: Any]] = [
     ["name": "non_empty_framebuffer", "passed": luma > 0.02, "lumaRange": luma],
     ["name": "non_empty_ax_projection", "passed": !topLevel.isEmpty, "topLevelCount": topLevel.count, "totalNodes": nodeCount],
     ["name": "zero_ghost_click_occlusions", "passed": failedDiagnoses.isEmpty, "failures": failedDiagnoses.count],
     ["name": "all_actions_succeeded", "passed": failedActions.isEmpty, "failures": failedActions.count],
     ["name": "precompiled_shaders_loaded", "passed": canvas.compositor.resources.precompiledMetallibLoaded],
-    ["name": "cpu_encode_under_120hz_budget", "passed": snap.metrics.cpuEncodeMs < 8.33, "cpuEncodeMs": snap.metrics.cpuEncodeMs],
-  ]
+  ] + budget.map { ["name": $0.name, "passed": $0.count <= $0.limit, $0.unit: $0.count, "limit": $0.limit] }
   let allPassed = checks.allSatisfy { ($0["passed"] as? Bool) == true }
   let page = controller.page
   var out: [String: Any] = [
@@ -369,8 +473,10 @@ func runAgentInspect(_ inspect: AgentInspectOptions, _ options: LaunchOptions) t
     ],
     "axProjection": ["topLevelCount": topLevel.count, "totalNodeCount": nodeCount,
                      "exportedRoles": roles.sorted(), "tree": axTree],
+    "held": held(),
     "hitRegionCount": regions.count,
     "hitRegions": regions,
+    "scrollZones": zones,
     "actionLog": log,
     "invariants": ["allPassed": allPassed, "checks": checks],
   ]

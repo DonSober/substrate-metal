@@ -11,6 +11,13 @@ final class ShaderTests: XCTestCase {
     XCTAssertNoThrow(try Compositor(device: device))
   }
 
+  /// A pipeline is built the first time something draws with it, and one that can't be built stops the app there:
+  /// a shader function renamed on one side only would pass every check that doesn't draw that one thing.
+  func testEveryPipelineBuilds() throws {
+    guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal device") }
+    try CompositorSharedResources.shared(for: device).buildEveryPipeline()
+  }
+
   /// The shaders ship precompiled (`ZeroKitCompiledShaders.swift`). If the MSL source changes
   /// without rerunning `tools/compile-metallib.sh`, ZeroKit silently falls back to compiling at
   /// launch (about 120 ms and 11 MB), so a stale metallib fails here instead.

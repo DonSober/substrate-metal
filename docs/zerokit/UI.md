@@ -135,6 +135,18 @@ alone. They draw text for nobody: render yours, with a label, as below. Sizes ar
 (`LookTokens`), so change one there, not at each call. Colors are `ctx.palette`'s, which follows
 light, dark and the accessibility settings.
 
+VoiceOver can't see text you draw. A part with a label in its options has its name. One named by what it shows,
+like a popup's `title` or a field's `label` and `description`, needs telling, beside the drawing:
+
+```swift
+ui.part(confirm.part(\.title), frame: frame) { _ in
+  ui.says("Delete this invoice?")  // the dialog is named by it too
+  ctx.drawText("Delete this invoice?", …)
+}
+```
+
+The kit's `label` and `paragraph` say theirs.
+
 ### Motion
 
 A part's drawing has its states as booleans, and as values from 0 to 1 that ease between them:

@@ -28,7 +28,7 @@ extension CheckRun {
     expect("an element keeps its identity across frames", trigger != nil && element("details/trigger") === trigger)
     equal("it links to what's in the panel, which is nothing by itself",
           (trigger?.accessibilityLinkedUIElements() as? [ZeroKitAXElement])?.map(\.regionID), ["sync/root", "locked/root"])
-    expect("a hidden part isn't exposed", element("sync/thumb") == nil)
+    expect("a hidden part is drawn and isn't exposed", isDrawn(PartRef("sync", "thumb")) && element("sync/thumb") == nil)
     try click("plain")
     equal("a page's own region is clicked once", page.plainPresses, 1)
     equal("and takes focus from the parts", runtime.focused, nil)
@@ -63,8 +63,19 @@ extension CheckRun {
     equal("focus shown by VoiceOver is the same", focusedID(), focused)
   }
 
+  /// The work this process has done: the instructions its CPU has run, which the same code runs as many of on a slow
+  /// or a busy Mac. Where the CPU doesn't count them, the time it has spent running, which waiting for a turn isn't in.
+  private func work() -> Double {
+    var usage = rusage_info_v4()
+    let found = withUnsafeMutablePointer(to: &usage) {
+      $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+    }
+    if found == 0, usage.ri_instructions > 0 { return Double(usage.ri_instructions) }
+    return Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID))
+  }
+
   /// A part costs the same however many are beside it. If it stops doing so nothing breaks, it's only slow.
-  /// This compares growth and not time, so a slow or busy Mac passes: linear is 4, and
+  /// This compares growth in work and not time, so a slow or busy Mac passes: linear is 4, and
   /// copying the siblings for every part made it 11.
   func checkGrowth() {
     about("growth")
@@ -72,25 +83,25 @@ extension CheckRun {
     func frame(of count: Int) -> () -> Double {
       let ui = ZeroKitRenderer()
       let buttons = (0..<count).map { button.make(id: "b\($0)", host: ui.runtime, options: ButtonOptions(.run { _ in })) }
-      return {
+      return { [self] in
         context.beginFrame(viewportPt: GalleryPage.size, scale: 1, isLightMode: true, time: 0)
-        let start = CACurrentMediaTime()
+        let start = work()
         ui.begin(context)
         for button in buttons { ui.part(button.part(\.root), frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
         ui.end()
-        return CACurrentMediaTime() - start
+        return work() - start
       }
     }
-    // Taken in turn, so what else the Mac is doing slows both.
+    // The least of several, which leaves out what the process's other threads did meanwhile.
     let few = frame(of: 1000), many = frame(of: 4000)
     var best = (few: Double.infinity, many: Double.infinity)
     for _ in 0..<8 { best = (min(best.few, few()), min(best.many, many())) }
     let growth = best.many / best.few
-    expect("4 times the parts take under 8 times as long", growth < 8, "\(growth) times")
+    expect("4 times the parts take under 8 times the work", growth < 8, "\(growth) times")
   }
 
-  /// What an element of the kit may cost, set against the same part and shapes drawn by hand on this Mac at the same
-  /// moment, so a slow or busy one passes. It's there to catch a convenience that quietly copies or allocates.
+  /// What an element of the kit may cost, set against the same part and shapes drawn by hand, in work and not time, so
+  /// a slow or busy Mac passes. It's there to catch a convenience that quietly copies or allocates.
   func checkCost() {
     about("cost")
     let context = RenderContext(atlas: canvas.compositor.atlas), count = 400
@@ -106,11 +117,11 @@ extension CheckRun {
     }
     func time(_ ui: ZeroKitRenderer, _ body: () -> Void) -> Double {
       context.beginFrame(viewportPt: GalleryPage.size, scale: 1, isLightMode: true, time: 0)
-      let start = CACurrentMediaTime()
+      let start = work()
       ui.begin(context)
       body()
       ui.end()
-      return CACurrentMediaTime() - start
+      return work() - start
     }
     let kit = Kit(), bare = ZeroKitRenderer(), frame = CGRect(x: 0, y: 0, width: 66, height: 26), text = TextStyle(.medium, 13)
     let buttons = (0..<count).map { button.make(id: "b\($0)", host: bare.runtime, options: ButtonOptions(.run { _ in }) { $0.label = "Button" }) }

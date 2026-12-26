@@ -89,7 +89,10 @@ import Foundation
       timer.body()
     }
     now = end
-    for frame in frames where !frame.body(dt) { frames.removeAll { $0.id == frame.id } }
+    // One that a callback before it stopped this time round isn't called: what stopped it may be gone.
+    for frame in frames where frames.contains(where: { $0.id == frame.id }) && !frame.body(dt) {
+      frames.removeAll { $0.id == frame.id }
+    }
     return needsFrames
   }
 

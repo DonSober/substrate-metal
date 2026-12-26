@@ -95,16 +95,22 @@ struct LaunchOptions {
         typed = try value(for: flag)
       case "--at":
         let text = try value(for: flag)
-        guard let ms = Double(text), ms >= 0 else { throw UsageError(description: "--at takes milliseconds, not \(text)") }
+        // Each is stepped a frame at a time, so there's an end to how many: ten minutes.
+        guard let ms = Double(text), ms >= 0, ms <= 600_000 else {
+          throw UsageError(description: "--at takes milliseconds, up to 600000, not \(text)")
+        }
         atMs = ms
       case "--size":
         let text = try value(for: flag)
         let parts = text.split(separator: "x").compactMap { Double($0) }
-        guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { throw UsageError(description: "--size takes WxH, not \(text)") }
+        // Drawn at 2x, and a texture is at most 16384 pixels a side.
+        guard parts.count == 2, parts.allSatisfy({ $0 > 0 && $0 <= 8192 }) else {
+          throw UsageError(description: "--size takes WxH in points, each up to 8192, not \(text)")
+        }
         viewport = CGSize(width: parts[0], height: parts[1])
       case "--scroll":
         let text = try value(for: flag)
-        guard let y = Double(text) else { throw UsageError(description: "--scroll takes points, not \(text)") }
+        guard let y = Double(text), y.isFinite else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
       case "--inspector":
         inspector = true
@@ -112,13 +118,13 @@ struct LaunchOptions {
         bounces = true
       case "--friction":
         let text = try value(for: flag)
-        guard let k = Double(text), k >= 0 else { throw UsageError(description: "--friction takes a rate per second, not \(text)") }
+        guard let k = Double(text), k >= 0, k.isFinite else { throw UsageError(description: "--friction takes a rate per second, not \(text)") }
         momentumFriction = k
       case "--pointer", "--click", "--after":
         let text = try value(for: flag)
         let points = try text.split(separator: ":").map { pair in
           let xy = pair.split(separator: ",").compactMap { Double($0) }
-          guard xy.count == 2 else { throw UsageError(description: "\(flag) takes x,y[:x,y…], not \(text)") }
+          guard xy.count == 2, xy.allSatisfy(\.isFinite) else { throw UsageError(description: "\(flag) takes x,y[:x,y…], not \(text)") }
           return CGPoint(x: xy[0], y: xy[1])
         }
         switch flag {
@@ -133,9 +139,10 @@ struct LaunchOptions {
         }
         appearance.buttons = surface
       default:
-        // Xcode and LaunchServices pass their own flags (-NSDocumentRevisionsDebugMode, -psn_…).
+        // Xcode and LaunchServices pass their own flags (-NSDocumentRevisionsDebugMode YES, -AppleLanguages (en),
+        // -psn_…). Only those are let through: an option of ours typed with one dash is a mistake, not theirs.
         if flag.hasPrefix("-psn_") { continue }
-        if flag.hasPrefix("-") && !flag.hasPrefix("--") { _ = rest.next(); continue }
+        if flag.hasPrefix("-NS") || flag.hasPrefix("-Apple") { _ = rest.next(); continue }
         throw UsageError(description: "unknown option \(flag)")
       }
     }

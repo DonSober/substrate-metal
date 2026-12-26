@@ -14,12 +14,15 @@ import Foundation
   public var clip: CGRect?
   public var z: Int
   public var children: [ComponentNode]
-  public init(part: AnyPart, frame: CGRect, clip: CGRect? = nil, z: Int = 0, children: [ComponentNode] = []) {
+  /// The text drawn in it that is no part itself. A part with no label is named by it, as is what the part labels.
+  public var text: String?
+  public init(part: AnyPart, frame: CGRect, clip: CGRect? = nil, z: Int = 0, children: [ComponentNode] = [], text: String? = nil) {
     self.part = part
     self.frame = frame
     self.clip = clip
     self.z = z
     self.children = children
+    self.text = text
   }
 }
 

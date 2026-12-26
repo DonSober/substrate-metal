@@ -49,7 +49,7 @@ final class LetterMorphTests: XCTestCase {
 
 final class ColumnFitTests: XCTestCase {
   /// The app's own values, which are in its file.
-  override func setUp() { MotionLibrary.shared.loadDefaultFile() }
+  override func setUpWithError() throws { try MotionLibrary.shared.loadDefaultFile() }
 
   private func tracks(_ client: CGFloat) -> TableTracks? {
     TableTracks(content: [.client: client, .amount: 60, .paid: 50, .status: 80, .issued: 90], available: 800)

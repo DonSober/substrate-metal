@@ -218,25 +218,28 @@ extension Tuning {
   /// Writes the files that hold something unsaved, and only those. Returns their names.
   @MainActor
   static func save() throws -> [String] {
+    let files = try unsavedFiles()
+    for file in files { try file.write() }
+    return files.map(\.name)
+  }
+
+  /// The files that hold something unsaved, and what writes each. Throws, so that none is written, if one of them
+  /// couldn't be read when the app started: what it held would be replaced with built-in values.
+  @MainActor
+  static func unsavedFiles() throws -> [(name: String, write: () throws -> Void)] {
     let now = current, file = saved
-    var written: [String] = []
-    if now.tokens != file.tokens || now.uses != file.uses {
-      try TokenLibrary.shared.save(AppTokens.saved, to: AppTokens.file.url)
-      written.append("component-tokens.json")
-    }
-    if now.motion != file.motion {
-      try MotionLibrary.shared.save(AppMotion.all, to: MotionLibrary.sourceURL)
-      written.append("motion-presets.json")
-    }
-    if now.glass != file.glass {
-      try GlassPresetLibrary.shared.save()
-      written.append("glass-presets.json")
-    }
-    if now.styles != file.styles {
-      try StyleLibrary.shared.save(to: StyleFile.url)
-      written.append("styles.json")
-    }
-    return written
+    let files: [(name: String, isUnsaved: Bool, write: () throws -> Void)] = [
+      (AppTokens.file.url.lastPathComponent, now.tokens != file.tokens || now.uses != file.uses,
+       { try TokenLibrary.shared.save(AppTokens.saved, to: AppTokens.file.url) }),
+      (MotionLibrary.sourceURL.lastPathComponent, now.motion != file.motion,
+       { try MotionLibrary.shared.save(AppMotion.all, to: MotionLibrary.sourceURL) }),
+      (GlassPresetLibrary.sourceURL.lastPathComponent, now.glass != file.glass, { try GlassPresetLibrary.shared.save() }),
+      (StyleFile.url.lastPathComponent, now.styles != file.styles, { try StyleLibrary.shared.save(to: StyleFile.url) }),
+    ]
+    let unsaved = files.filter(\.isUnsaved)
+    let unread = unsaved.map(\.name).filter { PresetFile.unread[$0] != nil }
+    guard unread.isEmpty else { throw PresetFile.Unread(names: unread) }
+    return unsaved.map { ($0.name, $0.write) }
   }
 }
 
@@ -245,11 +248,12 @@ enum StyleFile {
   static let url = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .appendingPathComponent("Resources/styles.json"))
 
-  /// The checked-in file, else the one built in. A style or a token that's gone since is left out.
-  @MainActor static func load() {
+  /// The checked-in file, else the one built in. A property or a token that's gone since is left out, and given back.
+  /// Throws if the file is there and can't be read: nothing is replaced then.
+  @MainActor @discardableResult static func load() throws -> [String] {
     let found = FileManager.default.fileExists(atPath: url.path) ? url : Bundle.module.url(forResource: "styles", withExtension: "json")
-    guard let found, let data = try? Data(contentsOf: found) else { return }
-    _ = try? load(data)
+    guard let found else { return [] }
+    return try load(Data(contentsOf: found))
   }
 
   /// Returns what it couldn't use.

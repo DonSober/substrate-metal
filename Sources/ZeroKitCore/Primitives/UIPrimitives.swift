@@ -121,6 +121,13 @@ public extension RenderContext {
                 layer: layer
             )
         } else {
+            // A line out of the field is clipped away whole, so nothing on it is measured: what's selected or
+            // found can be every line of a long text.
+            func isInView(_ yPt: Float, _ heightPt: Float) -> Bool {
+                let y = Float(innerRect.minY) + yPt - state.scrollY
+                return y + heightPt >= Float(innerRect.minY) - 8 && y <= Float(innerRect.maxY) + 8
+            }
+
             // 1a. Live Search Match Highlights (when searchHighlightQuery is non-empty)
             if let q = searchHighlightQuery, !q.isEmpty {
                 let ns = state.text as NSString
@@ -134,7 +141,7 @@ public extension RenderContext {
                     for line in layout.lines {
                         let lo = max(line.utf16Range.lowerBound, mLo)
                         let hi = min(line.utf16Range.upperBound, mHi)
-                        guard hi > lo else { continue }
+                        guard hi > lo, isInView(line.yPt, line.heightPt) else { continue }
                         let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let y = Float(innerRect.minY) + line.yPt - state.scrollY
@@ -151,7 +158,7 @@ public extension RenderContext {
                 for line in layout.lines {
                     let lo = max(line.utf16Range.lowerBound, state.selectionUTF16.lowerBound)
                     let hi = min(line.utf16Range.upperBound, state.selectionUTF16.upperBound)
-                    guard hi > lo else { continue }
+                    guard hi > lo, isInView(line.yPt, line.heightPt) else { continue }
                     let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
                     let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                     let y = Float(innerRect.minY) + line.yPt - state.scrollY
@@ -173,7 +180,7 @@ public extension RenderContext {
                     for line in layout.lines {
                         let lo = max(line.utf16Range.lowerBound, clause.range.lowerBound)
                         let hi = min(line.utf16Range.upperBound, clause.range.upperBound)
-                        guard hi > lo else { continue }
+                        guard hi > lo, isInView(line.yPt, line.heightPt) else { continue }
                         let x0 = layout.xPt(of: lo - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let x1 = layout.xPt(of: hi - line.utf16Range.lowerBound, in: line, atlas: atlas)
                         let y = Float(innerRect.minY) + line.yPt - state.scrollY + line.heightPt - Float(thick)

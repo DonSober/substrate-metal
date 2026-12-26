@@ -54,12 +54,29 @@ public struct PlainDate: Hashable, Comparable, Sendable, CustomStringConvertible
 
   /// Written for a reader, like "Dec 22, 2026" with the template "MMMdyyyy".
   public func formatted(_ template: String = "MMMdyyyy", locale: Locale = .current) -> String {
+    Formatters.shared.formatter(template, locale).string(from: date)
+  }
+}
+
+/// One formatter for each template and locale asked for. A calendar names its 42 days at every render, and making
+/// a formatter costs far more than using one.
+private final class Formatters: @unchecked Sendable {
+  static let shared = Formatters()
+  private let lock = NSLock()
+  private var made: [String: DateFormatter] = [:]
+
+  func formatter(_ template: String, _ locale: Locale) -> DateFormatter {
+    let key = template + "|" + locale.identifier
+    lock.lock()
+    defer { lock.unlock() }
+    if let found = made[key] { return found }
     let formatter = DateFormatter()
     formatter.locale = locale
-    formatter.calendar = Self.gregorian
-    formatter.timeZone = Self.gregorian.timeZone
+    formatter.calendar = PlainDate.gregorian
+    formatter.timeZone = PlainDate.gregorian.timeZone
     formatter.setLocalizedDateFormatFromTemplate(template)
-    return formatter.string(from: date)
+    made[key] = formatter
+    return formatter
   }
 }
 

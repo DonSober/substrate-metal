@@ -105,8 +105,9 @@ public struct SelectState: PopupStateProviding {
 
   /// The chosen keys.
   public var value: [String] { state.value }
+  private let chosenKeys = KeyLookup()
   public func isSelected(_ key: String) -> Bool {
-    key == PickerKey.selectAll ? selectAllState == .on : state.value.contains(key)
+    key == PickerKey.selectAll ? selectAllState == .on : chosenKeys.contains(key, in: state.value)
   }
   /// The labels of what's chosen, for the trigger.
   public var valueLabels: [String] { state.value.map { labels.label(of: $0, in: options.items, listbox) } }

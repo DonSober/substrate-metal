@@ -99,7 +99,8 @@ final class Avatars {
 
   nonisolated private static func color(_ c: [Double]) -> CGColor {
     // Rounded to 8 bits, as the web's hex strings are.
-    CGColor(srgbRed: (c[0] * 255).rounded() / 255, green: (c[1] * 255).rounded() / 255,
+    guard c.count >= 3 else { return CGColor(gray: 0, alpha: 1) }
+    return CGColor(srgbRed: (c[0] * 255).rounded() / 255, green: (c[1] * 255).rounded() / 255,
             blue: (c[2] * 255).rounded() / 255, alpha: 1)
   }
 

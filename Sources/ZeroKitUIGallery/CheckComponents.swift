@@ -281,7 +281,8 @@ extension CheckRun {
 
     about("listbox")
     let isDrawn = { (key: Int) in self.element("words/item:\(key)") != nil }
-    expect("only rows in view are drawn", isDrawn(0) && isDrawn(9) && !isDrawn(40))
+    let rows = parts(of: "words").filter { $0.hasPrefix("item:") }
+    expect("only rows in view are drawn", isDrawn(0) && isDrawn(9) && rows.count < 40, "\(rows.count) of 360")
     equal("each knows its place in all of them", extras("words/item:2"), ["Position 3 of 360"])
     equal("exported", says("words/item:2"), "AXStaticText \"\" = Charlie 3")
     equal("the list's selection", selected("words/root"), ["words/item:2"])
@@ -443,7 +444,7 @@ extension CheckRun {
     equal("0 goes back to 100%", page.viewport.transform.zoom, 1)
     try press(24, "+")
     equal("+ zooms in, and says so", spoken.last, "Zoom 125%")
-    self.page.handlePinch(magnificationDelta: 0.2, phase: .changed, timestamp: 0)
+    canvas.pinched(by: 0.2)
     equal("a pinch zooms", (page.viewport.transform.zoom * 100).rounded(), 150)
 
     about("lasso")

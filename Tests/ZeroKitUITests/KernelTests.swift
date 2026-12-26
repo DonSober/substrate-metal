@@ -32,6 +32,58 @@ private struct DisclosureState: Equatable { var open: Bool; var isDisabled = fal
 
 /// Upstream's change rules, which fail silently: a component that ignores them still looks right.
 @MainActor final class KernelTests: XCTestCase {
+  /// A listener that writes: the listeners after it used to hear its write first and the write it answered last,
+  /// so one that keeps what it's handed ended up on the older state.
+  func testListenersHearWritesInTheOrderTheyWereMade() {
+    let store = Store(0)
+    var heard: [Int] = []
+    _ = store.subscribe { _, new in if new == 1 { store.update { $0 = 2 } } }
+    _ = store.subscribe { _, new in heard.append(new) }
+    store.update { $0 = 1 }
+    XCTAssertEqual(heard, [1, 2])
+  }
+
+  /// A listener holds a flag up around its own write, so that it knows the write when it hears of it. Told only
+  /// after the listener had gone on, the write was taken for someone else's: a combobox's highlight stopped
+  /// following its list.
+  func testAListenersWriteIsHeardBeforeItGoesOn() {
+    let store = Store(0)
+    var isWriting = false
+    var heardWhileWriting = false
+    _ = store.subscribe { _, new in
+      if new == 2 { heardWhileWriting = isWriting }
+      guard new == 1 else { return }
+      isWriting = true
+      store.update { $0 = 2 }
+      isWriting = false
+    }
+    store.update { $0 = 1 }
+    XCTAssertTrue(heardWhileWriting)
+  }
+
+  /// A frame callback that another stopped earlier in the same frame used to run once more.
+  func testAFrameCallbackStoppedThisFrameIsNotCalled() {
+    let host = UIRuntime()
+    var stopSecond: Cleanup = {}
+    var ran = false
+    _ = host.onFrame { _ in stopSecond(); return false }
+    stopSecond = host.onFrame { _ in ran = true; return false }
+    host.advance(by: 1.0 / 120)
+    XCTAssertFalse(ran)
+  }
+
+  /// A part that's asked for and isn't present never binds, and unbinding is what forgets one: a list scrolled
+  /// through kept a part for every row it had ever shown.
+  func testPartsThatNeverBoundAreForgotten() {
+    let host = UIRuntime()
+    let instance = disclosure.make(id: "d", host: host, options: DisclosureOptions())
+    for row in 0..<2_000 {
+      host.advance(by: 1.0 / 120)
+      XCTAssertNil(instance.part(\.panel, "\(row)").read(at: .zero))
+    }
+    XCTAssertLessThan(instance.context.partCount, 200)
+  }
+
   func testACanceledOrControlledChangeLeavesStateAlone() {
     let host = UIRuntime()
     var asked: [Bool] = []

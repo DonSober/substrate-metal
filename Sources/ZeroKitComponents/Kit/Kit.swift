@@ -164,6 +164,7 @@ public typealias KitBox = Box<Piece>
       case .center: (frame.midX - measured / 2).rounded()
       case .end: frame.maxX - measured
       }
+      ui.says(words)
       write(ctx, words, style, x: x, midY: frame.midY, ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary,
             maxWidth: frame.width < measured - 0.5 ? frame.width : nil)
     }

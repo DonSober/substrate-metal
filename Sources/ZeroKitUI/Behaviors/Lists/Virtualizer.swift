@@ -202,6 +202,16 @@ import Foundation
     let count = config.count()
     guard isStale || starts.count != count else { return }
     isStale = false
+    // A size is kept by the row's key, so rows that left the list leave theirs behind. Once those are the most of
+    // them, only the sizes of the rows there are stay.
+    if sizes.count > max(64, count * 2) {
+      var kept: [String: CGFloat] = [:]
+      for index in 0..<count {
+        let key = config.key(index)
+        if let size = sizes[key] { kept[key] = size }
+      }
+      sizes = kept
+    }
     total = 0
     starts = (0..<count).map { index in
       defer { total += size(of: index) }

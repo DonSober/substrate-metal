@@ -41,6 +41,7 @@ extension CheckRun {
     try type("@b")
     equal("and the error clears", model.email, "a@b")
     equal("the field is named", element("c-email/input/control")?.accessibilityLabel(), "Email")
+    equal("and read with its help, which is only drawn", element("c-email/input/control")?.accessibilityHelp(), "We only use this for receipts.")
     try click("c-search/input/control")
     try type("row")
     equal("a search field takes text", model.search, "row")
@@ -74,7 +75,7 @@ extension CheckRun {
 
     about("kit dialog")
     try click("c-open-dialog/root")
-    expect("the dialog opens", element("c-dialog/content") != nil)
+    equal("the dialog opens, named by the title drawn in it", element("c-dialog/content")?.accessibilityLabel(), "Delete invoice?")
     try click("c-dialog/close:action-1")
     try wait(until: { model.dialogPresses == 1 && !model.dialogOpen })
     equal("its danger action runs and closes it", model.dialogPresses, 1)

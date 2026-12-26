@@ -23,7 +23,8 @@ and has no numbers of its own. The framework never imports Substrate: what only 
 `tools/setup.sh` turns on the pre-push hook, or fails and says why. It tells you to source `tools/env.sh`,
 which puts `tools/bin/git` first on PATH so the usual bypasses (`--no-verify`, changing `core.hooksPath`)
 are refused. `tools/check.sh` tests those guardrails, builds, runs the tests, plays input through the
-gallery, inspects the app and checks the playground's views, then says what failed and how to fix it. Run it before you say something
+gallery, inspects the app, checks the playground's views and that a held press is let go when the window
+loses focus, then says what failed and how to fix it. Run it before you say something
 works. A Git hook runs it before every push. Never skip the hook, turn it off, or loosen a check to get
 through: fix the cause, or say what you couldn't fix.
 
@@ -103,6 +104,7 @@ For drag to reorder, undo, shortcuts, typeahead, virtual rows or canvas zoom, us
 
 - Key list parts by ID, never by index.
 - Give a control a name that says what it does. The gallery's check only sees that it has one.
+- Text drawn in a part with no label of its own, like a title or a field's label, isn't read. Say it with `ui.says`.
 - Draw what lies over the page with `ui.popup` or `ui.floor`, never with a high `z` or `RenderLayer`.
 - Call `ui.sync()` before changing a component from outside a frame or an input call, like when a request
   finishes. Without it, timers the change starts are wrong.

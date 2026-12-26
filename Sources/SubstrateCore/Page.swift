@@ -184,7 +184,7 @@ public final class Page {
         tableMotion[slot, default: TableMotion()].fold = .opening()
         continue
       }
-      let now = shownDocs(group).count
+      let now = shownCount(group)
       if was.count != now {
         tableMotion[slot]!.reflow(from: was, to: now)
         moved.insert(slot)
@@ -203,6 +203,13 @@ public final class Page {
     return Array(sorted.prefix(state.shownCount(group.slot, size)))
   }
 
+  /// How many rows `shownDocs` gives, without sorting them to count them: every frame asks this of every table.
+  private func shownCount(_ group: DocGroup) -> Int {
+    if tableMotion[group.slot]?.fold?.phase == .unfolding { return min(1, group.docs.count) }
+    guard let size = size(group) else { return group.docs.count }
+    return min(group.docs.count, max(0, state.shownCount(group.slot, size)))
+  }
+
   private func size(_ group: DocGroup) -> PageState.TableSize? {
     group.limit.map { PageState.TableSize(limit: $0, total: group.docs.count) }
   }
@@ -212,6 +219,8 @@ public final class Page {
     let key = "\(group.slot):" + shown.map(\.id).sorted().joined(separator: ",")
     if let known = contentWidths[key] { return known }
     let measured = DocTableMetrics.contentWidths(shown, measurer: measurer)
+    // Every search that finds another set of invoices adds one. Past a few dozen they start over.
+    if contentWidths.count >= 64 { contentWidths = [:] }
     contentWidths[key] = measured
     return measured
   }
@@ -568,12 +577,26 @@ public final class Page {
 
   /// Loads `motion-presets.json`, `component-tokens.json`, `glass-presets.json` and `styles.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
-  public static func loadMotionPresets() {
-    MotionLibrary.shared.loadDefaultFile()
-    try? TokenLibrary.shared.load(AppTokens.file)
+  ///
+  /// A file that can't be read leaves the app on its built-in values for it, and Save then refuses to write it
+  /// (`PresetFile.unread`). Returns a line for each such file, and one for what `styles.json` holds that nothing uses.
+  @discardableResult
+  public static func loadMotionPresets() -> [String] {
+    var problems: [String] = []
+    func read(_ url: URL, _ load: () throws -> Void) {
+      let name = url.lastPathComponent
+      guard let error = PresetFile.read(name, load) else { return }
+      problems.append("couldn't read \(name), so it's on built-in values and Save won't write that file: \(error)")
+    }
+    read(MotionLibrary.sourceURL) { try MotionLibrary.shared.loadDefaultFile() }
+    read(AppTokens.file.url) { try TokenLibrary.shared.load(AppTokens.file) }
     AppTokens.Wrapping.apply()
-    GlassPresetLibrary.shared.loadDefaultFile()
-    StyleFile.load()
+    read(GlassPresetLibrary.sourceURL) { try GlassPresetLibrary.shared.loadDefaultFile() }
+    read(StyleFile.url) {
+      let unused = try StyleFile.load()
+      if !unused.isEmpty { problems.append("\(StyleFile.url.lastPathComponent) holds what nothing uses, which the next Save leaves out: \(unused.joined(separator: ", "))") }
+    }
+    return problems
   }
 
   /// The app's own screens, for the inspector to pick from: where each piece is, and the story that's its home.
@@ -1018,7 +1041,7 @@ public final class Page {
   private func groupFrames() -> [(DocGroup, GroupFrame)] {
     var y = ListLayout.top(layout)
     return tables.map { group in
-      let shown = shownDocs(group).count
+      let shown = shownCount(group)
       let hasMore = group.limit.map { group.docs.count > $0 } ?? false
       let frame = GroupFrame(top: y, width: layout.column.width, x: layout.column.minX, rows: shown,
                              hasMore: hasMore, pinLine: layout.pinLine, cardRows: tableMotion[group.slot]?.batch?.rows,

@@ -80,8 +80,9 @@ import Foundation
   public var value: [String] { state.value }
   /// What the field shows.
   public var text: String { state.query }
+  private let chosenKeys = KeyLookup()
   public func isSelected(_ key: String) -> Bool {
-    key == PickerKey.selectAll ? selectAll.checked == .on : state.value.contains(key)
+    key == PickerKey.selectAll ? selectAll.checked == .on : chosenKeys.contains(key, in: state.value)
   }
   /// The label of a chosen value, also once the data has dropped it.
   public func valueLabel(_ key: String) -> String { labels.label(of: key, in: options.items, listbox) }

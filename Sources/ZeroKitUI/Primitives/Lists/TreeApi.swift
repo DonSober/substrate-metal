@@ -89,8 +89,9 @@ import Foundation
     return entries
   }
 
-  public func isExpanded(_ key: String) -> Bool { state.expanded.contains(key) }
-  public func isSelected(_ key: String) -> Bool { state.selected.contains(key) }
+  private let expandedKeys = KeyLookup(), selectedKeys = KeyLookup()
+  public func isExpanded(_ key: String) -> Bool { expandedKeys.contains(key, in: state.expanded) }
+  public func isSelected(_ key: String) -> Bool { selectedKeys.contains(key, in: state.selected) }
   public func isDisabled(_ key: String) -> Bool { options.isDisabled || item(key)?.isDisabled ?? false }
   public func checkedState(_ key: String) -> CheckedState {
     guard options.isCheckable else { return .off }

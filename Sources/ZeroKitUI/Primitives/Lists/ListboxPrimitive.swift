@@ -97,7 +97,8 @@ public struct ListboxState: Equatable {
 
   // MARK: For callers
 
-  public func isSelected(_ key: String) -> Bool { context.state.selected.contains(key) }
+  private let selectedKeys = KeyLookup()
+  public func isSelected(_ key: String) -> Bool { selectedKeys.contains(key, in: context.state.selected) }
   /// Selects exactly these. Returns false when nothing changed or the change was refused.
   @discardableResult public func select(_ keys: [String], reason: ChangeReason = .imperative, event: InputEvent? = nil) -> Bool {
     set(keys, reason, event)
@@ -326,7 +327,7 @@ public struct ListboxState: Equatable {
     },
     semantics: { part in
       var semantics = part.api.listbox.semantics(for: part.key)
-      semantics.isSelected = part.state.selected.contains(part.key)
+      semantics.isSelected = part.api.isSelected(part.key)
       if part.api.options.isDisabled { semantics.isDisabled = true }
       return semantics
     },
@@ -341,7 +342,7 @@ public struct ListboxState: Equatable {
 
   /// The check in an option, by the option's key.
   public let indicator = Part(
-    "indicator", present: { $0.api.options.keepsIndicators || $0.state.selected.contains($0.key) },
+    "indicator", present: { $0.api.options.keepsIndicators || $0.api.isSelected($0.key) },
     semantics: { _ in Semantics { $0.isHidden = true } })
 
   /// A group, by its key, named by its label's part.

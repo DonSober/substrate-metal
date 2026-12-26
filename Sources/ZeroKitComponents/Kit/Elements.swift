@@ -79,6 +79,7 @@ extension Kit {
     let style = style ?? lettering ?? text
     return Box(Paragraph(words, style, wrap: wrap, lineHeightPt: lineHeight), atlas) { [self] lines in
       let piece = Piece(size: lines.size) { [self] ctx, frame in
+        ui.says(words)
         ctx.drawParagraph(lines, xPt: Float(frame.minX), yPt: Float(frame.minY), color: ink?.color(ctx) ?? around.ink ?? ctx.palette.textPrimary)
       }
       return tree == nil ? piece : watched(piece, .text(words), .text(style))

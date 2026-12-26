@@ -249,7 +249,9 @@ public final class ZeroKitComponentHost {
         return contentText(of: node)
     }
     private func contentText(of node: ComponentNode) -> String? {
-        let parts = node.children.filter { !$0.part.semantics.isHidden }.compactMap(text)
+        var parts = node.children.filter { !$0.part.semantics.isHidden }.compactMap(text)
+        // What was drawn in it and is no part: `ZeroKitRenderer.says`.
+        if let drawn = node.text { parts.insert(drawn, at: 0) }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 

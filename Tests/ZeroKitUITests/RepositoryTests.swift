@@ -55,9 +55,21 @@ final class RepositoryTests: XCTestCase {
   func testAPageThatRendersPartsForwardsItsInput() throws {
     for file in try sources("Sources") {
       let controllers = try found("class (\\w+)\\s*:[^{]*ZeroKitPageController", in: file.text)
-      guard !controllers.isEmpty, file.text.contains("ZeroKitRenderer") else { continue }
+      // One that holds its renderer elsewhere still says it has parts, by handing the canvas their runtime.
+      guard !controllers.isEmpty, file.text.contains("ZeroKitRenderer") || file.text.contains("var componentRuntime") else { continue }
       let missing = forwards.map(\.method).filter { !file.text.contains($0) }
       XCTAssertEqual(missing, [], "\(file.path): conform to ZeroKitUIPage, as GalleryPage does")
+    }
+  }
+
+  /// A harness that tells the controller of a press, a key, a scroll or a pinch itself goes round the canvas, and
+  /// then a canvas that drops one still passes.
+  func testTheAppsHarnessSendsInputThroughTheCanvas() throws {
+    let direct = ["handlePointerDown(", "handlePointerDrag(", "handlePointerUp(", "handleKeyDown(", "handleKeyUp(", "handleAction(", "handleHover(",
+                  "handleVerticalScroll(", "handleHorizontalScroll(", "handlePinch(", "mutateActiveTextEditor", "page.editSearch"]
+    for file in try sources("Sources") where file.path.hasPrefix("Sources/Substrate/App/") {
+      let used = direct.filter { file.text.contains("controller." + $0) }
+      XCTAssertEqual(used, [], "\(file.path): press, type and scroll on the canvas (pointerMoved, pointerDown, keyPressed, insertTyped, processScrollEvent), not on its controller")
     }
   }
 

@@ -381,3 +381,11 @@ blur on small groups.
     A role takes one, with others for `hover` and `selected`, and `TokenLibrary.set(_:to:)` changes which. A `StateStyle`'s ink is `.role(…)`, was `.use(…)`.
 105. **A state's value can be a `Token` or a `ColorRole`** (`StateValue`), followed until it's tuned. `StateStyle.with(ink:)` is the same style
     with another ink at rest, for an icon beside a word. `TextToken` has `.strong` and `.tabular`, and no letter spacing to tune.
+106. **The canvas takes input by value**: `pointerMoved(to:)`, `pointerDown(at:clickCount:modifiers:)`, `pointerDragged(to:)`, `pointerUp(at:)`,
+    `keyPressed(_:)`, `keyReleased(code:)` and `insertTyped(_:)`. Its `NSEvent` overrides call them, so a harness with no window presses what a
+    person presses. A press says what it came to (`PressOutcome`) and a key too (`KeyOutcome`). `setSyntheticPointer` is gone: move the pointer. `windowResignedKey()` is what the canvas does when its window stops being key, for a harness with no
+    window: it lets go of the press, the right button, the scroll in hand and the keys, and tells the controller (`cancelActiveGestures`).
+    `isPointerDragging` can be read: a press is held.
+    The right button has `secondaryDown(at:)`, which hands back the menu instead of showing it, with `secondaryDragged(to:)` and
+    `secondaryUp(at:)`. A pinch is `pinched(by:phase:)`. `drainScroll(frameTime:)` is the frame's share of a trackpad scroll: with no display
+    link, call it after `processScrollEvent`, with a time past the events.

@@ -17,6 +17,12 @@ final class CheckRun {
   var spoken: [String] = []
   var trees: [String: Any] = [:]
   private var checks: [[String: Any]] = []
+  /// Every part that took input or was in the accessibility tree at some check.
+  private var met: Set<String> = []
+  /// The parts a check looked for and didn't find.
+  private var missed: Set<String> = []
+  /// What VoiceOver could operate at some check and had no name.
+  private var unnamed: Set<String> = []
   private var section = ""
   private var now = 1.0
 
@@ -51,6 +57,7 @@ final class CheckRun {
     try checkIdle()
     checkGrowth()
     checkCost()
+    checkLookups()
     let passed = checks.allSatisfy { $0["passed"] as? Bool == true }
     let output: [String: Any] = ["passed": passed, "checks": checks, "trees": trees]
     let json = try JSONSerialization.data(withJSONObject: output, options: [.prettyPrinted, .sortedKeys])
@@ -62,11 +69,49 @@ final class CheckRun {
 
   func about(_ section: String) { self.section = section }
   func expect(_ name: String, _ passed: Bool, _ detail: Any? = nil) {
+    survey()
     var check: [String: Any] = ["about": section, "name": name, "passed": passed]
     if !passed, let detail { check["detail"] = "\(detail)" }
     checks.append(check)
   }
   func equal<T: Equatable>(_ name: String, _ got: T, _ wanted: T) { expect(name, got == wanted, "got \(got), wanted \(wanted)") }
+
+  /// Notes what is on screen and in the accessibility tree, at every check: pages are checked with their popups open
+  /// and closed, so this sees a part whichever it's in.
+  private func survey() {
+    met.formUnion(canvas.lastScene?.hitRegions.map(\.id) ?? [])
+    for element in all() {
+      met.insert(element.regionID)
+      if needsName(element), !hasName(element) { unnamed.insert(element.regionID) }
+    }
+  }
+  /// A control by its role, or anything VoiceOver can press, adjust, type into, open a menu from or move focus to:
+  /// a label that focuses its field, a dialog. An option is text to AppKit, and is read by its value.
+  private func needsName(_ element: ZeroKitAXElement) -> Bool {
+    let controls: [NSAccessibility.Role] = [
+      .button, .menuButton, .popUpButton, .link, .checkBox, .radioButton, .slider, .textField, .textArea, .comboBox, .menuItem, .incrementor,
+      .row, .cell,
+    ]
+    if let role = element.accessibilityRole(), controls.contains(role) { return true }
+    let actions = [
+      #selector(NSAccessibilityElement.accessibilityPerformPress), #selector(NSAccessibilityElement.accessibilityPerformIncrement),
+      #selector(NSAccessibilityElement.accessibilityPerformShowMenu), #selector(NSAccessibilityElement.setAccessibilityValue(_:)),
+      #selector(NSAccessibilityElement.setAccessibilityFocused(_:)),
+    ]
+    return element is ZeroKitComponentElement && actions.contains { element.isAccessibilitySelectorAllowed($0) }
+  }
+  /// Text is read by its value, and the rest by its label.
+  private func hasName(_ element: ZeroKitAXElement) -> Bool {
+    if !(element.accessibilityLabel() ?? "").isEmpty { return true }
+    return element.accessibilityRole() == .staticText && !((element.accessibilityValue() as? String) ?? "").isEmpty
+  }
+  /// What the whole run found, which no one check could.
+  private func checkLookups() {
+    about("the checks themselves")
+    equal("everything VoiceOver can operate had a name at every check, in popups too", unnamed.sorted(), [])
+    // A check that a part has gone passes as well when its id is misspelt, or the part was renamed.
+    equal("every part a check found missing was there at some time", missed.subtracting(met).sorted(), [])
+  }
 
   // MARK: Input
 
@@ -79,6 +124,7 @@ final class CheckRun {
       pass(1.0 / 120)
     }
     _ = try canvas.captureHeadlessSnapshot(scaleOverride: 1)
+    met.formUnion(canvas.lastScene?.hitRegions.map(\.id) ?? [])
   }
   func pass(_ seconds: Double) {
     now += seconds
@@ -115,7 +161,11 @@ final class CheckRun {
     }
     try frames()
   }
-  func click(_ id: String, _ modifiers: NSEvent.ModifierFlags = []) throws { try click(center(id), modifiers) }
+  /// Clicks a part. One that isn't on screen isn't clicked, and fails the run (see `frame`).
+  func click(_ id: String, _ modifiers: NSEvent.ModifierFlags = []) throws {
+    let frame = frame(id)
+    if region(id) != nil { try click(CGPoint(x: frame.midX, y: frame.midY), modifiers) }
+  }
   /// Presses at a point and moves by each offset in turn, with a frame after each, then lets go.
   func drag(_ from: CGPoint, by offsets: [CGVector], _ modifiers: NSEvent.ModifierFlags = [], during: () -> Void = {}) throws {
     mouse(.mouseMoved, from)
@@ -130,8 +180,35 @@ final class CheckRun {
     mouse(.leftMouseUp, at, modifiers)
     try frames()
   }
-  func frame(_ id: String) -> CGRect { canvas.lastScene?.hitRegions.last { $0.id == id }?.rectPt ?? .zero }
-  func center(_ id: String) -> CGPoint { CGPoint(x: frame(id).midX, y: frame(id).midY) }
+  private func region(_ id: String) -> CGRect? { canvas.lastScene?.hitRegions.last { $0.id == id }?.rectPt }
+  /// Whether a part is on screen. For a check that one has gone, or hasn't come.
+  func isShown(_ id: String) -> Bool {
+    if region(id) != nil { return true }
+    missed.insert(id)
+    return false
+  }
+  /// Whether a part was rendered, which one hidden from VoiceOver and taking no input still is.
+  func isDrawn(_ ref: PartRef) -> Bool {
+    guard runtime.part(ref) != nil else { return false }
+    met.insert(ref.description)
+    return true
+  }
+  /// The parts of one component that are on screen, by name: "root", "item:2".
+  func parts(of instance: String) -> [String] {
+    let ids = canvas.lastScene?.hitRegions.map(\.id).filter { $0.hasPrefix(instance + "/") } ?? []
+    return Set(ids.map { String($0.dropFirst(instance.count + 1)) }).sorted()
+  }
+  /// Where a part is. One that isn't on screen fails the run: a renamed or missing part would otherwise be measured
+  /// as nothing and pressed at the corner, and a check that a press is ignored would pass without one.
+  func frame(_ id: String) -> CGRect {
+    if let found = region(id) { return found }
+    expect("\(id) is on screen", false, "no part with this id takes input, so it wasn't pressed or measured")
+    return .zero
+  }
+  func center(_ id: String) -> CGPoint {
+    let frame = frame(id)
+    return CGPoint(x: frame.midX, y: frame.midY)
+  }
 
   /// The canvas holds moves back while scrolling, and passes them on with the next frame.
   func move(_ point: CGPoint) throws {
@@ -184,9 +261,21 @@ final class CheckRun {
   // MARK: The tree, as an accessibility client walks it
 
   func all(_ from: [Any]? = nil) -> [ZeroKitAXElement] {
-    ((from ?? canvas.accessibilityChildren() ?? []) as? [ZeroKitAXElement] ?? []).flatMap { [$0] + all($0.accessibilityChildren() ?? []) }
+    (from ?? canvas.accessibilityChildren() ?? []).compactMap { $0 as? ZeroKitAXElement }.flatMap { [$0] + all($0.accessibilityChildren() ?? []) }
   }
-  func element(_ id: String) -> ZeroKitAXElement? { all().first { $0.regionID == id } }
+  /// The element of a part, or nil if VoiceOver can't reach one. For a check that one has gone, or hasn't come.
+  func element(_ id: String) -> ZeroKitAXElement? {
+    if let found = all().first(where: { $0.regionID == id }) { return found }
+    missed.insert(id)
+    return nil
+  }
+  /// The element to act on. One VoiceOver can't reach fails the run: an action on nothing reports the same as an
+  /// action refused, so a check that a disabled part refuses it would pass without the part.
+  func reached(_ id: String) -> ZeroKitAXElement? {
+    if let found = element(id) { return found }
+    expect("VoiceOver reaches \(id)", false, "nothing with this id is in the accessibility tree, so nothing was done to it")
+    return nil
+  }
   func value(_ id: String) -> String { element(id)?.accessibilityValue().map { "\($0)" } ?? "none" }
   /// Role, subrole, name and value, in one line.
   func says(_ id: String) -> String {
@@ -201,12 +290,14 @@ final class CheckRun {
   func focusedID() -> String? { (canvas.accessibilityFocusedUIElement as? ZeroKitAXElement)?.regionID }
   var focused: String? { runtime.focused?.description }
   func voicePress(_ id: String) throws -> Bool {
-    defer { try? frames() }
-    return element(id)?.accessibilityPerformPress() ?? false
+    let pressed = reached(id)?.accessibilityPerformPress() ?? false
+    try frames()
+    return pressed
   }
   func voiceEscape(_ id: String) throws -> Bool {
-    defer { try? frames() }
-    return element(id)?.accessibilityPerformCancel() ?? false
+    let cancelled = reached(id)?.accessibilityPerformCancel() ?? false
+    try frames()
+    return cancelled
   }
   /// The parts right under the canvas, as VoiceOver finds them.
   var exposed: [String] { (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(\.regionID) }
@@ -239,14 +330,10 @@ final class CheckRun {
   }
   func recordTree(_ name: String) {
     trees[name] = (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(describe)
-    let ids = all().map(\.regionID)
+    let found = all(), ids = found.map(\.regionID)
+    expect("the \(name) page is exposed", !found.isEmpty, "its accessibility tree is empty")
     equal("nothing on the \(name) page is exposed twice", Set(ids).count, ids.count)
-    let named: [NSAccessibility.Role] = [.button, .menuButton, .popUpButton, .link, .checkBox, .radioButton, .slider, .textField, .textArea]
-    let unnamed = all().filter { element in
-      guard let role = element.accessibilityRole(), named.contains(role) else { return false }
-      return (element.accessibilityLabel() ?? "").isEmpty
-    }
-    equal("every control on the \(name) page has a name", unnamed.map(\.regionID), [])
+    equal("every control on the \(name) page has a name", found.filter { needsName($0) && !hasName($0) }.map(\.regionID), [])
   }
 
   /// With nothing open or moving, no timer or frame callback is left, and the canvas stops.

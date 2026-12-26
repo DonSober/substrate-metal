@@ -108,6 +108,20 @@ final class TuningTests: XCTestCase {
     XCTAssertEqual(loaded.presetID(for: .menuPanel), own)
   }
 
+  /// A file that couldn't be read leaves the app on built-in values. Saving those would replace what the file holds,
+  /// and nothing would say so.
+  func testSaveWritesNothingOverAFileItCouldNotRead() throws {
+    let name = GlassPresetLibrary.sourceURL.lastPathComponent
+    addTeardownBlock { @MainActor in PresetFile.read(name) {} }
+    XCTAssertNotNil(PresetFile.read(name) { try GlassPresetLibrary.shared.load(Data("<<<<<<< HEAD".utf8)) })
+    XCTAssertEqual(try Tuning.unsavedFiles().map(\.name), [], "nothing is tuned yet, so there's nothing to refuse")
+
+    try tune()
+    XCTAssertThrowsError(try Tuning.unsavedFiles()) { error in
+      XCTAssertEqual((error as? PresetFile.Unread)?.names, [name])
+    }
+  }
+
   /// Revert in the list at Save puts one value back; reverting the wrong one, or more than one,
   /// would lose tuning without a word.
   func testRevertingOneChangeKeepsTheOthers() throws {

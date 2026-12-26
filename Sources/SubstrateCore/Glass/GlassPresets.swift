@@ -238,11 +238,11 @@ public final class GlassPresetLibrary: Sendable {
   /// The copy bundled with the build, for runs away from the source tree.
   public static var bundledURL: URL? { Bundle.module.url(forResource: "glass-presets", withExtension: "json") }
 
-  /// Loads the source tree's file if it's there, else the bundled one.
-  public func loadDefaultFile() {
+  /// Loads the source tree's file if it's there, else the bundled one. With neither, nothing changes. Throws if the file
+  /// is there and can't be read: nothing is replaced then.
+  public func loadDefaultFile() throws {
     let url = FileManager.default.fileExists(atPath: Self.sourceURL.path) ? Self.sourceURL : Self.bundledURL
-    guard let url, let data = try? Data(contentsOf: url) else { return }
-    try? load(data)
+    if let url { try load(Data(contentsOf: url)) }
   }
 
   /// A built-in preset the file doesn't name keeps its built-in values.

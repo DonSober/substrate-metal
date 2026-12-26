@@ -396,6 +396,14 @@ final class DialBuilder {
     y = row.maxY + 2
   }
 
+  /// A note that has to be read whole: it wraps where `note` cuts short.
+  func notice(_ s: String, color: SIMD4<Float> = DialStyle.textPrimary) {
+    let text = ctx.atlas.layout(Paragraph(s, role: .systemMedium, sizePt: 12, wrap: .pretty, lineHeightPt: 16), widthPt: width - 4)
+    let box = CGRect(x: x, y: y, width: width, height: text.size.height + 6)
+    if isVisible(box) { ctx.drawParagraph(text, xPt: Float(x + 2), yPt: Float(box.minY + 3), color: color) }
+    y = box.maxY + 2
+  }
+
   /// A selectable list row (the App motion list): label, a quiet detail at the right.
   func listRow(_ id: String, _ label: String, detail: String, selected: Bool, modified: Bool,
                swatch: SIMD4<Float>? = nil) {

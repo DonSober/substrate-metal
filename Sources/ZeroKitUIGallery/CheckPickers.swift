@@ -20,10 +20,9 @@ extension CheckRun {
     let loads = page.people[0], fails = page.people[1], none = page.people[2]
     try wait(until: { loads.state.status == .loaded && fails.state.status == .failed })
     equal("a picture that loads replaces the fallback", loads.state.status, .loaded)
-    expect("which leaves", element("avatar-A-Lovelace/fallback") == nil && frame("avatar-A-Lovelace/fallback") == .zero)
-    expect("and the picture shows", frame("avatar-A-Lovelace/image") != .zero)
+    equal("which leaves, and the picture shows", parts(of: "avatar-A-Lovelace"), ["image", "root"])
     equal("one that fails keeps it", fails.state.status, .failed)
-    expect("shown", frame("avatar-G-Hopper/fallback") != .zero && frame("avatar-G-Hopper/image") == .zero)
+    equal("shown, with no picture", parts(of: "avatar-G-Hopper"), ["fallback", "root"])
     equal("with no picture there's nothing to load", none.state.status, .idle)
     equal("it's an image, named for whose it is", says("avatar-A-Lovelace/root"), "AXImage \"Ada Lovelace\" = none")
 

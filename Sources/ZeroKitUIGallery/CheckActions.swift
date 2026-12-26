@@ -150,14 +150,17 @@ extension CheckRun {
     expect("a press below the thumb pages down", rows.state.offset.y > dragged, rows.state.offset)
 
     equal("a log starts at its end", log.state.offset.y, log.state.maxOffset(.vertical))
-    try click("append/button")
-    equal("and follows as it grows", log.state.offset.y, log.state.maxOffset(.vertical))
+    let end = log.state.maxOffset(.vertical)
+    try click("area/button:append")
+    expect("and follows as it grows", log.state.maxOffset(.vertical) > end && log.state.offset.y == log.state.maxOffset(.vertical),
+           "\(log.state.offset.y) of \(log.state.maxOffset(.vertical)), which was \(end)")
     try wheel(-3, at: center("log/viewport"))
     try frames(0.5)
     expect("scrolling up lets go", !log.state.isSticking && !log.state.isAtEnd, log.state.offset)
-    let read = log.state.offset.y
-    try click("append/button")
-    equal("so what's read stays put", log.state.offset.y, read)
+    let read = log.state.offset.y, length = log.state.maxOffset(.vertical)
+    try click("area/button:append")
+    expect("so what's read stays put as it grows", log.state.maxOffset(.vertical) > length && log.state.offset.y == read,
+           "\(log.state.offset.y), which was \(read), of \(log.state.maxOffset(.vertical)), which was \(length)")
     expect("which offers the way back", element("log/scrollToEnd") != nil)
     try click("log/scrollToEnd")
     try frames(1)

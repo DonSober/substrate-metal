@@ -77,7 +77,7 @@ import ZeroKitUIAdapter
         .separator,
         .item(MenuItem("delete", label: "Delete", isDestructive: true) { _ in events.log.append("delete \(name)") }),
       ]
-    }))
+    }) { $0.popup.label = "File actions" })
 
     bar = menubar.make(id: "bar", host: host, options: MenubarOptions([
       MenubarMenu("edit", label: "Edit", [

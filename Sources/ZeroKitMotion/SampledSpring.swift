@@ -13,6 +13,12 @@ public struct SampledSpring: Sendable {
   private static let limitMs = 10_000.0
 
   public init(stiffness: Double, damping: Double, mass: Double) {
+    // No stiffness or no mass is no spring: the curve would be all NaN, over no time. It arrives at once instead.
+    guard stiffness > 0, mass > 0, damping >= 0, stiffness.isFinite, mass.isFinite, damping.isFinite else {
+      points = [0, 1]
+      durationMs = 1
+      return
+    }
     let omega = (stiffness / mass).squareRoot()
     let zeta = damping / (2 * (stiffness * mass).squareRoot())
     var settledFor = 0.0

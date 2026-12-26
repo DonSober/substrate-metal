@@ -35,6 +35,7 @@ extension Kit {
         if let name {
           let line = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 16)
           ui.part(field.part(\.label), frame: line) { _ in
+            ui.says(name)
             write(ctx, name, theme.smallText, x: line.minX, midY: line.midY, ctx.palette.textSecondary, opacity: dimmed)
           }
         }
@@ -42,6 +43,7 @@ extension Kit {
         guard let lines else { return }
         let below = CGRect(x: frame.minX, y: area.maxY + gap, width: frame.width, height: lines.size.height)
         ui.part(error == nil ? field.part(\.description) : field.part(\.error, "", .init()), frame: below) { _ in
+          if let note { ui.says(note) }
           ctx.drawParagraph(lines, xPt: Float(below.minX), yPt: Float(below.minY), color: color(error == nil ? .muted : .danger, ctx),
                             opacity: dimmed)
         }

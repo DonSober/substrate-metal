@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: stylessh/diffkit/skills/product-map/action@main
+      # A commit, not the branch: what runs here changes only when this line does. It was main on 2026-12-25.
+      - uses: stylessh/diffkit/skills/product-map/action@7bc23f3e9dc3bb123fca91204d00eb2e0bb79786
         with:
           fail-on-unmapped: "false"

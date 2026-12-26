@@ -23,6 +23,18 @@ import Foundation
   /// Whether any option is a binding, and how to take a new look at them.
   fileprivate var isLive = false
   fileprivate var lookAgain: (@MainActor () -> Void)?
+  private var forgetsAt = 64
+  var partCount: Int { parts.count }
+
+  /// Drops the parts that never bound and weren't asked for this time round. A part is otherwise forgotten when it
+  /// unbinds, and one that's asked for while it isn't present, like the check of a row that isn't selected, never
+  /// binds: a list whose rows come and go would keep one for every row it has ever had. Looked through only when
+  /// the parts have doubled since the last time, so asking for a part costs the same as before.
+  fileprivate func forgetLeftBehind(asOf now: Double) {
+    guard parts.count > forgetsAt else { return }
+    parts = parts.filter { $0.value.isBound || $0.value.asked == now }
+    forgetsAt = max(64, parts.count * 2)
+  }
 
   init(id: String, options: Options, store: Store<State>, host: any UIHost) {
     self.id = id
@@ -190,9 +202,15 @@ extension Part: HasProps { var anyProps: Any { props } }
   public func setOptions(_ options: Options) {
     context.options = options
     context.answered()
-    LiveControls.wereRead = false
-    context.store.update { primitive.sync(options, &$0) }
-    context.isLive = LiveControls.wereRead
+    // Read as soon as these options are synced: the store's listeners run next, and one that syncs another
+    // primitive leaves that one's answer in the flag.
+    var isLive = false
+    context.store.update {
+      LiveControls.wereRead = false
+      primitive.sync(options, &$0)
+      isLive = LiveControls.wereRead
+    }
+    context.isLive = isLive
     for listener in context.optionListeners { listener(options) }
   }
 
@@ -204,15 +222,19 @@ extension Part: HasProps { var anyProps: Any { props } }
     let definition = primitive.slots[keyPath: slot]
     let ref = PartRef(id, definition.name, key)
     context.refresh()
+    let now = context.host.now
     if let found = context.parts[ref] as? Part<State, Api, Props> {
       found.props = props
+      found.asked = now
       return found
     }
     let part = Part(ref: ref, slot: definition, props: props, api: boundApi, store: context.store, host: context.host,
                     refresh: { [weak context] in context?.refresh() }) {
       [weak context] in context?.parts[$0] = nil
     }
+    part.asked = now
     context.parts[ref] = part
+    context.forgetLeftBehind(asOf: now)
     return part
   }
   @discardableResult public func part(

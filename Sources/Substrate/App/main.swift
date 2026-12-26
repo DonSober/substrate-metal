@@ -33,7 +33,7 @@ func makeCanvas(today: Date, viewport: CGSize, appearance: Appearance) throws ->
   // light page. Pinned here so every path draws the same.
   canvas.followSystemAppearance = false
   canvas.isLightMode = true
-  Page.loadMotionPresets()
+  for problem in Page.loadMotionPresets() { fputs("Substrate: \(problem)\n", stderr) }
   let page = Page(today: today, viewport: viewport, measurer: canvas.compositor.atlas, appearance: appearance)
   let controller = PageController(page: page)
   controller.requestRender = { [weak canvas] in canvas?.requestRender() }
@@ -58,42 +58,35 @@ func runSnapshot(_ options: LaunchOptions, to path: String) throws {
   options.configure(controller.page)
   controller.page.scroll(by: options.scrollY)
   let settle = { for _ in 0..<60 { _ = controller.page.advance(dtMs: 1000.0 / 120) } }
+  // Pointer moves and clicks go through the canvas's own entry points, over the scene as it stands.
   for (i, point) in options.pointer.enumerated() {
-    // Hit-test the scene as it stands, as the canvas does under the pointer.
-    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
-    controller.page.pointerMoved(to: point, over: hit?.id)
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+    canvas.pointerMoved(to: point)
     // Every point but the last settles before the next.
     if i < options.pointer.count - 1 || !options.clicks.isEmpty || !options.after.isEmpty { settle() }
   }
   for (i, point) in options.clicks.enumerated() {
-    // Hit-test the scene as it stands, as the canvas does under the pointer.
-    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
-    controller.page.pointerMoved(to: point, over: hit?.id)
-    // As the canvas does: the controller sees the press first (the heat map's timeline takes it),
-    // and only an unclaimed press acts on what's under it.
-    if controller.handlePointerDown(pointPt: point, clickCount: 1, modifiers: []) {
-      controller.handlePointerUp(pointPt: point)
-    } else if let id = hit?.id {
-      controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)
-    }
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+    canvas.pointerMoved(to: point)
+    canvas.pointerDown(at: point)
+    canvas.pointerUp(at: point)
     if i < options.clicks.count - 1 || !options.after.isEmpty { settle() }
   }
   for (i, point) in options.after.enumerated() {
-    let hit = try canvas.captureHeadlessSnapshot(scaleOverride: 2).scene.hitTest(pointPt: point)
-    controller.page.pointerMoved(to: point, over: hit?.id)
+    _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+    canvas.pointerMoved(to: point)
     if i < options.after.count - 1 { settle() }
   }
   if !options.typed.isEmpty {
     controller.page.apply(.focusSearch)
     settle()
-    // Each key in turn, settling between; "<" is Backspace.
+    // Each key in turn, settling between, into the field as the input method hands text over; "<" is Backspace.
     for (i, key) in options.typed.enumerated() {
-      controller.page.editSearch { field in
-        if key == "<" {
-          field.setText(String(field.text.dropLast()))
-        } else {
-          field.insertText(String(key))
-        }
+      _ = try canvas.captureHeadlessSnapshot(scaleOverride: 2)
+      if key == "<" {
+        canvas.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+      } else {
+        canvas.insertTyped(String(key))
       }
       if i < options.typed.count - 1 { settle() }
     }
@@ -147,14 +140,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       // --click in the window: press each point once the first frames are up, as a pointer would.
       for (i, point) in options.clicks.enumerated() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1 + 0.6 * Double(i)) { [weak canvas] in
-          guard let id = canvas?.lastScene?.hitTest(pointPt: point)?.id else { return }
-          controller.handleAction(id: id, pointPt: point, modifiers: [], clickCount: 1)
+          canvas?.pointerMoved(to: point)
+          canvas?.pointerDown(at: point)
+          canvas?.pointerUp(at: point)
         }
       }
       NSApp.activate()
     } catch {
       fputs("Substrate: \(error)\n", stderr)
-      NSApp.terminate(nil)
+      exit(1)
     }
   }
 

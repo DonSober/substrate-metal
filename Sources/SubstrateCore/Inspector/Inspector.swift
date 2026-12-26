@@ -585,6 +585,9 @@ public final class Inspector {
   }
 
   private func changeRows(_ form: InspectorForm) {
+    for (name, why) in PresetFile.unread.sorted(by: { $0.key < $1.key }) {
+      form.b.notice("\(name) couldn't be read. \(why) The app is on built-in values for it, and Save won't write it.")
+    }
     let none = changes.isEmpty
     form.buttons([("save", "Save", "Writes the files that hold something unsaved, and only those.", none ? .disabled : .primary, { [weak self] in self?.save() }),
                   ("copy", "Copy", "Copies the list as text.", none ? .disabled : .plain, { [weak self] in
@@ -616,6 +619,9 @@ public final class Inspector {
     do {
       status = "Saved to \(try Tuning.save().joined(separator: " and "))"
       changedAt = []
+    } catch is PresetFile.Unread {
+      // The note above the buttons says which file and why.
+      status = "Nothing was saved."
     } catch {
       status = "Couldn't save: \(error)"
     }

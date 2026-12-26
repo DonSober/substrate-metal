@@ -192,14 +192,14 @@ enum DocSeed {
 
   /// Every invoice in the seed, in its order.
   static func load(days: Days) -> [Doc] {
-    guard let url = Bundle.module.url(forResource: "seed", withExtension: "json"),
-          let data = try? Data(contentsOf: url),
-          let rows = try? JSONDecoder().decode([Row].self, from: data)
-    else {
-      assertionFailure("seed.json is missing or malformed")
+    do {
+      guard let url = Bundle.module.url(forResource: "seed", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+      return try JSONDecoder().decode([Row].self, from: Data(contentsOf: url)).compactMap { doc($0, days: days) }
+    } catch {
+      // The same file in every build, so this is found the first time anything runs. It says which row and why.
+      assertionFailure("seed.json: \(error)")
       return []
     }
-    return rows.compactMap { doc($0, days: days) }
   }
 }
 

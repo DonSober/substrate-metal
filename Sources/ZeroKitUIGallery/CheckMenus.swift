@@ -28,9 +28,12 @@ extension CheckRun {
   }
 
   private func voiceMenu(_ id: String) throws -> Bool {
-    defer { try? frames() }
-    guard let element = element(id), element.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)) else { return false }
-    return element.accessibilityPerformShowMenu()
+    var shown = false
+    if let element = reached(id), element.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)) {
+      shown = element.accessibilityPerformShowMenu()
+    }
+    try frames()
+    return shown
   }
   private var tree: [[String: Any]] { (canvas.accessibilityChildren() as? [ZeroKitAXElement] ?? []).map(describe) }
   private var caret: Int? { page.readActiveTextEditor()?.caretUTF16 }

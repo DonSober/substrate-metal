@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks the repository: tests the guardrails, builds, runs the tests, plays input through the gallery,
-# inspects the app and checks the playground's views.
+# inspects the app, checks the playground's views, and holds a press while the window loses focus.
 # Prints one line a step, and for a step that fails, what failed and what to do about it.
 #
 #     tools/check.sh
@@ -78,19 +78,24 @@ else
 fi
 bin="$(swift build --show-bin-path 2>/dev/null)"
 
-# 3. Tests.
-if swift test >"$logs/test.log" 2>&1; then
+# 3. Tests. A skipped test checks nothing, so one fails the step. The tests skip for want of Metal or the app's
+# fonts, which the steps after this need too: on a Mac that passes those, a skip is something broken.
+swift test >"$logs/test.log" 2>&1
+tested=$?
+skipped="$(grep -E '^Test Case .* skipped' "$logs/test.log" | sed -E "s/^Test Case '([^']*)'.*/\1/" | sort -u)"
+if [ "$tested" -eq 0 ] && [ -z "$skipped" ]; then
   pass "tests"
 else
   fail "tests" tests
-  grep -E 'error:' "$logs/test.log" | sort -u | head -20 | indent
-  hint "the code, not the expected value, unless the behavior was meant to change. Everything: $logs/test.log"
-fi
-# A skipped test checks nothing, so it's said even when the rest pass.
-skipped="$(grep -E '^Test Case .* skipped' "$logs/test.log" | sed -E "s/^Test Case '([^']*)'.*/\1/" | sort -u)"
-if [ -n "$skipped" ]; then
-  echo "note  skipped, so not checked:"
-  echo "$skipped" | indent
+  if [ "$tested" -ne 0 ]; then
+    grep -E 'error:' "$logs/test.log" | sort -u | head -20 | indent
+    hint "the code, not the expected value, unless the behavior was meant to change. Everything: $logs/test.log"
+  fi
+  if [ -n "$skipped" ]; then
+    echo "      skipped, so not checked:"
+    echo "$skipped" | sed 's/^/        /'
+    hint "what the test skips for, which its XCTSkip names. Everything: $logs/test.log"
+  fi
 fi
 
 # 4. The gallery: real pointer, key and VoiceOver input through a canvas.
@@ -108,33 +113,20 @@ else
 fi
 
 # 5. The app, rendered off screen.
-inspect() { "$bin/Substrate" --agent-inspect --assert-invariants >"$logs/app.json" 2>"$logs/app.err"; }
-if inspect; then
+if "$bin/Substrate" --agent-inspect --assert-invariants >"$logs/app.json" 2>"$logs/app.err"; then
   pass "app"
 else
-  found="$(failing_checks "$logs/app.json")" || found=""
-  # One slow frame on a busy Mac isn't a slow app. Two in a row may be.
-  case "$found" in
-    cpu_encode_under_120hz_budget*)
-      if [ "$(echo "$found" | wc -l)" -eq 1 ]; then
-        echo "note  the app's frame was over budget once, so it's inspected again"
-        if inspect; then found=passed; else found="$(failing_checks "$logs/app.json")" || found=""; fi
-      fi ;;
-  esac
-  if [ "$found" = passed ]; then
-    pass "app"
+  fail "app" app
+  if found="$(failing_checks "$logs/app.json")" && [ -n "$found" ]; then
+    echo "$found" | indent
+    case "$found" in
+      *precompiled_shaders_loaded*) hint "run tools/compile-metallib.sh, then commit ZeroKitCompiledShaders.swift" ;;
+      *within_budget*) hint "what the screen draws. If it was meant to grow, the limit is in Sources/Substrate/App/AgentInspect.swift. Everything: $logs/app.json" ;;
+      *) hint "see the checks at the end of Sources/Substrate/App/AgentInspect.swift. Everything: $logs/app.json" ;;
+    esac
   else
-    fail "app" app
-    if [ -n "$found" ]; then
-      echo "$found" | indent
-      case "$found" in
-        *precompiled_shaders_loaded*) hint "run tools/compile-metallib.sh, then commit ZeroKitCompiledShaders.swift" ;;
-        *) hint "see the checks at the end of Sources/Substrate/App/AgentInspect.swift. Everything: $logs/app.json" ;;
-      esac
-    else
-      tail -5 "$logs/app.err" | indent
-      hint "it stopped before it finished. Run: .build/debug/Substrate --agent-inspect --assert-invariants"
-    fi
+    tail -5 "$logs/app.err" | indent
+    hint "it stopped before it finished. Run: .build/debug/Substrate --agent-inspect --assert-invariants"
   fi
 fi
 
@@ -145,6 +137,15 @@ else
   fail "playground" playground
   head -10 "$logs/playground.log" | indent
   hint "what each kind of thing has is in Sources/SubstrateCore/Inspector/Inspector+Item.swift. Everything: $logs/playground.log"
+fi
+
+# 7. Losing focus: a press that is down when the window stops being key is let go, on the canvas and in the app.
+if python3 tools/check-held.py "$bin/Substrate" >"$logs/held.log" 2>&1; then
+  pass "held"
+else
+  fail "held" held
+  head -10 "$logs/held.log" | indent
+  hint "windowResignedKey in Sources/ZeroKitMac/ZeroKitCanvasView+Input.swift, or cancelActiveGestures in Sources/Substrate/Platform/PageController.swift. Everything: $logs/held.log"
 fi
 
 echo

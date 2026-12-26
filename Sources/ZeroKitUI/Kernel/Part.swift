@@ -93,6 +93,8 @@ package struct PartReading {
   public var frame: CGRect = .zero
   public var order = 0
   public fileprivate(set) var isBound = false
+  /// The host's time when it was last asked for, by which its primitive tells a part still in use from one left behind.
+  var asked = 0.0
   init(ref: PartRef) { self.ref = ref }
 
   public var role: Role? { nil }
