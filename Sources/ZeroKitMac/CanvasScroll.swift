@@ -203,7 +203,8 @@ final class CanvasScroll {
             }
         } else {
             // A wheel notch: the controller eases toward it (`isPrecise: false`).
-            controller?.handleVerticalScroll(deltaY: dy, isPrecise: false, began: false, ended: false, viewportPt: viewportPt)
+            controller?.handleVerticalScroll(deltaY: dy, isPrecise: false, began: false, ended: false, isMomentum: false,
+                                             viewportPt: viewportPt)
         }
         return true
     }

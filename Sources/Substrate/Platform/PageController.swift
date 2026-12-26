@@ -135,11 +135,6 @@ final class PageController: ZeroKitPageController {
     if needsFrame { requestRender() }
   }
 
-  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    handleVerticalScroll(deltaY: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: false,
-                         viewportPt: viewportPt)
-  }
-
   var verticalMomentumFriction: Double { page.momentumFriction }
 
   /// Sideways swipes over a scroll zone: the finger's movement, resampled to one delta a frame by the canvas.
@@ -147,12 +142,6 @@ final class PageController: ZeroKitPageController {
                               isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
     let swipe = PanelSwipe(zone: zoneID, dx: CGFloat(deltaX), began: began, ended: ended, isMomentum: isMomentum, cancelled: cancelled)
     if page.open.swipe(swipe) { requestRender() }
-  }
-
-  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool,
-                              viewportPt: CGSize) {
-    handleHorizontalScroll(zoneID: zoneID, deltaX: deltaX, isPrecise: isPrecise, began: began, ended: ended,
-                           isMomentum: false, cancelled: false, viewportPt: viewportPt)
   }
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
@@ -278,4 +267,8 @@ final class PageController: ZeroKitPageController {
     }
     requestRender()
   }
+
+  /// Nothing to do. Return reaches the parts and the page as a key first (`handleKeyDown`), and what submits acts on
+  /// it there. This is only what that left over.
+  func handleTextInputSubmit() {}
 }

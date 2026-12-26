@@ -104,20 +104,30 @@ the caret then stay put. In a row, let one text `fill`: texts that hug take the 
 - Give virtualized items their index or ID as `key`, and set `position` and `setSize`.
 - `z` orders hits and VoiceOver, not drawing, on the floor it's on. For what lies over the page, use `ui.popup`.
 
-`ZeroKitUIPage` forwards every input call to the parts, so a page writes none of them:
+`ZeroKitUIPage` forwards every input the parts take, so a page writes none of those. The parts take no
+pinch, key release or submit, so the page writes those three:
 
 ```swift
 @MainActor final class SettingsPage: ZeroKitUIPage {
   let ui = ZeroKitRenderer()
   func buildScene(ctx: RenderContext, …) { ui.begin(ctx, pointer: pointerPt); …; ui.end() }
+  func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {}  // Nothing here zooms.
+  func handleKeyUp(_ event: KeyEvent) {}  // The parts act when a key goes down.
+  func handleTextInputSubmit() {}  // Return is a key to the parts.
 }
 ```
 
-Write one of those methods only to do something besides, and call `ui` in it as
+Write one of the others only to do something besides, and call `ui` in it as
 `ZeroKitUIPage.swift` does, or that input never reaches the parts. A page that's more the app's than
 ZeroKitUI's, like Substrate's, conforms to `ZeroKitPageController` and forwards by hand. The full list
 of calls is at the top of `ZeroKitRenderer+Input.swift`, and `componentRuntime` is the one that lets
 the canvas in on the parts.
+
+Input has no default in `ZeroKitPageController`: the pointer down, dragged and up, hover, scroll both ways,
+`cancelActiveGestures`, pinch, key down and up, and the text editor's four. A page that leaves one out doesn't
+compile. Where a page has nothing to do for one, write the empty body and say why. The compiler can't see that a
+method calls `ui`, and `componentRuntime` and `contextMenu` still have defaults, so a test reads the page for those.
+The other hooks (cursor, video, quick look, read-only copy and so on) keep their defaults: leave out what the page doesn't use.
 
 ### Default look
 

@@ -96,7 +96,8 @@ final class GalleryPage: ZeroKitUIPage {
 
   // MARK: Input
 
-  // `ZeroKitUIPage` forwards it all to the parts. What's here is what this page does besides.
+  // `ZeroKitUIPage` forwards what the parts take. What's here is what this page does besides, and the three
+  // the parts don't take.
 
   /// The checks set their own.
   var scrollModifiers: () -> KeyModifiers = {
@@ -106,6 +107,10 @@ final class GalleryPage: ZeroKitUIPage {
   func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: CFTimeInterval) {
     if pages.state.value == "canvas", let point = ui.pointer { canvas.pinch(1 + CGFloat(magnificationDelta), at: point) }
   }
+  /// Nothing to do. The parts act when a key goes down, and nothing on these pages is held by a key.
+  func handleKeyUp(_ event: KeyEvent) {}
+  /// Nothing to do. Return is a key to the parts, which `handleKeyDown` gives them first.
+  func handleTextInputSubmit() {}
   func scrollRegionToVisible(regionID: String) -> Bool { lists.reveal(regionID) }
   func handleKeyDown(_ event: KeyEvent) -> Bool {
     if ui.key(event, editing: readActiveTextEditor()) { return true }
