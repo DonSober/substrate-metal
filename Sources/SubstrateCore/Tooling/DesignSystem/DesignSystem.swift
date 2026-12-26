@@ -251,7 +251,7 @@ import ZeroKitUIAdapter
         kit.icon(Kit.hugeicon("Folder", 18), ink: DesignLook.muted)
         kit.mark("design/overview/agent", .still)
       }
-    case .focus: kit.stack(DesignLook.shape(48, 30, 9) { $0.fill = DesignLook.surface; $0.border = DesignLook.focus; $0.borderWidth = 2 })
+    case .focus: kit.stack(DesignLook.shape(48, 30, 9) { $0.fill = DesignLook.surface; $0.border = DesignLook.focus; $0.borderWidth = DesignLook.ringWidth })
     case .layers:
       kit.column(DesignLook.pieces(4)) {
         for i in 0..<3 { kit.stack((i == 1 ? DesignLook.layerLit : DesignLook.layer).with { $0.width = 52; $0.height = 10; $0.radius = 3 }) }

@@ -9,6 +9,8 @@ enum DesignLook {
   /// The design's half-point rings, as faint as they look there: a border is a point wide.
   static let edge = Paint(0xffffff, 0.02)
   static let agent = Paint(0x4d8dff, 0.85), focus = Paint(0x4d8dff, 0.8), brand = Paint(0xf472b6)
+  /// How wide the focus ring is.
+  static let ringWidth: Float = 2
 
   static let title = TextStyle(.semibold, 24, tracking: -0.5), subtitle = TextStyle(.regular, 14)
   static let heading = TextStyle(.medium, 13), body = TextStyle(.regular, 13)
@@ -149,8 +151,8 @@ enum DesignLook {
   }
   static let bar = Style("bar") { $0.radius = 2; $0.fill = Paint(0xededed, 0.07); $0.border = Paint(0xededed, 0.05) }
   static let well = shape(32, 32, 8, "well") { $0.fill = Paint(0xededed, 0.04) }
-  static let ring = shape(34, 24, 8, "ring") { $0.fill = surface; $0.border = focus; $0.borderWidth = 2 }
-  static let ringInside = shape(38, 28, 9, "ringInside") { $0.fill = surface; $0.border = focus; $0.borderWidth = 2 }
+  static let ring = shape(34, 24, 8, "ring") { $0.fill = surface; $0.border = focus; $0.borderWidth = ringWidth }
+  static let ringInside = shape(38, 28, 9, "ringInside") { $0.fill = surface; $0.border = focus; $0.borderWidth = ringWidth }
   static let layer = shape(24, 6, 2, "layer") { $0.fill = surface; $0.border = edge }
   static let layerLit = layer.with("layerLit") { $0.fill = ink; $0.border = .clear }
 
