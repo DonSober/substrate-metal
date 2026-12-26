@@ -10,7 +10,10 @@ struct DesignCurve: Sendable {
   var x1, y1, x2, y2: Double
 
   static let ease = DesignCurve(x1: 0.22, y1: 1, x2: 0.36, y2: 1), spring = DesignCurve(x1: 0.34, y1: 1.56, x2: 0.64, y2: 1)
-  static let moves = motionCubicBezier(0.22, 1, 0.36, 1), pops = motionCubicBezier(0.34, 1.56, 0.64, 1)
+  static let moves = ease.timing, pops = spring.timing
+
+  /// How far along something that moves by it is.
+  var timing: @Sendable (Double) -> Double { motionCubicBezier(x1, y1, x2, y2) }
 
   /// Along the curve, from 0,0 to 1,1.
   func point(_ t: Double) -> CGPoint {
@@ -103,7 +106,7 @@ extension Kit {
           opacity = DesignCurve.moves(come)
           frame.origin.y += 4 * (1 - opacity)
         case .pop:
-          let inset = 7 * (1 - (0.86 + 0.14 * DesignCurve.pops(come)))
+          let from = DesignPattern.popScale, inset = 7 * (1 - (from + (1 - from) * DesignCurve.pops(come)))
           frame = frame.insetBy(dx: inset, dy: inset)
         case .glide:
           // There, and back.
