@@ -3,24 +3,12 @@ import ZeroKitComponents
 import ZeroKitCore
 import ZeroKitStyle
 
-/// Something of a screen the app draws by hand, that can be picked: a story says what it's made of.
-struct InspectorRegion {
-  /// Which one it is from one frame to the next: "docRow/inv-1204".
-  let id: String
-  /// The story that's its component's home.
-  let story: String
-  let frame: CGRect
-  var clip: CGRect? = nil
-  /// What lies over the page is on a higher one.
-  var floor = 0
-}
-
 /// What the inspector has picked. It's found again each frame, so its outline goes where it goes.
 struct InspectorTarget {
   enum Kind {
     /// One of a kit's elements, and the way to it from the outermost.
     case element(ElementTree.Node, path: [ElementTree.Node])
-    case story(InspectorRegion, any ComponentStory)
+    case story(PageRegion, any ComponentStory)
     /// What's on the playground's stage, which needs no outline.
     case item(CatalogItem)
   }

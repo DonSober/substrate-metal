@@ -860,14 +860,14 @@ final class InvoicesPage: PanelPage {
 }
 
 extension InvoicesPage {
-  /// Where each piece of the invoices is, for the inspector to pick from, and the story that's its home.
-  func regions() -> [InspectorRegion] {
-    var found: [InspectorRegion] = []
+  /// Where each piece of the invoices is and what it's one of, for the tooling to pick from.
+  func regions() -> [PageRegion] {
+    var found: [PageRegion] = []
     let panel = layout.panel
     // What's under the toolbar can't be picked through it.
     let list = CGRect(x: panel.minX, y: max(panel.minY, layout.toolbar.maxY), width: panel.width, height: max(0, panel.maxY - max(panel.minY, layout.toolbar.maxY)))
-    func add(_ id: String, story: String? = nil, _ frame: CGRect, clip: CGRect? = nil, floor: Int = 0) {
-      found.append(InspectorRegion(id: id, story: story ?? id, frame: frame, clip: clip ?? panel, floor: floor))
+    func add(_ id: String, as component: String? = nil, _ frame: CGRect, clip: CGRect? = nil, floor: Int = 0) {
+      found.append(PageRegion(id: id, component: component ?? id, frame: frame, clip: clip ?? panel, floor: floor))
     }
     add("periodBar", layout.periodBar)
     if periodSelect.isAtRest { add("periodSelect", periodSelectScene.shell) }
@@ -875,10 +875,10 @@ extension InvoicesPage {
     add("timelineScrubber", layout.heatmapTimeline)
     if state.layout == .list {
       for (group, frame) in groupFrames() {
-        add("docTable/\(group.slot)", story: "docTable", frame.tray, clip: list)
-        add("sectionHeader/\(group.slot)", story: "sectionHeader", frame.label)
-        add("tableHeader/\(group.slot)", story: "tableHeader", frame.headerRow)
-        for (i, doc) in shownDocs(group).enumerated() { add("docRow/\(doc.id)", story: "docRow", frame.row(i), clip: frame.card.intersection(list)) }
+        add("docTable/\(group.slot)", as: "docTable", frame.tray, clip: list)
+        add("sectionHeader/\(group.slot)", as: "sectionHeader", frame.label)
+        add("tableHeader/\(group.slot)", as: "tableHeader", frame.headerRow)
+        for (i, doc) in shownDocs(group).enumerated() { add("docRow/\(doc.id)", as: "docRow", frame.row(i), clip: frame.card.intersection(list)) }
       }
     }
     add("layoutToggle", layout.viewToggle)
@@ -892,7 +892,7 @@ extension InvoicesPage {
       case .row: "rowMenu"
       case .commands: "commands"
       }
-      add("menu", story: story, shell, clip: CGRect(origin: .zero, size: layout.viewport), floor: 3)
+      add("menu", as: story, shell, clip: CGRect(origin: .zero, size: layout.viewport), floor: 3)
     }
     return found
   }

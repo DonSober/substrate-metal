@@ -4,7 +4,8 @@ import PackageDescription
 // Substrate, rebuilt on Metal.
 //
 //   SubstrateCore    The page: state, input map, layout, motion, drawing. Platform-neutral
-//                    (ZeroKitCore only), so an iOS host can reuse all of it.
+//                    (ZeroKitCore only), so an iOS host can reuse all of it. Its `Tooling` folder is the
+//                    playground, the design system's pages and the inspector.
 //   Substrate        The macOS app: launch options, window, and the ZeroKit controller adapter.
 //
 //   ZeroKitCore      The Metal renderer: compositor, shaders, glyph atlas, input helpers.
@@ -28,6 +29,9 @@ import PackageDescription
 //   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
 /// Swift 6 checks at run time that main-actor closures run on the main thread. Debug builds keep that; release builds don't need it.
 let quickRelease: [SwiftSetting] = [.unsafeFlags(["-disable-dynamic-actor-isolation"], .when(configuration: .release))]
+/// With SUBSTRATE_NO_TOOLING set the app is built without `Sources/SubstrateCore/Tooling`, and `NoTooling.swift` is built in its
+/// place. `tools/check.sh` builds it that way as well, so nothing outside that folder can come to need what's in it.
+let hasTooling = Context.environment["SUBSTRATE_NO_TOOLING"] == nil
 let package = Package(
   name: "Substrate",
   platforms: [.macOS(.v14)],
@@ -70,6 +74,7 @@ let package = Package(
       name: "SubstrateCore",
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
       path: "Sources/SubstrateCore",
+      exclude: hasTooling ? ["NoTooling.swift"] : ["Tooling"],
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
                   .copy("Resources/motion-presets.json"), .copy("Resources/glass-presets.json"),
                   .copy("Resources/styles.json")],

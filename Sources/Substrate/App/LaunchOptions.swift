@@ -113,6 +113,7 @@ struct LaunchOptions {
         guard let y = Double(text), y.isFinite else { throw UsageError(description: "--scroll takes points, not \(text)") }
         scrollY = y
       case "--inspector":
+        guard Page.hasTooling else { throw UsageError(description: "--inspector needs the tooling, which this build was made without") }
         inspector = true
       case "--bounce":
         bounces = true

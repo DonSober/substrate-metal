@@ -15,6 +15,10 @@ own design, like Substrate, draws on `ControlKeeper` and `Panels`, which are the
 `ZeroKitMotion` is the springs and tweens, and `MotionToken` the eight ways things move. A new transition `follows` the one for its job,
 and has no numbers of its own. The framework never imports Substrate: what only the app needs stays in `SubstrateCore`. Other packages `import ZeroKit`, which is all of it.
 
+The playground, the design system's pages and the inspector are the app's tooling, in `Sources/SubstrateCore/Tooling`. Nothing
+outside that folder names what's in it: `Page` and its host reach it through `PageTooling`, and it's nil in a build without it
+(`SUBSTRATE_NO_TOOLING=1 swift build`).
+
 ## Check your work
 
     tools/setup.sh   # once per clone
@@ -22,8 +26,8 @@ and has no numbers of its own. The framework never imports Substrate: what only 
 
 `tools/setup.sh` turns on the pre-push hook, or fails and says why. It tells you to source `tools/env.sh`,
 which puts `tools/bin/git` first on PATH so the usual bypasses (`--no-verify`, changing `core.hooksPath`)
-are refused. `tools/check.sh` tests those guardrails, builds, runs the tests, plays input through the
-gallery, inspects the app, checks the playground's views and that a held press is let go when the window
+are refused. `tools/check.sh` tests those guardrails, builds, builds the app again without its tooling, runs the tests, plays
+input through the gallery, inspects the app, checks the playground's views and that a held press is let go when the window
 loses focus, then says what failed and how to fix it. Run it before you say something
 works. A Git hook runs it before every push. Never skip the hook, turn it off, or loosen a check to get
 through: fix the cause, or say what you couldn't fix.

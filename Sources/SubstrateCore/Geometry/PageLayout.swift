@@ -63,7 +63,7 @@ public struct PageLayout: Equatable, Sendable {
   static let railItemGap: CGFloat = 6
 
   public func railItem(_ item: NavItem) -> CGRect {
-    let count = CGFloat(NavItem.allCases.count)
+    let count = CGFloat(NavItem.shown.count)
     let listHeight = count * Self.railItemSize + (count - 1) * Self.railItemGap
     let top = (rail.midY - listHeight / 2).rounded()
     return CGRect(x: rail.midX - Self.railItemSize / 2,

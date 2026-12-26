@@ -4,7 +4,7 @@
   "tagline": "Change anything on screen, in place",
   "summary": "A small circle in a corner of the window that opens into a bar of sections. Pick anything on the page and change its layout, shape, colour, text, states or motion as you watch.",
   "paths": [
-    "Sources/SubstrateCore/Inspector/**",
+    "Sources/SubstrateCore/Tooling/Inspector/**",
     "Sources/SubstrateCore/Resources/styles.json"
   ],
   "flow": [

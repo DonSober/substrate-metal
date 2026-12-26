@@ -21,7 +21,7 @@ final class PageController: ZeroKitPageController {
       NSPasteboard.general.setString(text, forType: .string)
     }
     page.saveFiles = { Self.save($0) }
-    page.chooseImage = { [weak self] done in
+    page.tooling?.chooseImage = { [weak self] done in
       let panel = NSOpenPanel()
       panel.allowedContentTypes = [.image]
       panel.allowsMultipleSelection = false
@@ -119,7 +119,7 @@ final class PageController: ZeroKitPageController {
                             viewportPt: CGSize) {
     // ⌘-scroll zooms a page that can; its momentum is dropped.
     // What's under the inspector doesn't move with it.
-    let isCovered = pointerPt.map(page.inspector.covers) == true
+    let isCovered = isUnderInspector(pointerPt)
     if !isCovered, page.open.zooms, NSEvent.modifierFlags.contains(.command) {
       if !isMomentum, page.open.zoom(by: exp(CGFloat(-deltaY) * 0.01)) { requestRender() }
       return
@@ -157,7 +157,7 @@ final class PageController: ZeroKitPageController {
 
   /// A press in the search field focuses it; a press anywhere else takes focus away.
   func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
-    if page.inspector.press(at: pointPt, clickCount: clickCount, modifiers: modifiers) {
+    if page.tooling?.press(at: pointPt, clickCount: clickCount, modifiers: modifiers) == true {
       requestRender()
       return true
     }
@@ -181,8 +181,8 @@ final class PageController: ZeroKitPageController {
   func handlePointerDrag(pointPt: CGPoint) {
     pointerPt = pointPt
     page.ui.pointerDragged(to: pointPt)
-    if page.inspector.isPressed {
-      page.inspector.drag(to: pointPt)
+    if let tooling = page.tooling, tooling.isPressed {
+      tooling.drag(to: pointPt)
       return requestRender()
     }
     if page.open.drag(to: pointPt) { requestRender() }
@@ -190,8 +190,8 @@ final class PageController: ZeroKitPageController {
 
   func handlePointerUp(pointPt: CGPoint) {
     page.ui.pointerUp(at: pointPt)
-    if page.inspector.isPressed {
-      page.inspector.release()
+    if let tooling = page.tooling, tooling.isPressed {
+      tooling.release()
       return requestRender()
     }
     let wasGrabbing = page.open.cursor(at: pointPt) == .grabbing
@@ -204,8 +204,8 @@ final class PageController: ZeroKitPageController {
   /// go where the pointer last was, or the page stays pressed until the next whole click.
   func cancelActiveGestures() {
     page.ui.runtime.cancelInput()
-    if page.inspector.isPressed {
-      page.inspector.release()
+    if let tooling = page.tooling, tooling.isPressed {
+      tooling.release()
     } else {
       _ = page.open.release(at: pointerPt ?? .zero)
     }
@@ -219,8 +219,8 @@ final class PageController: ZeroKitPageController {
 
   /// An open hand over the timeline's brush, a closed one while it's held.
   func preferredCursor(for hoveredID: String?, pointPt: CGPoint) -> NSCursor? {
-    if page.inspector.wantsCrosshair(at: pointPt) { return .crosshair }
-    if page.inspector.covers(pointPt) { return nil }
+    if page.tooling?.wantsCrosshair(at: pointPt) == true { return .crosshair }
+    if isUnderInspector(pointPt) { return nil }
     return switch page.open.cursor(at: pointPt) {
     case .grab: .openHand
     case .grabbing: .closedHand
@@ -228,21 +228,26 @@ final class PageController: ZeroKitPageController {
     }
   }
 
+  /// Whether `point` is on the inspector, in a build that has one: what's under it isn't scrolled, zoomed or pointed at.
+  private func isUnderInspector(_ point: CGPoint?) -> Bool {
+    point.flatMap { page.tooling?.covers($0) } == true
+  }
+
   /// A pinch zooms a page that can, about the pointer.
   func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {
-    guard pointerPt.map(page.inspector.covers) != true else { return }
+    guard !isUnderInspector(pointerPt) else { return }
     if page.open.zoom(by: 1 + CGFloat(magnificationDelta)) { requestRender() }
   }
 
   /// The focused part comes before the page. What neither takes is the text system's.
   func handleKeyDown(_ event: KeyEvent) -> Bool {
-    let isUsed = page.inspector.key(event) || page.open.keyBeforeParts(event) || page.ui.key(event, editing: readActiveTextEditor()) || page.open.key(event)
+    let isUsed = page.tooling?.key(event) == true || page.open.keyBeforeParts(event) || page.ui.key(event, editing: readActiveTextEditor()) || page.open.key(event)
     if isUsed { requestRender() }
     return isUsed
   }
 
   func handleKeyUp(_ event: KeyEvent) {
-    if page.inspector.keyUp(event) || page.open.keyUp(event) { requestRender() }
+    if page.tooling?.keyUp(event) == true || page.open.keyUp(event) { requestRender() }
   }
 
   func handleSystemPreferencesChanged(reduceMotion: Bool, reduceTransparency: Bool, increaseContrast: Bool) {

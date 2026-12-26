@@ -23,7 +23,7 @@ Read the source; it is the documentation.
 
 - App: `Sources/Substrate` (window, launch options, snapshots, `--agent-inspect`), `Sources/SubstrateCore`
   (page, scenes, layout, motion, theme), `Sources/ZeroKitMotion` (springs, tweens).
-- The playground, and how to add a component (`Sources/SubstrateCore/Stories`) or a control to it: `docs/PLAYGROUND.md`
+- The playground, and how to add a component (`Sources/SubstrateCore/Tooling/Stories`) or a control to it: `docs/PLAYGROUND.md`
 - Host view, its window and layers, and its state: `Sources/ZeroKitMac/ZeroKitCanvasView.swift`
 - Live resize, the display link, going idle and drawing a frame: `Sources/ZeroKitMac/ZeroKitCanvasView+Frames.swift`
 - IME, the text commands and the Edit menu's actions: `Sources/ZeroKitMac/ZeroKitCanvasView+TextInput.swift`

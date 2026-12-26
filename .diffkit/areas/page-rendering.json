@@ -8,6 +8,7 @@
     "Sources/SubstrateCore/Page.swift",
     "Sources/SubstrateCore/InvoicesPage.swift",
     "Sources/SubstrateCore/PanelPage.swift",
+    "Sources/SubstrateCore/PageRegion.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",
     "Sources/SubstrateCore/Motion/Dust.swift",

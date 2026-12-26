@@ -31,6 +31,9 @@ public enum NavItem: Int, CaseIterable, Sendable {
     case .designSystem: "Design System"
     }
   }
+
+  /// The rail's items. The design system's page is the tooling's, so a build without the tooling has no item for it.
+  public static let shown: [NavItem] = allCases.filter { $0 != .designSystem || Page.hasTooling }
 }
 
 /// Everything the user can ask of the page. Pointer, keyboard and VoiceOver input are translated

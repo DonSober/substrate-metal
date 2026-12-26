@@ -4,7 +4,7 @@
   "tagline": "The tokens and primitives, page by page",
   "summary": "A set of dark pages with a sidebar of their own, opened from the last item in the rail. Ten show the design's foundations, from colours to layers, and ten show one working control each.",
   "paths": [
-    "Sources/SubstrateCore/DesignSystem/**",
+    "Sources/SubstrateCore/Tooling/DesignSystem/**",
     "docs/zerokit/DESIGN-SYSTEM-NOTES.md"
   ],
   "flow": [

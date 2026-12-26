@@ -10,7 +10,7 @@ struct ShellScene {
   let controls: PageControls
 
   func draw(in ctx: RenderContext) {
-    Self.rail(ctx, NavItem.allCases.map { (item: $0, frame: layout.railItem($0)) }, active: activeNav, controls)
+    Self.rail(ctx, NavItem.shown.map { (item: $0, frame: layout.railItem($0)) }, active: activeNav, controls)
 
     let avatar = layout.avatar
     Self.account(ctx, in: avatar)

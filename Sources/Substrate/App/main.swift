@@ -46,7 +46,7 @@ extension LaunchOptions {
   @MainActor
   func configure(_ page: Page) {
     page.bounces = bounces
-    page.inspector.isEnabled = inspector
+    page.tooling?.isEnabled = inspector
     if let momentumFriction { page.momentumFriction = momentumFriction }
   }
 }
@@ -126,15 +126,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                 appearance: options.appearance)
       self.controller = controller
       options.configure(controller.page)
-      // The panel's line about holding H goes for good once it has been used.
-      let helpUsed = "componentBrowser.helpUsed"
-      if UserDefaults.standard.bool(forKey: helpUsed) { controller.page.hideHelpHint() }
-      controller.page.onFirstHelp = { UserDefaults.standard.set(true, forKey: helpUsed) }
-      // Its circle, in the corner it was left in.
-      let corner = "inspector.corner", inspector = controller.page.inspector
-      inspector.isEnabled = true
-      if let last = UserDefaults.standard.string(forKey: corner).flatMap(Inspector.Corner.init) { inspector.corner = last }
-      inspector.onMove = { UserDefaults.standard.set($0.rawValue, forKey: corner) }
+      if let tooling = controller.page.tooling {
+        // The panel's line about holding H goes for good once it has been used.
+        let helpUsed = "componentBrowser.helpUsed"
+        if UserDefaults.standard.bool(forKey: helpUsed) { tooling.hideHelpHint() }
+        tooling.onFirstHelp = { UserDefaults.standard.set(true, forKey: helpUsed) }
+        // The inspector's circle, in the corner it was left in.
+        let corner = "inspector.corner"
+        tooling.isEnabled = true
+        if let last = UserDefaults.standard.string(forKey: corner) { tooling.corner = last }
+        tooling.onMove = { UserDefaults.standard.set($0, forKey: corner) }
+      }
       controller.page.scroll(by: options.scrollY)
       host.present(canvas, size: options.viewport, title: "Substrate")
       // --click in the window: press each point once the first frames are up, as a pointer would.

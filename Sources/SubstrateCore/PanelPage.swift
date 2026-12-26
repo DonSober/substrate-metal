@@ -2,7 +2,8 @@ import CoreGraphics
 import ZeroKitComponents
 import ZeroKitCore
 
-/// What fills the panel for an item in the rail. A new one is a class with a `draw`, and a line in `Page.make`.
+/// What fills the panel for an item in the rail. A new one is a class with a `draw`, and a line in `Page.make`. One that's
+/// tooling goes in the `Tooling` folder, with its line in `Tooling.page(for:)`.
 ///
 /// ZeroKitUI's parts take their input before a page hears of it, so one made of parts alone, as the design system is, needs no more
 /// than `draw`. The rest is for what a page does itself. A `Bool` says whether it used the input, which draws a frame.

@@ -1,6 +1,6 @@
 # What the Design System pages took
 
-Ten Pencil pages rebuilt on ZeroKit, and a page for each of ten primitives, in `Sources/SubstrateCore/DesignSystem`. This lists
+Ten Pencil pages rebuilt on ZeroKit, and a page for each of ten primitives, in `Sources/SubstrateCore/Tooling/DesignSystem`. This lists
 where the framework fell short: what was added to it, what is still drawn by hand, and what was worked round.
 
 About 130 of the 850 lines are hand drawing (`DesignPictures.swift`). The rest is content, named styles, and rows and columns of them.
@@ -46,5 +46,5 @@ Each is a `kit.box`. The first two are worth adding if another page wants them.
 ## Added since
 
 - **One type for a page.** `Page`, `PageController` and `InputMap` each asked which page was open. Now a page is a `PanelPage`
-  (`Sources/SubstrateCore/PanelPage.swift`): a class with a `draw`, and a line in `Page.make`.
+  (`Sources/SubstrateCore/PanelPage.swift`): a class with a `draw`, and a line in `Page.make`, or in `Tooling.page(for:)` for one that's tooling, as these are.
 - **Tag Input and OTP Input** are ported, as `tokenInput` and `otpInput`, so both pages show a working one.

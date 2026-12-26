@@ -28,7 +28,7 @@ public final class Page {
   public var reduceMotion = false {
     didSet {
       invoices.reduceMotion = reduceMotion
-      inspector.reduceMotion = reduceMotion
+      tooling?.reduceMotion = reduceMotion
     }
   }
   private let measurer: TextMeasuring
@@ -37,19 +37,13 @@ public final class Page {
   private let invoices: InvoicesPage
   /// Every invoice: the seed's, and what's been done to them since.
   public var docs: [Doc] { invoices.docs }
-  /// As the page opened: what the playground's stories show.
-  private let seed: [Doc]
   /// The list's groups for the current period and search.
   public var groups: [DocGroup] { invoices.groups }
   private let avatars: Avatars
-  /// The design system's parts, one at a time. The inspector tunes what it shows.
-  private lazy var playground = makePlayground()
   /// What the rail's items have opened so far.
   private var opened: [NavItem: any PanelPage] = [:]
-  /// Undo, for what the inspector tunes.
-  private let history = TuningHistory()
-  /// The circle in the corner, which changes anything on screen. Off until the host turns it on.
-  public private(set) lazy var inspector = makeInspector()
+  /// The playground, the design system's pages and the inspector. Nil in a build without them (`PageTooling`).
+  public private(set) var tooling: (any PageTooling)?
   private var tokenRevision = TokenLibrary.shared.revision
 
   /// `now` is the moment the page opens: the system clock in the app, the web reference's clock
@@ -59,7 +53,6 @@ public final class Page {
     let days = Days(now: now)
     self.days = days
     let docs = DocSeed.load(days: days)
-    seed = docs
     let shared = PageShared(state: PageState(today: now), layout: PageLayout(viewport: viewport))
     self.shared = shared
     self.measurer = measurer
@@ -77,6 +70,10 @@ public final class Page {
       guard let action = InputMap.action(forHit: id) else { return }
       if apply(action) { requestRender() }
     }
+    tooling = Self.makeTooling(ToolingSite(
+      ui: controls.ui, states: controls.states, seed: docs, days: days, avatars: avatars, measurer: measurer, appearance: appearance,
+      shared: shared, invoices: invoices, open: { [unowned self] in open }, apply: { [unowned self] in apply($0) },
+      reduceMotion: { [unowned self] in reduceMotion }, copy: { [unowned self] in copyToClipboard?($0) }))
   }
 
   // MARK: Actions
@@ -90,7 +87,7 @@ public final class Page {
       // Another item in the rail: the page that was open hears of it before the invoices move to the action.
       guard state.activeNav != before.item else { return }
       before.page.leave()
-      inspector.leavePage()
+      tooling?.leavePage()
     }
   }
 
@@ -110,9 +107,9 @@ public final class Page {
   /// to draw.
   @discardableResult
   public func pointerMoved(to point: CGPoint?, over region: String?) -> Bool {
-    var changed = inspector.pointerMoved(to: point)
+    var changed = tooling?.pointerMoved(to: point) == true
     // What's under the inspector isn't pointed at.
-    let isCovered = point.map(inspector.covers) == true
+    let isCovered = point.flatMap { tooling?.covers($0) } == true
     let point = isCovered ? nil : point, region = isCovered ? nil : region
     invoices.pointerIs(at: point)
     changed = open.pointerMoved(to: point) || changed
@@ -139,14 +136,14 @@ public final class Page {
 
   private func make(_ item: NavItem) -> any PanelPage {
     switch item {
-    case .clients: playground
-    case .designSystem: DesignSystem(ui: controls.ui) { [unowned self] in copyToClipboard?($0) }
+    // The tooling's pages, in a build that has it.
+    case .clients, .designSystem: tooling?.page(for: item) ?? invoices
     // Those without a page of their own yet share the invoices.
     case .home, .inbox, .invoices, .payments, .bills, .products: invoices
     }
   }
 
-  // MARK: The playground and the inspector
+  // MARK: Saved values
 
   /// Loads `motion-presets.json`, `component-tokens.json`, `glass-presets.json` and `styles.json`, so the app starts with the saved
   /// transitions and design values. Call once at launch.
@@ -172,98 +169,8 @@ public final class Page {
     return problems
   }
 
-  /// The app's own screens, for the inspector to pick from: where each piece is, and the story that's its home.
-  private func regions() -> [InspectorRegion] {
-    let rail = InspectorRegion(id: "rail", story: "rail", frame: layout.rail)
-    return open === invoices ? [rail] + invoices.regions() : [rail]
-  }
-
-  private func makeInspector() -> Inspector {
-    Inspector(ui: controls.ui, history: history, host: Inspector.Host(
-      elements: { [unowned self] in open.elements }, regions: { [unowned self] in regions() }, story: { [unowned self] in playground.catalog.shelf[$0] },
-      states: controls.states, names: { [unowned self] in playground.catalog.names }, copy: { [unowned self] in copyToClipboard?($0) },
-      isPlayground: { [unowned self] in state.activeNav == .clients }, item: { [unowned self] in playground.item }, preview: { [unowned self] in playground.preview },
-      open: { [unowned self] id in
-        if state.activeNav != .clients { apply(.navigate(.clients)) }
-        playground.open(id)
-      }))
-  }
-
-  private func makePlayground() -> Playground {
-    let playground = Playground(StoryEnvironment(
-      docs: seed, days: days, avatars: avatars, measurer: measurer, appearance: appearance,
-      reduceMotion: { [unowned self] in self.reduceMotion }, scale: { [unowned self] in shared.backingScale },
-      drawRows: { [unowned self] ctx, stage, state, controls in
-        self.drawStoryRows(ctx, in: stage, state, controls: controls)
-      }, ui: controls.ui))
-    playground.onOpen = { [unowned self] in inspector.itemChanged() }
-    playground.inspector = { [unowned self] in inspector.room }
-    playground.changes = { [unowned self] in inspector.changed }
-    return playground
-  }
-
-  /// A story's rows: a table of `state.docs` drawn by the list's own scene, centred on the
-  /// stage. Returns each row's rect.
-  private func drawStoryRows(_ ctx: RenderContext, in stage: CGRect, _ state: DocRowStoryState,
-                             controls: PageControls?) -> [CGRect] {
-    guard !state.docs.isEmpty, let source = groups.first else { return [] }
-    let group = DocGroup(id: source.id, title: source.title, subtitle: source.subtitle, range: source.range,
-                         docs: state.docs, limit: nil, slot: source.slot)
-    let width = min(stage.width, layout.column.width)
-    let probe = GroupFrame(top: 0, width: width, x: 0, rows: state.docs.count, hasMore: false)
-    let top = (stage.midY - probe.fullHeight / 2).rounded()
-    let frame = GroupFrame(top: top, width: width, x: (stage.midX - width / 2).rounded(), rows: state.docs.count,
-                           hasMore: false)
-    let content = DocTableMetrics.contentWidths(state.docs, measurer: measurer)
-    guard let tracks = TableTracks(content: content, available: frame.available) else { return [] }
-    var hover = RowHover()
-    if let i = state.hovered, state.docs.indices.contains(i) {
-      hover.hover(state.docs[i].id, index: i, reduceMotion: true)
-    }
-    // The selection fills: one per run of selected rows.
-    var fills: [(y: CGFloat, height: CGFloat)] = []
-    var runStart: Int?
-    for i in 0...state.docs.count {
-      let on = i < state.docs.count && state.selected.contains(state.docs[i].id)
-      if on, runStart == nil { runStart = i }
-      if !on, let start = runStart {
-        fills.append((CGFloat(start) * DocTableMetrics.rowHeight, CGFloat(i - start) * DocTableMetrics.rowHeight))
-        runStart = nil
-      }
-    }
-    let hoveredID = state.hovered.flatMap { state.docs.indices.contains($0) ? state.docs[$0].id : nil }
-    let rowStates = TableRowStates(shown: { state.selecting || $0 == hoveredID ? 1 : 0 },
-                                   checked: { state.selected.contains($0) ? 1 : 0 },
-                                   selected: state.selected, isSelecting: state.selecting, fills: fills)
-    var scene = DocTableScene(
-      group: group, docs: state.docs, frame: frame, layout: ColumnLayout(tracks), sort: nil,
-      more: DocTableScene.MoreButtons(less: false, more: false), batch: nil,
-      days: days,
-      avatars: avatars, hover: hover, rowStates: rowStates, header: HeaderMotion(), morphs: state.morphs, labelMorph: nil,
-      clip: stage)
-    scene.controls = controls
-    scene.sorts = false
-    scene.draw(in: ctx)
-    return state.docs.indices.map { frame.row($0) }
-  }
-
   /// Puts text on the clipboard. Set by the platform layer.
   public var copyToClipboard: ((String) -> Void)?
-
-  /// Asks the user for an image file and calls back with it, to put behind the playground's glass. Set by the platform layer.
-  public var chooseImage: ((@escaping (URL) -> Void) -> Void)? {
-    get { playground.preview.glass.chooseImage }
-    set { playground.preview.glass.chooseImage = newValue }
-  }
-
-  /// Leaves out the panel's line pointing to H (it has been used before).
-  public func hideHelpHint() { inspector.help.hideHint() }
-
-  /// Called when H is first used. Set by the platform layer, which remembers it.
-  public var onFirstHelp: (() -> Void)? {
-    get { inspector.help.onFirstUse }
-    set { inspector.help.onFirstUse = newValue }
-  }
 
   // MARK: Heat map
 
@@ -283,7 +190,7 @@ public final class Page {
     var moving = invoices.advance(dtMs: dtMs)
     let open = open
     if open !== invoices { moving = open.advance(dtMs: dtMs) || moving }
-    return inspector.advance(dtMs: dtMs) || moving
+    return tooling?.advance(dtMs: dtMs) == true || moving
   }
 
   public func build(_ ctx: RenderContext, viewport: CGSize, pointer: CGPoint? = nil) {
@@ -303,7 +210,7 @@ public final class Page {
     ctx.addRect(CGRect(origin: .zero, size: viewport), fill: Theme.canvas, layer: .baseChrome)
     ShellScene(layout: layout, activeNav: state.activeNav, controls: controls).draw(in: ctx)
     open.draw(in: ctx, area: layout.panel)
-    inspector.draw(ctx, viewport: viewport)
+    tooling?.draw(ctx, viewport: viewport)
   }
 
   // MARK: Scrolling

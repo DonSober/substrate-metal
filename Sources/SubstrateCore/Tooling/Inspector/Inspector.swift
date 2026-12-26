@@ -11,13 +11,13 @@ import ZeroKitUIAdapter
 /// sections, whose panel edits what's picked on the page. Nothing on the page needs code for it. A kit's element says all there
 /// is to say with its `Style`, and a screen the app draws by hand has a story that does (`Page.regions`).
 @MainActor
-public final class Inspector {
+final class Inspector {
   /// What the page lends it.
   struct Host {
     /// The kit that draws the open page, if one does.
     var elements: () -> Kit?
     /// The pieces of the screens the app draws by hand, the outermost first.
-    var regions: () -> [InspectorRegion]
+    var regions: () -> [PageRegion]
     var story: (String) -> (any ComponentStory)?
     /// Keeps the app's own controls in a state.
     var states: ControlStates
@@ -33,18 +33,18 @@ public final class Inspector {
     var open: (String) -> Void
   }
 
-  public enum Corner: String, CaseIterable {
+  enum Corner: String, CaseIterable {
     case topLeft, topRight, bottomLeft, bottomRight
     var isLeft: Bool { self == .topLeft || self == .bottomLeft }
     var isTop: Bool { self == .topLeft || self == .topRight }
   }
 
   /// Off, it isn't there at all.
-  public var isEnabled = false
-  public var corner = Corner.bottomRight
+  var isEnabled = false
+  var corner = Corner.bottomRight
   /// It was put in another corner.
-  public var onMove: (Corner) -> Void = { _ in }
-  public private(set) var isOpen = false
+  var onMove: (Corner) -> Void = { _ in }
+  private(set) var isOpen = false
   var reduceMotion = false
 
   let host: Host
@@ -95,7 +95,7 @@ public final class Inspector {
   private var press: (at: CGPoint, isMoving: Bool)?
   private var handle: String?
   /// It took the press that's down, so its drag and release aren't the page's.
-  public private(set) var isPressed = false
+  private(set) var isPressed = false
   private var isSliding = false
   private var hits: [DialHit] = []
   private var form: InspectorForm?
@@ -215,7 +215,7 @@ public final class Inspector {
       let end = isExact ? path.count - 1 : path.lastIndex { $0.namedStyle != nil || $0.button != nil } ?? path.count - 1
       return InspectorTarget(kind: .element(path[end], path: Array(path[...end])))
     }
-    return regions.last { $0.floor == top }.flatMap { region in host.story(region.story).map { InspectorTarget(kind: .story(region, $0)) } }
+    return regions.last { $0.floor == top }.flatMap { region in host.story(region.component).map { InspectorTarget(kind: .story(region, $0)) } }
   }
 
   /// Finds what's picked in this frame. Nil: it isn't on screen.
@@ -308,7 +308,7 @@ public final class Inspector {
   }
 
   /// Whether a point is on it, and so not on the page.
-  public func covers(_ point: CGPoint) -> Bool {
+  func covers(_ point: CGPoint) -> Bool {
     guard isShown else { return false }
     return bar.contains(point) || section != nil && sheet.contains(point)
   }
@@ -679,7 +679,7 @@ public final class Inspector {
     return isPicking || wasOver || point.map(covers) == true
   }
 
-  public func press(at point: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
+  func press(at point: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool {
     isPressed = takesPress(at: point, clickCount: clickCount, modifiers: modifiers)
     return isPressed
   }
@@ -705,7 +705,7 @@ public final class Inspector {
     return true
   }
 
-  public func drag(to point: CGPoint) {
+  func drag(to point: CGPoint) {
     if let id = handle {
       pointer = point
       if let hit = hits.last(where: { $0.id == id }) { form?.drags[id]?(hit, point) }
@@ -726,7 +726,7 @@ public final class Inspector {
     self.press = (point, true)
   }
 
-  public func release() {
+  func release() {
     isPressed = false
     if handle != nil {
       handle = nil
@@ -746,9 +746,9 @@ public final class Inspector {
     onMove(corner)
   }
 
-  public func wantsCrosshair(at point: CGPoint) -> Bool { isShown && isPicking && !covers(point) }
+  func wantsCrosshair(at point: CGPoint) -> Bool { isShown && isPicking && !covers(point) }
 
-  public func key(_ event: KeyEvent) -> Bool {
+  func key(_ event: KeyEvent) -> Bool {
     guard isShown, isOpen || entry.isEditing else { return false }
     if entry.isEditing { return entryKey(event) }
     guard ui.activeEditor == nil else { return false }
@@ -773,7 +773,7 @@ public final class Inspector {
     return true
   }
 
-  public func keyUp(_ event: KeyEvent) -> Bool {
+  func keyUp(_ event: KeyEvent) -> Bool {
     guard help.isHeld, event.charactersIgnoringModifiers.lowercased() == "h" else { return false }
     help.setHeld(false)
     return true

@@ -1,7 +1,13 @@
 # The playground
 
 The design system, one thing at a time (third in the rail). A sidebar of categories, a grid of what's in one, and a page
-for each thing with nothing else on it. The inspector's bar is the only panel. Its code is `Sources/SubstrateCore/Playground`.
+for each thing with nothing else on it. The inspector's bar is the only panel. Its code is `Sources/SubstrateCore/Tooling/Playground`.
+
+The playground, the design system's pages and the inspector are the app's tooling, and all of it is in `Sources/SubstrateCore/Tooling`.
+`Page` and its host know it only as a `PageTooling` (`Sources/SubstrateCore/PageTooling.swift`), which `Tooling/Tooling.swift` is.
+`SUBSTRATE_NO_TOOLING=1 swift build --scratch-path .build/no-tooling` builds the app without the folder: the rail then has no
+Design System, Clients shows the invoices, and there's no inspector. `tools/check.sh` builds it that way too, so code outside the
+folder that names what's in it stops the push.
 
 | Category | What's in it | Found in |
 | --- | --- | --- |
@@ -31,7 +37,7 @@ for each thing with nothing else on it. The inspector's bar is the only panel. I
 ## The inspector
 
 The circle in the window's corner changes anything on screen, where it is, and whatever is open in the playground. It opens into a bar of sections (Layout, Shape,
-Color, Text, States, Motion, Changes), and each opens a panel over the bar. Drag it to any corner. Its code is `Sources/SubstrateCore/Inspector`.
+Color, Text, States, Motion, Changes), and each opens a panel over the bar. Drag it to any corner. Its code is `Sources/SubstrateCore/Tooling/Inspector`.
 
 - While Pick is lit, a press on the page picks what's there and doesn't reach the app. ⌘ picks the innermost thing. Escape ends
   picking, then lets go, then closes the panel, then the bar.
@@ -45,7 +51,7 @@ Color, Text, States, Motion, Changes), and each opens a panel over the bar. Drag
 
 ## Adding a story
 
-1. Write a `ComponentStory` in `Sources/SubstrateCore/Stories/`. It declares its `controls`, which are its Content section, and its
+1. Write a `ComponentStory` in `Sources/SubstrateCore/Tooling/Stories/`. It declares its `controls`, which are its Content section, and its
    `tokens`, `colors`, `styles`, `states`, `swaps` and `motions`. The playground and the inspector do the rest. One with `motions` also
    writes `demo()`, the timed steps that make it play each.
 2. Draw it with the app's own scene. If the drawing is private to a bigger scene, pull it out (as `RowParts` was) rather than copying it.

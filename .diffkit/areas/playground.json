@@ -4,10 +4,12 @@
   "tagline": "The design system, one thing at a time",
   "summary": "A page, third in the rail, that lists every color, text style, size, glass preset, transition, icon, control and component, and opens each by itself to be tuned.",
   "paths": [
-    "Sources/SubstrateCore/Playground/**",
-    "Sources/SubstrateCore/Controls/PanelControls.swift",
-    "Sources/SubstrateCore/Stories/**",
-    "Sources/SubstrateCore/Dial/**",
+    "Sources/SubstrateCore/Tooling/Playground/**",
+    "Sources/SubstrateCore/Tooling/Stories/**",
+    "Sources/SubstrateCore/Tooling/Dial/**",
+    "Sources/SubstrateCore/Tooling/Glass/**",
+    "Sources/SubstrateCore/Tooling/{Tooling,PanelControls,Changes}.swift",
+    "Sources/SubstrateCore/{PageTooling,NoTooling}.swift",
     "Sources/SubstrateCore/Tokens/**",
     "Sources/SubstrateCore/Glass/**",
     "tools/check-playground.py",
@@ -75,6 +77,10 @@
     {
       "name": "Undo",
       "summary": "Every change can be undone and redone, and undoing goes to where it was made."
+    },
+    {
+      "name": "A build without it",
+      "summary": "The playground, the design system's pages and the inspector sit in one folder behind one protocol, so the app can be built without them."
     }
   ],
   "dependsOn": [
