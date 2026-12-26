@@ -50,15 +50,17 @@ final class RepositoryTests: XCTestCase {
   /// Forwarded by `ZeroKitUIPage`, though a page on its own may do without them.
   private let alsoForwards: [(method: String, call: String)] = [("func step", "ui.step("), ("func handleAction", "ui.press(")]
 
-  /// `ZeroKitPageController` has an empty default for each of these, so a page that leaves one out
-  /// compiles, and that input never reaches its parts. A `ZeroKitUIPage` gets them all.
+  /// The compiler sees that a page has each input method, and not that the method tells the parts. One that
+  /// doesn't compiles, and that input never reaches them. `componentRuntime` and `contextMenu` have defaults
+  /// still, so those two are looked for by name as well.
   func testAPageThatRendersPartsForwardsItsInput() throws {
     for file in try sources("Sources") {
       let controllers = try found("class (\\w+)\\s*:[^{]*ZeroKitPageController", in: file.text)
       // One that holds its renderer elsewhere still says it has parts, by handing the canvas their runtime.
       guard !controllers.isEmpty, file.text.contains("ZeroKitRenderer") || file.text.contains("var componentRuntime") else { continue }
-      let missing = forwards.map(\.method).filter { !file.text.contains($0) }
-      XCTAssertEqual(missing, [], "\(file.path): conform to ZeroKitUIPage, as GalleryPage does")
+      let optional = ["var componentRuntime", "func contextMenu"]
+      let missing = forwards.filter { !file.text.contains($0.call) || (optional.contains($0.method) && !file.text.contains($0.method)) }
+      XCTAssertEqual(missing.map(\.method), [], "\(file.path): call ui in these, as ZeroKitUIPage does")
     }
   }
 

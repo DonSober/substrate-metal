@@ -27,6 +27,10 @@ public struct ActiveTextInputContext {
 }
 
 /// Primary interface for a Metal-first ZeroKit surface.
+///
+/// Input the canvas delivers has no default: a page that leaves one out doesn't compile. A page with
+/// nothing to do for one writes the empty body and says why. Only the hooks under "Optional hooks"
+/// have defaults, in the extension below.
 @MainActor
 public protocol ZeroKitPageController: AnyObject {
     /// Steps springs and animations at `dt`. Returns `true` if another frame is needed.
@@ -54,13 +58,10 @@ public protocol ZeroKitPageController: AnyObject {
     /// Hover updates (drives 3D tilt & hover springs).
     func handleHover(id: String?, pointerPt: CGPoint?)
 
-    /// Vertical & horizontal scroll events (after unified H/V axis disambiguation).
-    func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize)
-    /// The same, saying whether the movement is the system's momentum (the finger has lifted).
+    /// Vertical scroll (after unified H/V axis disambiguation). `isMomentum` says the movement is the
+    /// system's momentum (the finger has lifted). A wheel notch comes with `isPrecise` false.
     func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize)
-    /// Extra friction on vertical scroll momentum, per second (`MomentumFriction`); 0 keeps the system's.
-    var verticalMomentumFriction: Double { get }
-    func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize)
+    /// Sideways scroll over a horizontal scroll zone. `cancelled` says the swipe was called off, and comes with `ended`.
     func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, cancelled: Bool, viewportPt: CGSize)
 
     /// Called when the host window loses focus, resigns key, or an active interaction must be cleanly aborted.
@@ -75,11 +76,18 @@ public protocol ZeroKitPageController: AnyObject {
     /// once per press, even when the window loses focus or ⌘ swallows the real key-up.
     func handleKeyUp(_ event: KeyEvent)
 
-    /// Active pure-Metal text editor hooks for `NSTextInputClient`.
+    /// Active pure-Metal text editor hooks for `NSTextInputClient`. A page with no text to type into
+    /// has no context and no editor.
     var activeTextInputContext: ActiveTextInputContext? { get }
     func readActiveTextEditor() -> TextEditorState?
     func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void)
+    /// Return in a one-line editor that `handleKeyDown` didn't take, or VoiceOver's confirm on it.
     func handleTextInputSubmit()
+
+    // MARK: Optional hooks. Each has a default in the extension below.
+
+    /// Extra friction on vertical scroll momentum, per second (`MomentumFriction`); 0 keeps the system's.
+    var verticalMomentumFriction: Double { get }
 
     /// Whether a video stream is actively playing (allows 30 Hz idle video pacing).
     var hasActiveVideo: Bool { get }
@@ -126,28 +134,9 @@ public protocol ZeroKitPageController: AnyObject {
     var componentRuntime: UIRuntime? { get }
 }
 
+/// The optional hooks' defaults. Input has none here, on purpose: see the protocol.
 public extension ZeroKitPageController {
-    func handlePointerDown(pointPt: CGPoint, clickCount: Int, modifiers: KeyModifiers) -> Bool { false }
-    func handlePointerDrag(pointPt: CGPoint) {}
-    func handlePointerUp(pointPt: CGPoint) {}
-    func handleHover(id: String?, pointerPt: CGPoint?) {}
-    func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {}
-    func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize) {
-        handleVerticalScroll(deltaY: deltaY, isPrecise: isPrecise, began: began, ended: ended, viewportPt: viewportPt)
-    }
     var verticalMomentumFriction: Double { 0 }
-    func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {}
-    func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, cancelled: Bool, viewportPt: CGSize) {
-        handleHorizontalScroll(zoneID: zoneID, deltaX: deltaX, isPrecise: isPrecise, began: began, ended: ended || cancelled, viewportPt: viewportPt)
-    }
-    func cancelActiveGestures() {}
-    func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {}
-    func handleKeyDown(_ event: KeyEvent) -> Bool { false }
-    func handleKeyUp(_ event: KeyEvent) {}
-    var activeTextInputContext: ActiveTextInputContext? { nil }
-    func readActiveTextEditor() -> TextEditorState? { nil }
-    func mutateActiveTextEditor(_ mutate: (inout TextEditorState) -> Void) {}
-    func handleTextInputSubmit() {}
     var hasActiveVideo: Bool { false }
     func preferredCursor(for hoveredID: String?, pointPt: CGPoint) -> NSCursor? { nil }
     func isWindowDragRegion(pointPt: CGPoint) -> Bool { false }

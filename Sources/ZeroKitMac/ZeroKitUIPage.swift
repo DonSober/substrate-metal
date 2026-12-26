@@ -3,15 +3,22 @@ import ZeroKitCore
 import ZeroKitUI
 import ZeroKitUIAdapter
 
-/// A page made of ZeroKitUI parts. Give it a renderer and draw the parts; every input call the canvas
-/// makes reaches them without being written out.
+/// A page made of ZeroKitUI parts. Give it a renderer and draw the parts; every input the parts take
+/// reaches them without being written out.
 ///
 ///     @MainActor final class SettingsPage: ZeroKitUIPage {
 ///       let ui = ZeroKitRenderer()
 ///       func buildScene(…) { ui.begin(ctx, pointer: pointerPt); …; ui.end() }
+///       func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {}  // Nothing here zooms.
+///       func handleKeyUp(_ event: KeyEvent) {}  // The parts act when a key goes down.
+///       func handleTextInputSubmit() {}  // Return is a key to the parts.
 ///     }
 ///
-/// Write one of these methods yourself only to do something besides, and forward to `ui` in it as
+/// The parts take no pinch, key release or submit, so the page writes those three: what it does with
+/// them, or an empty body that says why. Nothing here fills them in, or a page that needs one would
+/// lose it without a sound.
+///
+/// Write one of the others yourself only to do something besides, and forward to `ui` in it as
 /// the default does, or that input never reaches the parts.
 @MainActor public protocol ZeroKitUIPage: ZeroKitPageController {
   var ui: ZeroKitRenderer { get }
@@ -44,16 +51,10 @@ public extension ZeroKitUIPage {
   func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool, viewportPt: CGSize) {
     _ = ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, isMomentum: isMomentum, modifiers: scrollModifiers())
   }
-  func handleVerticalScroll(deltaY: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dy: deltaY, isPrecise: isPrecise, began: began, ended: ended, modifiers: scrollModifiers())
-  }
   func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, isMomentum: Bool,
                               cancelled: Bool, viewportPt: CGSize) {
     _ = ui.scroll(dx: deltaX, isPrecise: isPrecise, began: began, ended: ended || cancelled, isMomentum: isMomentum,
                   modifiers: scrollModifiers())
-  }
-  func handleHorizontalScroll(zoneID: String, deltaX: Float, isPrecise: Bool, began: Bool, ended: Bool, viewportPt: CGSize) {
-    _ = ui.scroll(dx: deltaX, isPrecise: isPrecise, began: began, ended: ended, modifiers: scrollModifiers())
   }
 
   func handleKeyDown(_ event: KeyEvent) -> Bool { ui.key(event, editing: readActiveTextEditor()) }

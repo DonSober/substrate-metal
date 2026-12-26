@@ -126,6 +126,11 @@ final class Page: ZeroKitUIPage {
     bar.draw(ctx, in: CGRect(origin: CGPoint(x: 24, y: 20), size: bar.size), controls: buttons)
     ui.end()
   }
+
+  // The parts take none of these, and this page has nothing else for them.
+  func handlePinch(magnificationDelta: Float, phase: NSEvent.Phase, timestamp: Double) {}
+  func handleKeyUp(_ event: KeyEvent) {}
+  func handleTextInputSubmit() {}
 }
 ```
 

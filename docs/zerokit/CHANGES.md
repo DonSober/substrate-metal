@@ -401,3 +401,9 @@ blur on small groups.
     `MotionValue.play(_:)` went too: it played a sequence's track, and nothing else called it.
     A stagger is a delay on each spec, `spec.delayed(by:)`. `MotionMixed` has a file of its own. A scene has no `dumpSceneJSON` or
     `namedRectsPt`, and a context no `recordNamedRect`: nothing called the dump, and only the dump read the rects.
+110. **Input has no default in `ZeroKitPageController`.** The pointer down, dragged and up, hover, scroll both ways, `cancelActiveGestures`,
+    `handlePinch`, `handleKeyDown`, `handleKeyUp`, `activeTextInputContext`, `readActiveTextEditor`, `mutateActiveTextEditor` and
+    `handleTextInputSubmit` must be written, or the page doesn't compile. Each had an empty default, so a page that left one out dropped that
+    input without a sound. A page with nothing to do for one writes the empty body and says why. The scroll calls without `isMomentum` and
+    `cancelled` are gone: a wheel notch now comes through the one with `isMomentum`, as false. The optional hooks keep their defaults.
+    A `ZeroKitUIPage` writes `handlePinch`, `handleKeyUp` and `handleTextInputSubmit` itself, which the parts don't take.
