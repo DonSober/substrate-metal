@@ -230,15 +230,13 @@ public final class GlassPresetLibrary: Sendable {
 
   // MARK: The presets file
 
-  /// The checked-in file, when running from the source tree; Save writes here.
-  public static let sourceURL: URL = PresetFile.url(checkedIn: URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent()
-    .appendingPathComponent("Resources/glass-presets.json"))
+  /// The file in `PresetFile.folder`, which Save writes.
+  public static let sourceURL: URL = PresetFile.url("glass-presets.json")
 
   /// The copy bundled with the build, for runs away from the source tree.
   public static var bundledURL: URL? { Bundle.module.url(forResource: "glass-presets", withExtension: "json") }
 
-  /// Loads the source tree's file if it's there, else the bundled one. With neither, nothing changes. Throws if the file
+  /// Loads the file in `PresetFile.folder` if it's there, else the bundled one. With neither, nothing changes. Throws if the file
   /// is there and can't be read: nothing is replaced then.
   public func loadDefaultFile() throws {
     let url = FileManager.default.fileExists(atPath: Self.sourceURL.path) ? Self.sourceURL : Self.bundledURL

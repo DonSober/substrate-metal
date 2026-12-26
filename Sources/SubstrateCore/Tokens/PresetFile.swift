@@ -2,12 +2,43 @@ import Foundation
 
 /// Where the playground's saved values are read from and written to.
 public enum PresetFile {
-  /// The checked-in file, or the one of that name in the folder `SUBSTRATE_PRESETS` names: a check
-  /// can then load fixed values and press Save without touching the real ones. A file missing from
-  /// that folder falls back to the build's bundled copy.
-  public static func url(checkedIn: URL) -> URL {
-    guard let folder = ProcessInfo.processInfo.environment["SUBSTRATE_PRESETS"], !folder.isEmpty else { return checkedIn }
-    return URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(checkedIn.lastPathComponent)
+  /// The environment variable that names the folder to use in place of the source tree's.
+  static let variable = "SUBSTRATE_PRESETS"
+
+  /// The folder the saved files are in, found once, as the app starts. Save writes there.
+  ///
+  /// It's the folder `SUBSTRATE_PRESETS` names: a check can then load fixed values and press Save without touching
+  /// the real ones. That folder has to exist, or the app stops here and says so. A file missing from it falls back to
+  /// the build's bundled copy. Without the variable it's `Sources/SubstrateCore/Resources` in the source tree the
+  /// running build is in. A build run away from its tree has no folder: it reads the bundled copies, and Save
+  /// refuses (`NoFolder`).
+  public static let folder: URL? = {
+    guard let named = ProcessInfo.processInfo.environment[variable], !named.isEmpty else { return sourceTree(over: Bundle.module.bundleURL) }
+    let folder = URL(fileURLWithPath: named, isDirectory: true)
+    guard isFolder(folder) else { fatalError("\(variable) names \(folder.path), which isn't a folder. Make it, or unset \(variable).") }
+    return folder
+  }()
+
+  /// The file called `name` in `folder`. With no folder it's the copy bundled with the build, which Save never writes.
+  public static func url(_ name: String) -> URL {
+    (folder ?? Bundle.module.resourceURL ?? Bundle.module.bundleURL).appendingPathComponent(name)
+  }
+
+  /// The saved files' folder in the first folder over `start` that is the package: it holds `Package.swift` and that
+  /// folder. The build's own bundle is where to start, since under `swift test` the executable is Xcode's.
+  private static func sourceTree(over start: URL) -> URL? {
+    var folder = start.standardizedFileURL
+    while folder.pathComponents.count > 1 {
+      folder.deleteLastPathComponent()
+      let resources = folder.appendingPathComponent("Sources/SubstrateCore/Resources", isDirectory: true)
+      if FileManager.default.fileExists(atPath: folder.appendingPathComponent("Package.swift").path), isFolder(resources) { return resources }
+    }
+    return nil
+  }
+
+  private static func isFolder(_ url: URL) -> Bool {
+    var isFolder: ObjCBool = false
+    return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
   }
 
   /// The saved files that couldn't be read when the app started, by name, with why. The app runs on its built-in values
@@ -33,6 +64,14 @@ public enum PresetFile {
     var description: String {
       "\(names.joined(separator: " and ")) couldn't be read when the app started, so saving would replace "
         + "\(names.count == 1 ? "it" : "them") with built-in values. Fix \(names.count == 1 ? "the file" : "the files") and open the app again."
+    }
+  }
+
+  /// Why Save can't write when there's no `folder`.
+  struct NoFolder: Error, CustomStringConvertible {
+    var description: String {
+      "This build is running away from its source tree, so Save has nowhere to write. It's on the values it was built with. "
+        + "Run a build from inside the tree, or name a folder with \(PresetFile.variable)."
     }
   }
 }

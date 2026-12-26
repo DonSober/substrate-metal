@@ -224,7 +224,8 @@ extension Tuning {
   }
 
   /// The files that hold something unsaved, and what writes each. Throws, so that none is written, if one of them
-  /// couldn't be read when the app started: what it held would be replaced with built-in values.
+  /// couldn't be read when the app started: what it held would be replaced with built-in values. Throws too if the
+  /// build is running away from its source tree: there's no folder to write them to.
   @MainActor
   static func unsavedFiles() throws -> [(name: String, write: () throws -> Void)] {
     let now = current, file = saved
@@ -237,6 +238,7 @@ extension Tuning {
       (StyleFile.url.lastPathComponent, now.styles != file.styles, { try StyleLibrary.shared.save(to: StyleFile.url) }),
     ]
     let unsaved = files.filter(\.isUnsaved)
+    guard unsaved.isEmpty || PresetFile.folder != nil else { throw PresetFile.NoFolder() }
     let unread = unsaved.map(\.name).filter { PresetFile.unread[$0] != nil }
     guard unread.isEmpty else { throw PresetFile.Unread(names: unread) }
     return unsaved.map { ($0.name, $0.write) }
