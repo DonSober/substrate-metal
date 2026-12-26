@@ -857,7 +857,6 @@ public struct RenderScene {
     public let hitRegions: [HitRegion]
     public let scrollZones: [ScrollZone]
     public let scrollbars: [String: ScrollbarGeometry]
-    public let namedRectsPt: [String: CGRect]
     public let isAnimating: Bool
 
     public var totalUIInstances: Int { cachedTotalUIInstances }
@@ -991,75 +990,6 @@ public struct RenderScene {
     public func diagnoseClick(at pointPt: CGPoint, intendedTargetID: String) -> GhostClickDiagnostic {
         Self.diagnoseClick(in: hitRegions, at: pointPt, intendedTargetID: intendedTargetID)
     }
-
-    /// Deterministic JSON snapshot of the entire rendered scene for headless coding-agent verification.
-    public func dumpSceneJSON() -> String {
-        struct RectDTO: Encodable {
-            let x: Double, y: Double, w: Double, h: Double
-            init(_ r: CGRect) {
-                x = (Double(r.origin.x) * 10).rounded() / 10
-                y = (Double(r.origin.y) * 10).rounded() / 10
-                w = (Double(r.size.width) * 10).rounded() / 10
-                h = (Double(r.size.height) * 10).rounded() / 10
-            }
-        }
-        struct HitDTO: Encodable {
-            let id: String
-            let role: String
-            let label: String
-            let value: String?
-            let groupID: String?
-            let selected: Bool
-            let enabled: Bool
-            let zOrder: Int
-            let rect: RectDTO
-        }
-        struct SceneDTO: Encodable {
-            let viewportPt: [Double]
-            let scale: Float
-            let isLightMode: Bool
-            let needsBlurPyramid: Bool
-            let totalUIInstances: Int
-            let totalCards: Int
-            let totalGlyphQuads: Int
-            let hitRegionCount: Int
-            let namedRects: [String: RectDTO]
-            let accessibilityNodes: [HitDTO]
-        }
-
-        let named = Dictionary(uniqueKeysWithValues: namedRectsPt.map { ($0.key, RectDTO($0.value)) })
-        let axNodes = hitRegions.map {
-            HitDTO(
-                id: $0.id,
-                role: $0.role.rawValue,
-                label: $0.label,
-                value: $0.value,
-                groupID: $0.groupID,
-                selected: $0.isSelected,
-                enabled: $0.isEnabled,
-                zOrder: $0.zOrder,
-                rect: RectDTO($0.rectPt)
-            )
-        }
-        let dto = SceneDTO(
-            viewportPt: [Double(viewportPt.width), Double(viewportPt.height)],
-            scale: scale,
-            isLightMode: isLightMode,
-            needsBlurPyramid: needsBlurPyramid,
-            totalUIInstances: totalUIInstances,
-            totalCards: totalCards,
-            totalGlyphQuads: totalGlyphQuads,
-            hitRegionCount: hitRegions.count,
-            namedRects: named,
-            accessibilityNodes: axNodes
-        )
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? enc.encode(dto), let str = String(data: data, encoding: .utf8) else {
-            return "{}"
-        }
-        return str
-    }
 }
 
 // MARK: - Immediate-Mode Per-Frame RenderContext
@@ -1115,7 +1045,6 @@ public final class RenderContext {
     public private(set) var hitRegions: [HitRegion] = []
     private var scrollZones: [ScrollZone] = []
     private var scrollbars: [String: ScrollbarGeometry] = [:]
-    private var namedRectsPt: [String: CGRect] = [:]
 
     /// Sets the premultiplied opacity of the living backdrop (`0.0` = fully transparent for behind-window desktop glass).
     public func setBackdropAlpha(_ alpha: Float) {
@@ -1228,7 +1157,6 @@ public final class RenderContext {
         hitRegions.removeAll(keepingCapacity: true)
         scrollZones.removeAll(keepingCapacity: true)
         scrollbars.removeAll(keepingCapacity: true)
-        namedRectsPt.removeAll(keepingCapacity: true)
 
         backdrop = BackdropUniformsGPU()
         backdrop.resolution = SIMD2<Float>(Float(viewportPt.width) * self.scale, Float(viewportPt.height) * self.scale)
@@ -1286,16 +1214,11 @@ public final class RenderContext {
             hitRegions: hitRegions,
             scrollZones: scrollZones,
             scrollbars: scrollbars,
-            namedRectsPt: namedRectsPt,
             isAnimating: isAnimating
         )
     }
 
     // MARK: - Registration Helpers
-
-    public func recordNamedRect(_ name: String, rectPt: CGRect) {
-        namedRectsPt[name] = zoomed(rectPt)
-    }
 
     public var currentHitRegions: [HitRegion] { hitRegions }
 

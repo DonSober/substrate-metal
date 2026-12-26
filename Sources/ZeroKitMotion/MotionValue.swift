@@ -103,11 +103,6 @@ public struct MotionValue {
     }, target: values[values.count - 1], holdsFirstFrame: holdsFirstFrame)
   }
 
-  /// Plays any track, such as one from a `MotionSequence`. Its first value should be this value.
-  public mutating func play(_ track: MotionTrack, holdsFirstFrame: Bool = true) {
-    start(track, target: track.final, holdsFirstFrame: holdsFirstFrame)
-  }
-
   private mutating func start(_ track: MotionTrack, target: Double, holdsFirstFrame: Bool) {
     self.track = track
     self.target = target

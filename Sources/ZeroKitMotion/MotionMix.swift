@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-// Motion's value utilities (`motion-utils` clamp/progress/wrap, `motion-dom` mix and interpolate).
+// Motion's value utilities (`motion-utils` clamp/progress, `motion-dom` mix and interpolate).
 
 public func motionClamp(_ min: Double, _ max: Double, _ v: Double) -> Double {
   v > max ? max : v < min ? min : v
@@ -11,12 +11,6 @@ public func motionClamp(_ min: Double, _ max: Double, _ v: Double) -> Double {
 public func motionProgress(_ from: Double, _ to: Double, _ value: Double) -> Double {
   let range = to - from
   return range != 0 ? (value - from) / range : 1
-}
-
-/// `v` wrapped into `min ..< max`.
-public func motionWrap(_ min: Double, _ max: Double, _ v: Double) -> Double {
-  let size = max - min
-  return ((v - min).truncatingRemainder(dividingBy: size) + size).truncatingRemainder(dividingBy: size) + min
 }
 
 public func motionMix(_ from: Double, _ to: Double, _ progress: Double) -> Double {
