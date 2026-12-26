@@ -11,6 +11,7 @@
     "Sources/SubstrateCore/PageRegion.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",
+    "Sources/SubstrateCore/Motion/PanelScroll.swift",
     "Sources/SubstrateCore/Motion/Dust.swift",
     "Sources/SubstrateCore/Scene/ShellScene.swift",
     "Sources/SubstrateCore/Scene/TrayKind.swift",

@@ -4,6 +4,7 @@
   "tagline": "Grouped invoice tables that sort, fold and morph",
   "summary": "Shows invoices as titled tables for overdue, current and upcoming work, with sortable columns, Show more and Show less, and tables that fold away as groups change.",
   "paths": [
+    "Sources/SubstrateCore/DocList.swift",
     "Sources/SubstrateCore/Scene/DocTableScene.swift",
     "Sources/SubstrateCore/Geometry/DocTableMetrics.swift",
     "Sources/SubstrateCore/Geometry/TableFit.swift",
