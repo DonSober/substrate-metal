@@ -57,28 +57,3 @@ public final class MotionTweenGenerator: MotionGenerator {
   public func next(_ t: Double) -> MotionState { tween.next(t) }
   public var calculatedDuration: Double? { tween.durationMs }
 }
-
-/// A generator's progress from 0 to 1 used as an easing, as Motion turns a spring into one for a
-/// sequence (`createGeneratorEasing`): the generator runs over 0 … `scale` for as long as it
-/// takes to settle, and the easing replays that curve over any duration.
-public struct MotionGeneratorEasing: Sendable {
-  public let ease: MotionEasingFunction
-  /// How long the generator takes to settle, ms: the duration this easing is meant to play over.
-  public let durationMs: Double
-
-  /// A spring as an easing. `scale` is the distance the spring is meant to cover, which sets its
-  /// rest thresholds (Motion uses the keyframes' real distance, or 100).
-  public init(spring options: MotionSpringParameters, scale: Double = 100) {
-    var o = options.springOptions(from: 0, to: scale, velocity: 0)
-    o.from = 0
-    o.to = scale
-    let spring = MotionSpring(o)
-    let duration = min(motionGeneratorDuration(spring), motionMaxGeneratorDuration)
-    // Replays the same deterministic curve; a fresh spring keeps the closure free of shared state.
-    let frozen = o
-    ease = { progress in
-      MotionSpring(frozen).next(duration * progress).value / scale
-    }
-    durationMs = duration
-  }
-}

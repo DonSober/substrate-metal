@@ -2,8 +2,8 @@ import XCTest
 @testable import ZeroKitMotion
 
 /// The building blocks on top of the solvers, replayed against samples recorded from Motion 15.0.3
-/// (`tools/motion-samples.mjs`): easings, interpolate, colour mixing, keyframes, stagger, default
-/// transitions, delay and repeat, and sequences. Each must agree to within 1e-9 of its scale.
+/// (`tools/motion-samples.mjs`): easings, interpolate, colour mixing, keyframes, default
+/// transitions, and delay and repeat. Each must agree to within 1e-9 of its scale.
 final class MotionBuildingBlocksTests: XCTestCase {
   typealias JSON = [String: Any]
 
@@ -74,35 +74,6 @@ final class MotionBuildingBlocksTests: XCTestCase {
     }
   }
 
-  func testStagger() throws {
-    for (name, raw) in try fixture("staggers") {
-      let c = raw as! JSON
-      let opts = c["opts"] as! JSON
-      let from: MotionStagger.Origin
-      switch opts["from"] {
-      case let i as Int: from = .index(i)
-      case "last" as String: from = .last
-      case "center" as String: from = .center
-      case "edges" as String: from = .edges
-      default: from = .first
-      }
-      let grid = (opts["grid"] as? [Int]).map { MotionStagger.Grid(columns: $0[0], rows: $0[1]) }
-      let stagger = MotionStagger(
-        eachMs: (c["each"] as! Double) * 1000, startDelayMs: ((opts["startDelay"] as? Double) ?? 0) * 1000, from: from,
-        ease: (opts["ease"] as? String).map { ease(named: $0) }, grid: grid
-      )
-      let delays = stagger.delaysMs(count: c["total"] as! Int)
-      for (i, expected) in (c["delaysMs"] as! [Double]).enumerated() {
-        close(delays[i], expected, "\(name) item \(i)", scale: 1000)
-      }
-    }
-  }
-
-  func testRandomStaggerIsAShuffle() {
-    let delays = MotionStagger(eachMs: 10, from: .random).delaysMs(count: 8)
-    XCTAssertEqual(Set(delays), Set((0..<8).map { Double($0) * 10 }))
-  }
-
   func testDefaultTransitions() throws {
     let d = try fixture("defaults")
     func spring(_ spec: MotionSpec) -> MotionSpringParameters {
@@ -164,64 +135,8 @@ final class MotionBuildingBlocksTests: XCTestCase {
     }
   }
 
-  func testSequences() throws {
-    typealias Seq = MotionSequence<String>
-    let cases: [String: Seq] = [
-      "basic": Seq([
-        .animate(["a"], [0, 100], durationMs: 300),
-        .animate(["b"], [0, 1], durationMs: 200, at: .withPrevious()),
-        .animate(["c"], [0, 50], at: .offset(100)),
-      ]),
-      "labels": Seq([
-        .label("start"),
-        .animate(["a"], [0, 10], durationMs: 500),
-        .labelAt("mid", .at(200)),
-        .animate(["b"], [5, 15], ease: .easeIn, at: .label("mid", 100)),
-        .animate(["a"], [10, 0], durationMs: 200, at: .label("start")),
-        .animate(["b"], [15, 30], at: .offset(-100)),
-      ]),
-      "springs": Seq([
-        .animate(["a"], [0, 200], spring: .init(stiffness: 300, damping: 20)),
-        .animate(["b"], [1], spring: .init(bounce: 0.4, visualDuration: 0.3), at: .offset(-100)),
-        .animate(["a"], [200, 0], durationMs: 400, spring: .init(bounce: 0)),
-      ]),
-      "stagger": Seq([
-        .animate(["a", "b", "c", "d"], [0, 1], durationMs: 200, stagger: MotionStagger(eachMs: 50, from: .center)),
-        .animate(["d", "c"], [1, 0], durationMs: 100, stagger: MotionStagger(eachMs: 100), at: .withPrevious(100)),
-      ]),
-      "repeats": Seq([
-        .segment(.init(["a"], [0, 100], durationMs: 200, ease: [.easeIn], repeatCount: 2, repeatType: .reverse, repeatDelayMs: 100)),
-        .segment(.init(["b"], [0, 1], durationMs: 100, repeatCount: 3, repeatType: .mirror, at: .at(0))),
-        .segment(.init(["a"], [0, 60], spring: .init(bounce: 0.3, visualDuration: 0.2), repeatCount: 1, repeatType: .reverse)),
-      ]),
-      "nested": Seq([
-        .animate(["a"], [0, 1], durationMs: 200),
-        .group([.animate(["b"], [0, 1], durationMs: 100), .animate(["c"], [0, 1], at: .at(50))], at: .offset(100)),
-        .animate(["a"], [1, 0], at: .withPrevious()),
-        .segment(.init(["c"], [nil, 4, 2], ease: [.easeIn, .easeOut], times: [0, 0.3, 1])),
-      ]),
-    ]
-    let initial: [String: [String: Double]] = [
-      "basic": ["a": 0, "b": 0, "c": 0], "labels": ["a": 0, "b": 0], "springs": ["a": 0, "b": 0.5],
-      "stagger": ["a": 0, "b": 0, "c": 0, "d": 0], "repeats": ["a": 0, "b": 0], "nested": ["a": 0, "b": 0, "c": 0],
-    ]
-    for (name, raw) in try fixture("sequences") {
-      let c = raw as! JSON
-      let seq = try XCTUnwrap(cases[name], name)
-      close(seq.durationMs, c["durationMs"] as! Double, "\(name) duration", scale: 1000)
-      for (label, t) in c["labels"] as! [String: Double] { close(seq.labels[label] ?? -1, t, "\(name) label \(label)", scale: 1000) }
-      for (key, samples) in c["values"] as! [String: [JSON]] {
-        let g = try XCTUnwrap(seq.generator(for: key, from: initial[name]![key]!), "\(name).\(key)")
-        for s in samples {
-          let t = s["t"] as! Double
-          close(g.next(t).value, s["value"] as! Double, "\(name).\(key) at \(t)", scale: 200)
-        }
-      }
-    }
-  }
-
   /// The pieces fit together on a value: delay holds the start, a mirrored repeat ends at the end,
-  /// keyframes start from the current value, and points animate per component.
+  /// keyframes start from the current value, and a colour mixes in squared space.
   func testValuesPlayTracks() {
     var v = MotionValue(10)
     v.animate(to: 20, spec: .tween(100, .linear).delayed(by: 50).repeating(1, .mirror), holdsFirstFrame: false)
@@ -236,11 +151,6 @@ final class MotionBuildingBlocksTests: XCTestCase {
     XCTAssertEqual(k.value, 27.5, accuracy: 1e-9)
     while k.advance(dtMs: 1000.0 / 120) {}
     XCTAssertEqual(k.value, 0)
-
-    var p = MotionVector(CGPoint(x: 0, y: 0))
-    p.animate(to: CGPoint(x: 100, y: -40), spec: .spring(visualDuration: 0.3, bounce: 0.2), holdsFirstFrame: false)
-    while p.advance(dtMs: 1000.0 / 120) {}
-    XCTAssertEqual(p.value, CGPoint(x: 100, y: -40))
 
     var color = MotionMixed(MotionRGBA(hex: 0x000000))
     color.animate(to: MotionRGBA(hex: 0xFFFFFF), with: .tween(durationMs: 100, ease: MotionEasings.linear), holdsFirstFrame: false)

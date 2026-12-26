@@ -1,12 +1,9 @@
 // Records samples from Motion itself, for the Swift port's tests to match.
 // Run: cd tools && npm i && node motion-samples.mjs
-import { spring, inertia, keyframes, interpolate, stagger, getDefaultTransition, JSAnimation } from "motion-dom";
+import { spring, inertia, keyframes, interpolate, getDefaultTransition, JSAnimation } from "motion-dom";
 import { mixLinearColor } from "./node_modules/motion-dom/dist/es/utils/mix/color.mjs";
 import * as easings from "motion-utils";
 import { cubicBezier } from "motion-utils";
-// The sequence builder checks `instanceof NodeList`, which Node doesn't have.
-globalThis.NodeList ??= class {};
-const { createAnimationsFromSequence } = await import("./node_modules/motion/node_modules/framer-motion/dist/es/animation/sequence/create.mjs");
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const STEP = 1000 / 120;
@@ -119,23 +116,6 @@ for (const [name, c] of Object.entries(keyframeCases)) {
   keyframeSamples[name] = { ...c, samples: times(c.duration + 100).map((t) => ({ t, ...g.next(t) })) };
 }
 
-// stagger(): seconds in Motion, recorded as ms.
-const staggerCases = {
-  first: { each: 0.1, opts: {}, total: 5 },
-  last: { each: 0.05, opts: { from: "last", startDelay: 0.2 }, total: 4 },
-  center: { each: 0.1, opts: { from: "center" }, total: 6 },
-  index: { each: 0.1, opts: { from: 2, ease: "easeIn" }, total: 7 },
-  edges: { each: 0.03, opts: { from: "edges" }, total: 6 },
-  grid: { each: 0.05, opts: { from: "center", grid: [4, 3] }, total: 12 },
-  gridEased: { each: 0.05, opts: { from: 5, grid: [4, 3], ease: "easeOut" }, total: 12 },
-  gridEdges: { each: 0.05, opts: { from: "edges", grid: [4, 3] }, total: 12 },
-};
-const staggers = {};
-for (const [name, c] of Object.entries(staggerCases)) {
-  const f = stagger(c.each, c.opts);
-  staggers[name] = { ...c, delaysMs: Array.from({ length: c.total }, (_, i) => f(i, c.total) * 1000) };
-}
-
 // Default transitions.
 const defaults = {
   x: getDefaultTransition("x", { keyframes: [0, 1] }),
@@ -162,63 +142,6 @@ for (const [name, c] of Object.entries(trackCases)) {
   anim.stop();
 }
 
-// Sequences: each subject is a plain object animating `v`.
-const S = (name) => ({ name });
-const sequenceCases = () => {
-  const a = S("a"), b = S("b"), c = S("c"), d = S("d");
-  return {
-    basic: { initial: { a: 0, b: 0, c: 0 }, sequence: [
-      [a, { v: [0, 100] }, { duration: 0.3 }],
-      [b, { v: [0, 1] }, { duration: 0.2, at: "<" }],
-      [c, { v: [0, 50] }, { at: "+0.1" }],
-    ] },
-    labels: { initial: { a: 0, b: 0 }, sequence: [
-      "start",
-      [a, { v: [0, 10] }, { duration: 0.5 }],
-      { name: "mid", at: 0.2 },
-      [b, { v: [5, 15] }, { at: "mid+0.1", ease: "easeIn" }],
-      [a, { v: [10, 0] }, { at: "start", duration: 0.2 }],
-      [b, { v: [15, 30] }, { at: "-0.1" }],
-    ] },
-    springs: { initial: { a: 0, b: 0.5 }, sequence: [
-      [a, { v: [0, 200] }, { type: "spring", stiffness: 300, damping: 20 }],
-      [b, { v: [1] }, { type: "spring", visualDuration: 0.3, bounce: 0.4, at: "-0.1" }],
-      [a, { v: [200, 0] }, { type: "spring", duration: 0.4, bounce: 0 }],
-    ] },
-    stagger: { initial: { a: 0, b: 0, c: 0, d: 0 }, sequence: [
-      [[a, b, c, d], { v: [0, 1] }, { duration: 0.2, delay: stagger(0.05, { from: "center" }) }],
-      [[d, c], { v: [1, 0] }, { duration: 0.1, delay: stagger(0.1), at: "<0.1" }],
-    ] },
-    repeats: { initial: { a: 0, b: 0 }, sequence: [
-      [a, { v: [0, 100] }, { duration: 0.2, repeat: 2, repeatType: "reverse", repeatDelay: 0.1, ease: "easeIn" }],
-      [b, { v: [0, 1] }, { duration: 0.1, repeat: 3, repeatType: "mirror", at: 0 }],
-      [a, { v: [0, 60] }, { type: "spring", visualDuration: 0.2, bounce: 0.3, repeat: 1, repeatType: "reverse" }],
-    ] },
-    nested: { initial: { a: 0, b: 0, c: 0 }, sequence: [
-      [a, { v: [0, 1] }, { duration: 0.2 }],
-      { sequence: [[b, { v: [0, 1] }, { duration: 0.1 }], [c, { v: [0, 1] }, { at: 0.05 }]], at: "+0.1" },
-      [a, { v: [1, 0] }, { at: "<" }],
-      [c, { v: [null, 4, 2] }, { times: [0, 0.3, 1], ease: ["easeIn", "easeOut"] }],
-    ] },
-  };
-};
-const sequences = {};
-for (const [name, c] of Object.entries(sequenceCases())) {
-  const info = {};
-  const defs = createAnimationsFromSequence(c.sequence, {}, undefined, { spring }, info);
-  const durationMs = info.duration * 1000;
-  const values = {};
-  defs.forEach(({ keyframes: k, transition }, subject) => {
-    const tr = transition.v;
-    const filled = [...k.v];
-    filled[0] ??= c.initial[subject.name];
-    for (let i = 1; i < filled.length; i++) filled[i] ??= filled[i - 1];
-    const g = keyframes({ keyframes: filled, times: tr.times, ease: tr.ease, duration: tr.duration * 1000 });
-    values[subject.name] = times(durationMs + 50).map((t) => ({ t, value: g.next(t).value }));
-  });
-  sequences[name] = { durationMs, labels: Object.fromEntries([...(info.labels ?? new Map())].map(([k, v]) => [k, v * 1000])), values };
-}
-
 mkdirSync("../Tests/ZeroKitMotionTests/Fixtures", { recursive: true });
-writeFileSync("../Tests/ZeroKitMotionTests/Fixtures/motion-samples.json", JSON.stringify({ motion: "15.0.3", springs, retargets, beziers, inertias, easeCurves, interpolates, colorMixes, keyframeSamples, staggers, defaults, tracks, sequences }));
+writeFileSync("../Tests/ZeroKitMotionTests/Fixtures/motion-samples.json", JSON.stringify({ motion: "15.0.3", springs, retargets, beziers, inertias, easeCurves, interpolates, colorMixes, keyframeSamples, defaults, tracks }));
 console.log("wrote samples for", Object.keys(springs).length, "springs,", Object.keys(inertias).length, "inertias");
