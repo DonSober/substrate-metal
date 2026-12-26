@@ -294,6 +294,11 @@ final class CheckRun {
     try frames()
     return pressed
   }
+  func voiceConfirm(_ id: String) throws -> Bool {
+    let confirmed = reached(id)?.accessibilityPerformConfirm() ?? false
+    try frames()
+    return confirmed
+  }
   func voiceEscape(_ id: String) throws -> Bool {
     let cancelled = reached(id)?.accessibilityPerformCancel() ?? false
     try frames()

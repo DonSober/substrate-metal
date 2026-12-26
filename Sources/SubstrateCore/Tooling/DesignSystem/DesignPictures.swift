@@ -38,7 +38,10 @@ extension Kit {
         }
       case .sample(let words, let isMono): label(words, isMono ? TextStyle(.mono, 17) : TextStyle(.medium, 22), ink: DesignLook.ink, height: 40)
       case .corner(let radius): stack(DesignLook.cornerCut) { stack(DesignLook.corner(radius)).anchored(x: 0, y: 0) }
-      case .card(let shadows): stack(DesignLook.shape(30, 24, 7) { $0.fill = DesignLook.lifted; $0.border = DesignLook.edge; $0.shadows = shadows })
+      case .card(let shadows):
+        stack(DesignLook.shape(30, 24, 7) {
+          $0.fill = DesignLook.lifted; $0.border = DesignLook.edge; $0.borderWidth = DesignLook.edgeWidth; $0.shadows = shadows
+        })
       case .gap(let width): stack(DesignLook.bar.with { $0.width = Size(width); $0.height = 20 })
       case .height(let height):
         stack(DesignLook.shape(30, Size(height), 5) { $0.fill = DesignLook.surface; $0.border = DesignLook.edge; $0.shadows = DesignLook.cardShadow })
@@ -126,7 +129,8 @@ extension Kit {
       let still: [Float] = [1, 0, 1, 0, 1, 0, 1, 1, 1]
       for i in 0..<9 {
         let x = i % 3, y = i / 3
-        let wave = Float(0.58 + 0.42 * cos(2 * .pi * (come - 0.13 * Double(x + y))))
+        // From 1 down to the faintest and back.
+        let low = DesignPattern.twinkleLow, wave = Float((1 + low) / 2 + (1 - low) / 2 * cos(2 * .pi * (come - 0.13 * Double(x + y))))
         let opacity: Float = agent == .person ? 1 : twinkles || agent == .working ? wave : still[i]
         ctx.addDot(CGPoint(x: frame.minX + 3.5 + CGFloat(x) * 4.5, y: frame.minY + 3.5 + CGFloat(y) * 4.5), radiusPt: 1.5, color: color, opacity: opacity)
       }

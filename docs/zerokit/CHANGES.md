@@ -352,8 +352,8 @@ blur on small groups.
     text pass down to what's in them. `kit.icon`, `paragraph`, `spacer` and `attached` go with them. `Box` has a `stack` axis, `anchored` and `sealed`.
 90. **The kit is made of them**: `Theme` holds a `Style` for a checkbox, radio button, switch, badge, field, tooltip, dialog and toast, in
     place of loose sizes. `drawWell` is gone. A dialog's buttons take focus in the order they're read, so Cancel comes first.
-91. **A cost limit.** The gallery's check fails if an element or a kit button costs over 5.5 times the same part and shapes drawn by hand.
-    Debug builds measure about 4 and 3.5; a release build, about 2.
+91. **A cost limit.** The gallery's check fails if an element or a kit button costs over 4.4 times the same part and shapes drawn by hand
+    in a debug build, or 5.5 times in a release build. Debug builds measure about 3.8 and 3.1; a release build, about 4.4 and 5.3.
 92. **More of the kit**, found by building Substrate's Design System pages on it ([what they took](DESIGN-SYSTEM-NOTES.md)). `kit.grid`,
     `kit.disclosure` and `kit.combobox`; `kit.textField(lines:)`; `kit.paragraph(lineHeight:)`; `kit.progress` and `kit.replay` for
     something that plays. A `kit.scrollArea` given a width wraps what's in it to that width.
@@ -411,3 +411,10 @@ blur on small groups.
     and `LookTokens.standard` is the set as it starts. `Tray.Kind.plain`, a `PanelStyle`'s rows and text, and what `KitTokens.fieldHeight`,
     `panelRow`, `text` and `small` fall back to all read it. Each wrote the number out itself before, so one could be changed and the
     others not. No value is different. A changed `ui.tokens` still reaches only what the renderer draws: a tray and the kit read `standard`.
+112. **VoiceOver's confirm on a part's text field is Return.** `ZeroKitComponentElement.accessibilityPerformConfirm` focuses the field and
+    sends it Return, so it commits, submits or adds a tag as the key does. A Return no part takes goes to `handleTextInputSubmit`, as before.
+    The canvas's own confirm only called `handleTextInputSubmit`, which a page of parts leaves empty, so confirm did nothing in one.
+113. **A pipeline that can't be built doesn't stop the app.** The pipelines on `CompositorSharedResources` throw
+    `CompositorError.failedToCreatePipeline`, as `glyphDepthStencilWrite` does, where one that couldn't be built was a `fatalError`. A frame
+    that needs it isn't drawn: `encode(scene:drawable:)` gives back `couldNotDraw`, and `snapshot` throws the error. It's tried once and
+    written to stderr once. `buildEveryPipeline` still finds it in a test first.

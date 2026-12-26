@@ -8,6 +8,7 @@ enum DesignLook {
   static let ink = Paint(0xededed), muted = Paint(0x8f8f8f), faint = Paint(0xffffff, 0.4), line = Paint(0xffffff, 0.05)
   /// The design's half-point rings, as faint as they look there: a border is a point wide.
   static let edge = Paint(0xffffff, 0.02)
+  static let edgeWidth: Float = 1
   static let agent = Paint(0x4d8dff, 0.85), focus = Paint(0x4d8dff, 0.8), brand = Paint(0xf472b6)
   /// How wide the focus ring is.
   static let ringWidth: Float = 2

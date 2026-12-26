@@ -92,7 +92,8 @@ extension Kit {
   /// A primitive's part drawn as a button: a popup's trigger, say.
   public func button(_ part: AnyPart, _ face: ButtonFace, _ style: ButtonStyle) -> KitBox {
     box(size(face, style), as: .control("Button"), look: .button(style), part: part) { [self] ctx, frame in
-      ui.part(part, frame: frame) { drawButton(ctx, $0, $0.state.isBusy ? ButtonFace(title: "…") : face, style) }
+      // Whether it's busy is in its semantics. Its state is read once, where it's drawn: reading it costs four lookups.
+      ui.part(part, frame: frame) { drawButton(ctx, $0, $0.semantics.isBusy ? ButtonFace(title: "…") : face, style) }
     }
   }
 

@@ -85,6 +85,8 @@ enum DesignPattern {
 
   /// How small a pop starts.
   static let popScale = 0.86
+  /// How faint a twinkling dot gets.
+  static let twinkleLow = 0.16
 }
 enum DesignAgent { case still, working, person }
 
@@ -110,9 +112,10 @@ extension DesignPage {
   private static func radius(_ name: String, _ variable: String, _ points: CGFloat) -> DesignRow {
     DesignRow(name, "--aui-\(variable)", CSS.px(points), .corner(points))
   }
-  /// The ring is only written. What's drawn for it is `DesignLook.edge`, which is fainter and a point wide.
-  private static func shadow(_ name: String, ring: String, _ shadows: [Surface.Shadow]) -> DesignRow {
-    DesignRow("Shadow \(name)", "--aui-shadow-\(name)", ([ring] + shadows.map(\.css)).joined(separator: ", "), .card(shadows))
+  /// The ring is the edge its picture draws, written before its shadows.
+  private static func shadow(_ name: String, _ shadows: [Surface.Shadow]) -> DesignRow {
+    let ring = DesignLook.edge.css.map { "0 0 0 \(CSS.px(DesignLook.edgeWidth)) \($0)" }
+    return DesignRow("Shadow \(name)", "--aui-shadow-\(name)", ([ring].compactMap { $0 } + shadows.map(\.css)).joined(separator: ", "), .card(shadows))
   }
   /// A step of the grid. Its bar is one and a half times as wide.
   private static func step(_ points: CGFloat, _ use: String) -> DesignRow {
@@ -132,6 +135,8 @@ extension DesignPage {
     DesignRow(CSS.px(points), use, note, .icon("Folder", points))
   }
 
+  /// What a twinkling mark's rows say.
+  private static let twinkle = "opacity 1 → \(CSS.number(DesignPattern.twinkleLow))"
   /// Colours that more than one row draws.
   private static let primary = Paint(0xffffff, 0.9), warning: UInt32 = 0xffb35c
 
@@ -186,8 +191,8 @@ extension DesignPage {
     ],
     .shadows: [
       DesignSection(nil, isStriped: false, [
-        shadow("card", ring: "0 0 0 0.5px rgba(255, 255, 255, 0.1)", DesignLook.cardShadow),
-        shadow("popover", ring: "0 0 0 0.5px rgba(255, 255, 255, 0.12)", DesignLook.popoverShadow),
+        shadow("card", DesignLook.cardShadow),
+        shadow("popover", DesignLook.popoverShadow),
       ]),
     ],
     .spacing: [
@@ -228,7 +233,7 @@ extension DesignPage {
                   .pattern(.pop)),
         DesignRow("Glide", "One highlight moves to the next item instead of jumping – menus, tabs", "transform", .pattern(.glide)),
         DesignRow("Sheen", "Loading: a soft light sweeps across gray placeholders", "background-position", .pattern(.sheen)),
-        DesignRow("Twinkle", "An agent at work: its pixel mark pulses in a diagonal wave", "opacity 1 → 0.2", .pattern(.twinkle)),
+        DesignRow("Twinkle", "An agent at work: its pixel mark pulses in a diagonal wave", twinkle, .pattern(.twinkle)),
       ]),
       DesignSection("Reduced motion", [
         DesignRow("prefers-reduced-motion", "Every component turns its movement off and keeps only the change of state – a fade at most", "reduce", .pattern(.fade)),
@@ -248,7 +253,7 @@ extension DesignPage {
       ]),
       DesignSection("Agents", "An AI agent or assistant is always its pixel mark – never sparkles, a robot or a magic wand.", [
         DesignRow("Agent", "A 3×3 grid of 3px squares in a 16px box, mirrored, from the agent's id – at least five squares", "the agent's color", .agent(.still)),
-        DesignRow("Working", "While the agent writes, the squares twinkle in a diagonal wave", "opacity 1 → 0.2", .agent(.working)),
+        DesignRow("Working", "While the agent writes, the squares twinkle in a diagonal wave", twinkle, .agent(.working)),
         DesignRow("Person", "Next to an agent, a person is the full nine squares in the ink color", "--aui-ink", .agent(.person)),
       ]),
     ],

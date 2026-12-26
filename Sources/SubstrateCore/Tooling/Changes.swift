@@ -225,7 +225,7 @@ extension Tuning {
 
   /// The files that hold something unsaved, and what writes each. Throws, so that none is written, if one of them
   /// couldn't be read when the app started: what it held would be replaced with built-in values. Throws too if the
-  /// build is running away from its source tree: there's no folder to write them to.
+  /// build has no source tree to save to (`PresetFile.folder`).
   @MainActor
   static func unsavedFiles() throws -> [(name: String, write: () throws -> Void)] {
     let now = current, file = saved

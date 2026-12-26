@@ -33,7 +33,8 @@ folder that names what's in it stops the push.
 - ← and → go to the one before and after, and Escape goes back. Undo goes to where the change was made.
 - A blue dot is on what isn't saved.
 - Save writes `Sources/SubstrateCore/Resources` in the source tree the running build is in. The app finds that folder as it starts
-  (`PresetFile.folder`). A build run away from its tree is on the values it was built with, and Save refuses and says why.
+  (`PresetFile.folder`). A build whose products are outside its tree, like one run from Xcode, saves to the tree it was compiled
+  from. If that tree is gone, the build is on the values it was built with, and Save refuses and says why.
 - To check a change without touching the saved files, run with `SUBSTRATE_PRESETS=<folder>`: they're read from and saved there.
   The folder has to exist, or the app stops as it starts and names it. A file missing from it is read from the build's own copy.
 

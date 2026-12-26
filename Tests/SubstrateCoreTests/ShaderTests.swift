@@ -11,8 +11,8 @@ final class ShaderTests: XCTestCase {
     XCTAssertNoThrow(try Compositor(device: device))
   }
 
-  /// A pipeline is built the first time something draws with it, and one that can't be built stops the app there:
-  /// a shader function renamed on one side only would pass every check that doesn't draw that one thing.
+  /// A pipeline is built the first time something draws with it, and no frame that needs one that can't be built is
+  /// drawn: a shader function renamed on one side only would pass every check that doesn't draw that one thing.
   func testEveryPipelineBuilds() throws {
     guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal device") }
     try CompositorSharedResources.shared(for: device).buildEveryPipeline()

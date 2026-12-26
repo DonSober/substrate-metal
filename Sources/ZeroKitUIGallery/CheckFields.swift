@@ -95,6 +95,9 @@ extension CheckRun {
     api.setValue(["a ", .token(InputToken("x")), .token(InputToken("y")), " b"])
     try frames()
     equal("tokens beside each other each have a name", Set(api.value.tokens.map(\.id)).count, 2)
+    try click("f-code/input/control")
+    expect("VoiceOver's confirm submits as Return does, from another field",
+           try voiceConfirm("message/control") && fields.model.sent.count == 2 && focused == "message/control", "\(fields.model.sent), focus on \(focused ?? "nothing")")
     let odd: TokenText = ["\\[@not](one:1) \\", .token(InputToken("a]b\\", value: "(c)")), " [@ end"]
     equal("what's written reads back the same", TokenCodec.standard.read(TokenCodec.standard.write(odd)), odd)
   }

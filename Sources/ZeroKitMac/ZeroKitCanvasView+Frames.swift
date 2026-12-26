@@ -462,11 +462,11 @@ extension ZeroKitCanvasView {
         lastScene?.releaseGeometryStorage()
         guard m.wasSubmitted else {
             if m.couldNotDraw {
-                // A buffer or target the frame needs couldn't be made. Owing it would build and fail the same frame
+                // A buffer, target or pipeline the frame needs couldn't be made. Owing it would build and fail the same frame
                 // at every vsync, so it waits for the next change to ask, and the reason is written once.
                 if clock.failedToDraw() {
                     let size = "\(drawable.texture.width)x\(drawable.texture.height)"
-                    let line = "ZeroKit: a \(size) px frame of \(scene.totalUIInstances) shapes, \(scene.totalCards) cards and \(scene.totalGlyphQuads) glyphs wasn't drawn: Metal couldn't make a buffer or target it needs. The window keeps its last frame until the next change.\n"
+                    let line = "ZeroKit: a \(size) px frame of \(scene.totalUIInstances) shapes, \(scene.totalCards) cards and \(scene.totalGlyphQuads) glyphs wasn't drawn: Metal couldn't make a buffer, target or pipeline it needs. The window keeps its last frame until the next change.\n"
                     FileHandle.standardError.write(line.data(using: .utf8)!)
                 }
             } else {

@@ -82,7 +82,8 @@ extension Kit {
       }
       if !face.title.isEmpty {
         write(ctx, face.title, text, x: x, midY: frame.midY, ink, opacity: shown.opacity, layer: content)
-        x += labelWidth(face.title, text) + ButtonFace.gap
+        // Only what comes after the title needs its width.
+        if face.end != nil { x += labelWidth(face.title, text) + ButtonFace.gap }
       }
       if let end = face.end {
         ctx.draw(end, center: CGPoint(x: x + end.size / 2, y: frame.midY), color: ink, opacity: shown.opacity * 0.7, layer: content)

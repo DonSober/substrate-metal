@@ -157,6 +157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
+// A folder named for the saved values that isn't one is a mistake like a bad argument. Nothing has read it yet.
+if let problem = PresetFile.namedFolderProblem {
+  fputs("Substrate: \(problem)\n", stderr)
+  exit(64) // EX_USAGE
+}
+
 let options: LaunchOptions
 let inspect: AgentInspectOptions?
 do {

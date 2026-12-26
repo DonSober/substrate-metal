@@ -102,6 +102,9 @@ extension CheckRun {
 
   /// What an element of the kit may cost, set against the same part and shapes drawn by hand, in work and not time, so
   /// a slow or busy Mac passes. It's there to catch a convenience that quietly copies or allocates.
+  ///
+  /// The limit is the build's own. A debug build reads about 3.8 for an element and 3.1 for a button, and a release
+  /// build about 4.4 and 5.3: optimising shrinks drawing by hand more than it shrinks the kit.
   func checkCost() {
     about("cost")
     let context = RenderContext(atlas: canvas.compositor.atlas), count = 400
@@ -147,8 +150,13 @@ extension CheckRun {
         kit.render(context) { for i in 0..<count { kit.draw(kit.button("k\(i)", "Button") {}, in: frame) } }
       })
     }
+    #if DEBUG
+    let limit = 4.4
+    #else
+    let limit = 5.5
+    #endif
     for (name, cost) in [("a styled element", best.element / best.hand), ("a kit button", best.button / best.hand)] {
-      expect("\(name) costs under 5.5 times what it does by hand", cost < 5.5, "\(cost) times")
+      expect("\(name) costs under \(limit) times what it does by hand", cost < limit, "\(cost) times")
     }
   }
 

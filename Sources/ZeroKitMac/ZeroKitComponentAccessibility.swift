@@ -334,6 +334,18 @@ public final class ZeroKitComponentHost {
         return runtime.layers.escape(.accessibility(.dismiss))
     }
 
+    /// Confirms a text field as Return does: the key goes to the part, and one it doesn't take is the page's
+    /// submit. An input method composing text keeps its Return, so nothing is confirmed then.
+    fileprivate func confirm(_ ref: PartRef) -> Bool {
+        guard let runtime, let canvas, !canvas.hasMarkedText() else { return false }
+        // Before the focus moves: a timer that starts would otherwise count from the last frame.
+        syncClock()
+        guard runtime.focus(ref) else { return false }
+        if !runtime.key(KeyPress(.enter)) { canvas.controller?.handleTextInputSubmit() }
+        canvas.requestRender()
+        return true
+    }
+
     /// Opens or closes a branch as its arrow keys do. WAI-ARIA has rows and tree items answer Right and
     /// Left, while a press may also select.
     fileprivate func disclose(_ isOpen: Bool, _ ref: PartRef) {
@@ -662,6 +674,8 @@ public final class ZeroKitComponentElement: ZeroKitAXElement, @preconcurrency AX
         guard node != nil, let host else { return false }
         return host.perform(.showMenu, on: ref) || (semantics.hasPopup != nil && host.perform(.press, on: ref))
     }
+    /// A page of parts hears Return as a key, not as a submit, so the canvas's own confirm would do nothing here.
+    public override func accessibilityPerformConfirm() -> Bool { node != nil && isText && host?.confirm(ref) == true }
     public override func accessibilityPerformCancel() -> Bool { node != nil && host?.dismiss(ref) == true }
     /// VoiceOver's own key for opening a row sets this.
     public override func setAccessibilityDisclosed(_ isDisclosed: Bool) {

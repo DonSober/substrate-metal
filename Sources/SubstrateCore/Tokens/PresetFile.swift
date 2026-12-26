@@ -8,16 +8,27 @@ public enum PresetFile {
   /// The folder the saved files are in, found once, as the app starts. Save writes there.
   ///
   /// It's the folder `SUBSTRATE_PRESETS` names: a check can then load fixed values and press Save without touching
-  /// the real ones. That folder has to exist, or the app stops here and says so. A file missing from it falls back to
+  /// the real ones. That folder has to exist: see `namedFolderProblem`. A file missing from it falls back to
   /// the build's bundled copy. Without the variable it's `Sources/SubstrateCore/Resources` in the source tree the
-  /// running build is in. A build run away from its tree has no folder: it reads the bundled copies, and Save
-  /// refuses (`NoFolder`).
+  /// running build is in. A build whose products are outside its tree, like one run from Xcode, uses the tree it was
+  /// compiled from, if that's still there. With neither there's no folder: the build reads the bundled copies, and
+  /// Save refuses (`NoFolder`).
   public static let folder: URL? = {
-    guard let named = ProcessInfo.processInfo.environment[variable], !named.isEmpty else { return sourceTree(over: Bundle.module.bundleURL) }
-    let folder = URL(fileURLWithPath: named, isDirectory: true)
-    guard isFolder(folder) else { fatalError("\(variable) names \(folder.path), which isn't a folder. Make it, or unset \(variable).") }
-    return folder
+    guard let named = ProcessInfo.processInfo.environment[variable], !named.isEmpty else {
+      return sourceTree(over: Bundle.module.bundleURL) ?? sourceTree(over: URL(fileURLWithPath: #filePath))
+    }
+    // An app asks `namedFolderProblem` first and exits. This stops a host that didn't ask.
+    if let problem = namedFolderProblem { fatalError(problem) }
+    return URL(fileURLWithPath: named, isDirectory: true)
   }()
+
+  /// What's wrong with the folder `SUBSTRATE_PRESETS` names, in one line that says what to do, or nil. An empty value
+  /// is the same as none. An app asks this as it starts, before anything reads `folder`, and exits with the line.
+  public static var namedFolderProblem: String? {
+    guard let named = ProcessInfo.processInfo.environment[variable], !named.isEmpty else { return nil }
+    let folder = URL(fileURLWithPath: named, isDirectory: true)
+    return isFolder(folder) ? nil : "\(variable) names \(folder.path), which isn't a folder. Make it, or unset \(variable)."
+  }
 
   /// The file called `name` in `folder`. With no folder it's the copy bundled with the build, which Save never writes.
   public static func url(_ name: String) -> URL {
@@ -70,8 +81,8 @@ public enum PresetFile {
   /// Why Save can't write when there's no `folder`.
   struct NoFolder: Error, CustomStringConvertible {
     var description: String {
-      "This build is running away from its source tree, so Save has nowhere to write. It's on the values it was built with. "
-        + "Run a build from inside the tree, or name a folder with \(PresetFile.variable)."
+      "This build isn't in a source tree, and the one it was made from is gone, so Save has nowhere to write. "
+        + "It's on the values it was built with. Run a build from inside the tree, or name a folder with \(PresetFile.variable)."
     }
   }
 }

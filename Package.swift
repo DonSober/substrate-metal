@@ -27,8 +27,6 @@ import PackageDescription
 //                     build its own controls from. docs/zerokit/KIT.md
 //   ZeroKit           All of the above in one import, for other packages: the library product.
 //   ZeroKitUIGallery  A developer harness for the two: a window, `--check` and `--snapshot`.
-/// Swift 6 checks at run time that main-actor closures run on the main thread. Debug builds keep that; release builds don't need it.
-let quickRelease: [SwiftSetting] = [.unsafeFlags(["-disable-dynamic-actor-isolation"], .when(configuration: .release))]
 /// With SUBSTRATE_NO_TOOLING set the app is built without `Sources/SubstrateCore/Tooling`, and `NoTooling.swift` is built in its
 /// place. `tools/check.sh` builds it that way as well, so nothing outside that folder can come to need what's in it.
 let hasTooling = Context.environment["SUBSTRATE_NO_TOOLING"] == nil
@@ -46,8 +44,8 @@ let package = Package(
         .linkedFramework("CoreGraphics"), .linkedFramework("ImageIO"), .linkedFramework("IOSurface"),
       ]
     ),
-    .target(name: "ZeroKitUI", path: "Sources/ZeroKitUI", swiftSettings: quickRelease),
-    .target(name: "ZeroKitUIAdapter", dependencies: ["ZeroKitUI", "ZeroKitCore"], path: "Sources/ZeroKitUIAdapter", swiftSettings: quickRelease),
+    .target(name: "ZeroKitUI", path: "Sources/ZeroKitUI"),
+    .target(name: "ZeroKitUIAdapter", dependencies: ["ZeroKitUI", "ZeroKitCore"], path: "Sources/ZeroKitUIAdapter"),
     .target(
       name: "ZeroKitMac",
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"],
@@ -57,19 +55,18 @@ let package = Package(
         .linkedFramework("AppKit"), .linkedFramework("Metal"), .linkedFramework("QuartzCore"),
       ]
     ),
-    .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle", swiftSettings: quickRelease),
+    .target(name: "ZeroKitStyle", dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter"], path: "Sources/ZeroKitStyle"),
     .target(
       name: "ZeroKitComponents",
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitMotion"],
-      path: "Sources/ZeroKitComponents",
-      swiftSettings: quickRelease
+      path: "Sources/ZeroKitComponents"
     ),
     .target(
       name: "ZeroKit",
       dependencies: ["ZeroKitCore", "ZeroKitMac", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
       path: "Sources/ZeroKit"
     ),
-    .target(name: "ZeroKitMotion", path: "Sources/ZeroKitMotion", swiftSettings: quickRelease),
+    .target(name: "ZeroKitMotion", path: "Sources/ZeroKitMotion"),
     .target(
       name: "SubstrateCore",
       dependencies: ["ZeroKitCore", "ZeroKitUI", "ZeroKitUIAdapter", "ZeroKitStyle", "ZeroKitComponents", "ZeroKitMotion"],
@@ -77,8 +74,7 @@ let package = Package(
       exclude: hasTooling ? ["NoTooling.swift"] : ["Tooling"],
       resources: [.copy("Resources/seed.json"), .copy("Resources/avatars.json"), .copy("Resources/component-tokens.json"),
                   .copy("Resources/motion-presets.json"), .copy("Resources/glass-presets.json"),
-                  .copy("Resources/styles.json")],
-      swiftSettings: quickRelease
+                  .copy("Resources/styles.json")]
     ),
     .executableTarget(
       name: "Substrate",

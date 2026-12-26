@@ -1,7 +1,7 @@
 #!/bin/bash
-# Checks the repository: tests the guardrails, builds, builds the app again without its tooling, runs the tests,
-# plays input through the gallery, inspects the app, checks the playground's views, and holds a press while the
-# window loses focus.
+# Checks the repository: tests the guardrails, builds, builds the app again without its tooling and again for release,
+# runs the tests, plays input through the gallery, inspects the app, checks the playground's views, and holds a press
+# while the window loses focus.
 # Prints one line a step, and for a step that fails, what failed and what to do about it.
 #
 #     tools/check.sh
@@ -91,7 +91,18 @@ else
   hint "reach the tooling through PageTooling (Sources/SubstrateCore/PageTooling.swift), or move the code into Sources/SubstrateCore/Tooling. Everything: $logs/no-tooling.log"
 fi
 
-# 4. Tests. A skipped test checks nothing, so one fails the step. The tests skip for want of Metal or the app's
+# 4. The app as it ships. Every other step is a debug build, so without this one nothing compiles what only a release
+# build has.
+if swift build -c release --product Substrate >"$logs/release.log" 2>&1; then
+  pass "release"
+else
+  fail "release" release
+  # This build colours its errors and repeats each under the line it's on.
+  sed -E $'s/\x1b\\[[0-9;]*m//g' "$logs/release.log" | grep -E '^[^ ].*error:' | grep -v 'Command line:' | sort -u | head -20 | indent
+  hint "code a debug build leaves out, like the other side of an #if DEBUG. Run: swift build -c release --product Substrate. Everything: $logs/release.log"
+fi
+
+# 5. Tests. A skipped test checks nothing, so one fails the step. The tests skip for want of Metal or the app's
 # fonts, which the steps after this need too: on a Mac that passes those, a skip is something broken.
 swift test >"$logs/test.log" 2>&1
 tested=$?
@@ -111,7 +122,7 @@ else
   fi
 fi
 
-# 5. The gallery: real pointer, key and VoiceOver input through a canvas.
+# 6. The gallery: real pointer, key and VoiceOver input through a canvas.
 if "$bin/ZeroKitUIGallery" --check >"$logs/gallery.json" 2>"$logs/gallery.err"; then
   pass "gallery"
 else
@@ -125,7 +136,7 @@ else
   fi
 fi
 
-# 6. The app, rendered off screen.
+# 7. The app, rendered off screen.
 if "$bin/Substrate" --agent-inspect --assert-invariants >"$logs/app.json" 2>"$logs/app.err"; then
   pass "app"
 else
@@ -143,7 +154,7 @@ else
   fi
 fi
 
-# 7. The playground: a thing of each kind opens by itself, and the inspector has its controls.
+# 8. The playground: a thing of each kind opens by itself, and the inspector has its controls.
 if python3 tools/check-playground.py "$bin/Substrate" >"$logs/playground.log" 2>&1; then
   pass "playground"
 else
@@ -152,7 +163,7 @@ else
   hint "what each kind of thing has is in Sources/SubstrateCore/Tooling/Inspector/Inspector+Item.swift. Everything: $logs/playground.log"
 fi
 
-# 8. Losing focus: a press that is down when the window stops being key is let go, on the canvas and in the app.
+# 9. Losing focus: a press that is down when the window stops being key is let go, on the canvas and in the app.
 if python3 tools/check-held.py "$bin/Substrate" >"$logs/held.log" 2>&1; then
   pass "held"
 else
