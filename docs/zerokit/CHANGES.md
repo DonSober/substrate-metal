@@ -398,5 +398,6 @@ blur on small groups.
     `RenderContext.mergedGlassBands` and `dumpSceneJSON`'s `glassBandCount` went with them.
 109. **Pruned once more.** `MotionSequence`, `MotionStagger` and `MotionVector` are gone: only their tests used them. `MotionGeneratorEasing`
     and `motionWrap` went with the sequence, the one thing that called them, and the recorded samples hold no staggers or sequences.
+    `MotionValue.play(_:)` went too: it played a sequence's track, and nothing else called it.
     A stagger is a delay on each spec, `spec.delayed(by:)`. `MotionMixed` has a file of its own. A scene has no `dumpSceneJSON` or
     `namedRectsPt`, and a context no `recordNamedRect`: nothing called the dump, and only the dump read the rects.
