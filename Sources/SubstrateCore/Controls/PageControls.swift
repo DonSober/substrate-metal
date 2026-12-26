@@ -31,6 +31,8 @@ final class PageControls: ElementControls {
   init(ui: ZeroKitRenderer = ZeroKitRenderer(), prefix: String = "", isModal: Bool = true) {
     self.ui = ui
     keeper = ControlKeeper(ui)
+    // Each invoice brings a checkbox of its own, so they grow with the invoices ever shown.
+    keeper.room = 400
     states = ControlStates(ui: ui)
     self.prefix = prefix
     self.isModal = isModal

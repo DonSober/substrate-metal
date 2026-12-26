@@ -201,7 +201,8 @@ let sound = switchControl.make(id: "sound", host: ui.runtime, options: SwitchOpt
 ```
 
 With `get` and `set` there's nothing to keep in step: the component reads the value as it renders and
-before it answers input. `set` refuses by not storing it. `Control(value:onChange:)` holds the value
+before it answers input. A render reads it once, so change it before you draw the control, not between
+two of its parts. `set` refuses by not storing it. `Control(value:onChange:)` holds the value
 as it was, so pass new options (`setOptions`) when it changes. Either way, commands made before the
 owner answers, up to the next step, build on each other.
 

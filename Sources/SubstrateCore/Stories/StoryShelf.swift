@@ -22,7 +22,8 @@ final class StoryShelf {
   init(_ env: StoryEnvironment) {
     listed = Self.all.map { $0(env) }
     held = [MenuPiece(env), TooltipPiece(env)]
-    byID = Dictionary(uniqueKeysWithValues: listed.map { ($0.info.id, $0) })
+    // Of two with one id the first is kept: `StoryOwnershipTests` says which id it is.
+    byID = Dictionary(listed.map { ($0.info.id, $0) }, uniquingKeysWith: { first, _ in first })
   }
 
   subscript(id: String) -> (any ComponentStory)? { byID[id] }

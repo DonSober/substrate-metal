@@ -34,14 +34,12 @@ Paths are under `Sources/ZeroKitUI`; each file's header names the upstream sourc
 | `bindDrag` | `Drag` |
 | `bindHold`, `bindRepeat` | `Hold`, `Repeat` |
 | `createMove`, `createResize` | `Move`, `Resize` |
-| `createSwipeActions` | `SwipeActions` |
 | `createArea` | `Area` |
 | `createSpans`, `stackSpans`, `isSpanFree` | `Spans`, `Spans.stackSpans`, `Spans.isSpanFree` |
 | `createPreview` | `Preview` |
 | **Drag and drop** | `Behaviors/DragAndDrop` |
 | `createReorder` | `Reorder` |
 | `createTreeReorder`, `subtreeEnd` | `TreeReorder`, `TreeReorder.subtreeEnd` |
-| `createTransfer` | `Transfer` |
 | `createAutoScroll` | `AutoScroll` |
 | `settleDraft` | `DraftSettle` |
 | **Canvas** | `Behaviors/Canvas` |
@@ -87,6 +85,9 @@ Each `…Message` helper is a static `message` on its behavior (`connectMessage`
   file input, image cropper, label, navigation menu, password input, scroll area, separator,
   timeline, trigger menu, waterfall. A token input has no trigger menu, drag and drop or tokens that resolve later.
 - **Foundations those need:** dates, color conversion, image cropping, files, bottom sheets.
+- **Behaviors:** `createSwipeActions` and `createTransfer`. Both were ported and nothing used them, so they were removed:
+  their last versions are in this repository's history, at `Behaviors/Manipulation/SwipeActions.swift` and
+  `Behaviors/DragAndDrop/Transfer.swift`.
 - **Watching changes:** `observe`, `createHistory`, `stageChanges` and the agent bridge.
 - **`createController`:** call an instance's `api` directly.
 - **Only for the web:** markup and attribute helpers, CSS animation helpers, `live`, `direct` and `selects`,

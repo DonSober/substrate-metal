@@ -401,8 +401,17 @@ public final class GlyphAtlas {
             CTFontCopyFontDescriptor(base), [kCTFontFeatureSettingsAttribute: [feature]] as CFDictionary
         )
         let created = CTFontCreateWithFontDescriptor(descriptor, scaledSize, nil)
-        fontCache[key] = created
+        keepFont(created, for: key)
         return created
+    }
+
+    /// Text whose size is animated asks for a font at every tenth of a point on the way. Past this many they all
+    /// go, and the ones still in use are made again: a glyph is found by its face and size, not by the font it came from.
+    private static let fontRoom = 512
+
+    private func keepFont(_ font: CTFont, for key: FontKey) {
+        if fontCache.count >= Self.fontRoom { fontCache.removeAll(keepingCapacity: true) }
+        fontCache[key] = font
     }
 
     /// The attributes CoreText lays a run out with: its font and, when set, its tracking.
@@ -424,12 +433,12 @@ public final class GlyphAtlas {
         let created: CTFont
         if role == .book, let geist = GeistFonts.font(weight: 450, sizePt: scaledSize) {
             created = geist
-            fontCache[key] = created
+            keepFont(created, for: key)
             return created
         }
         if !role.isSystemFace, let geist = GeistFonts.font(postScriptName: Self.geistName(for: role), sizePt: scaledSize) {
             created = geist
-            fontCache[key] = created
+            keepFont(created, for: key)
             return created
         }
         switch role {
@@ -466,7 +475,7 @@ public final class GlyphAtlas {
             created = CTFontCreateWithFontDescriptor(desc, scaledSize, nil)
         }
 
-        fontCache[key] = created
+        keepFont(created, for: key)
         return created
     }
 

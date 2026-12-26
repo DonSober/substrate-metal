@@ -1094,7 +1094,6 @@ public final class Compositor {
             glassMipTex: gMip,
             mipViews: glassMipViews,
             maxUV: uvScale,
-            glassBandsPx: scene.glassBandsPx,
             viewportPx: SIMD2<Int>(pxW, pxH)
         )
 
@@ -1232,7 +1231,7 @@ public final class Compositor {
         let area = SIMD4<Int>(x0 == 0 ? 0 : x0 + 4, y0 == 0 ? 0 : y0 + 4,
                               x1 == viewportPx.x ? x1 : x1 - 4, y1 == viewportPx.y ? y1 : y1 - 4)
         return draws + encodeAppleBlurPyramid(cmdBuf: cmdBuf, sceneTex: rScene, glassMipTex: rMip, mipViews: raisedMipViews,
-                                              maxUV: uvScale, glassBandsPx: [], viewportPx: viewportPx, updating: area)
+                                              maxUV: uvScale, viewportPx: viewportPx, updating: area)
     }
 
     /// `updating`: only the texels over these canvas pixels (x0, y0, x1, y1) and as far as their
@@ -1243,7 +1242,6 @@ public final class Compositor {
         glassMipTex: MTLTexture,
         mipViews: [MTLTexture],
         maxUV: SIMD2<Float>,
-        glassBandsPx: [SIMD4<Float>],
         viewportPx: SIMD2<Int>,
         updating: SIMD4<Int>? = nil
     ) -> Int {
@@ -1257,7 +1255,6 @@ public final class Compositor {
         }
         let mipCount = glassMipTex.mipmapLevelCount
         guard mipCount >= 1, mipViews.count == mipCount else { return 0 }
-        _ = glassBandsPx
         _ = viewportPx
 
         // Mip 0: 4x4 box-averaged 0.25x capture from full-res sceneTex (clamping bucket border!)

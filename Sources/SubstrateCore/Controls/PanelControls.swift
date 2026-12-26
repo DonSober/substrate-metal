@@ -34,12 +34,15 @@ final class PanelControls {
   init(ui: ZeroKitRenderer) {
     self.ui = ui
     keeper = ControlKeeper(ui)
+    // Each value, state and choice the inspector ever showed brings controls of its own.
+    keeper.room = 400
   }
 
   /// A panel's scrolling content. `body` draws it at the offset it's given from `box`'s top and
   /// returns how tall it is, which the next frame scrolls within.
   func scroll(_ ctx: RenderContext, _ id: String, box: CGRect, body: (_ offset: CGFloat) -> CGFloat) {
-    let area = keeper.scrollArea(id)
+    // Kept while it isn't drawn, so a section is where it was left when it's shown again.
+    let area = keeper.scrollArea(id, staysKept: true)
     var height = heights[id] ?? 0
     var measured = height
     // Under the controls, so only a wheel, a key or a press between them reaches it.

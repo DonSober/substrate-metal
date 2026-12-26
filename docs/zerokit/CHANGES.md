@@ -389,3 +389,10 @@ blur on small groups.
     The right button has `secondaryDown(at:)`, which hands back the menu instead of showing it, with `secondaryDragged(to:)` and
     `secondaryUp(at:)`. A pinch is `pinched(by:phase:)`. `drainScroll(frameTime:)` is the frame's share of a trackpad scroll: with no display
     link, call it after `processScrollEvent`, with a time past the events.
+107. **A keeper has `room`**: how many controls it keeps before it lets go of those that weren't asked for in the last frame.
+    `ElementButtons` sets it on a keeper of its own. A bound control reads its values once a render (`UIRuntime.beginRender`, which
+    `ui.begin` calls), and again after a state changes or an owner is told. A line's segments are turned one layer at a time, and the
+    atlas keeps 512 fonts.
+108. **Pruned again.** `Media/TexturePool.swift` is gone: nothing asked it for a texture. A scene has no `glassBandsPx`: the bands
+    were merged each frame and only ever asked whether there were any, which `needsBlurPyramid` now says itself.
+    `RenderContext.mergedGlassBands` and `dumpSceneJSON`'s `glassBandCount` went with them.

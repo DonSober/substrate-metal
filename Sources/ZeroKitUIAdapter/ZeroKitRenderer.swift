@@ -107,6 +107,7 @@ import ZeroKitUI
     self.context = context
     if let pointer { self.pointer = pointer }
     runtime.viewport = CGRect(origin: .zero, size: context.viewportPt)
+    runtime.beginRender()
     refs.removeAll(keepingCapacity: true)
     open = [Open(z: 0)]
     parents = []

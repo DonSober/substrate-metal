@@ -47,9 +47,29 @@ import Foundation
 
   // MARK: Rendering
 
+  public private(set) var boundReading: Int?
+  private var boundReadings = 0
+
+  /// Starts a render, which `commit` ends. Until then a control whose values are bound reads them once, where it
+  /// otherwise reads them each time one of its parts, its state or its api is asked for: a list of 500 rows asks
+  /// a thousand times a frame.
+  ///
+  /// It reads them again after a state changes or the kernel tells an owner of a change. A value the owner changes
+  /// itself while it draws, after the control was first asked for, is read at the next render: change it before.
+  /// A host that never calls this reads every time.
+  public func beginRender() {
+    boundReadings += 1
+    boundReading = boundReadings
+  }
+
+  public func boundValuesChanged() {
+    if boundReading != nil { beginRender() }
+  }
+
   /// Takes the parts a render produced. New parts bind and parts that left unbind; a part that had
   /// focus is still `focused` while it unbinds, so focus can be moved on from it.
   public func commit(_ roots: [ComponentNode]) {
+    boundReading = nil
     let old = tree
     tree = ComponentTree(roots: roots, expecting: old.ordered.count)
     for (index, node) in tree.ordered.enumerated() {
@@ -82,6 +102,8 @@ import Foundation
 
   /// Runs due timers in order, then frame callbacks. Returns whether another frame is wanted.
   @discardableResult public func advance(by dt: Double) -> Bool {
+    // A render that never committed doesn't leave input reading old values.
+    boundReading = nil
     let end = now + max(0, dt)
     while let index = timers.indices.filter({ timers[$0].due <= end }).min(by: { timers[$0].due < timers[$1].due }) {
       let timer = timers.remove(at: index)
@@ -121,7 +143,11 @@ import Foundation
     for entry in observers { entry.observer.reveal(ref) }
     onReveal(ref)
   }
-  public func invalidate() { onInvalidate() }
+  public func invalidate() {
+    // Every primitive's state change comes through here.
+    boundValuesChanged()
+    onInvalidate()
+  }
   public func announce(_ message: String, priority: AnnouncementPriority) { onAnnounce(message, priority) }
 
   public func tabStops(in container: PartRef?) -> [PartRef] {

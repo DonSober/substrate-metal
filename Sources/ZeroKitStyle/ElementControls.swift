@@ -29,8 +29,6 @@ public final class ElementButtons: ElementControls {
   public var pressed: (String) -> Void
   private let keeper: ControlKeeper
   private let prefix: String
-  /// How many buttons there may be before it lets go of those that are gone. None: `keeper` is someone else's to sweep.
-  private var room: Int?
 
   /// With a keeper of its own.
   public init(_ ui: ZeroKitRenderer, prefix: String = "", pressed: @escaping (String) -> Void) {
@@ -38,10 +36,12 @@ public final class ElementButtons: ElementControls {
     keeper = ControlKeeper(ui)
     self.prefix = prefix
     self.pressed = pressed
-    room = 200
+    // A list that scrolls keeps bringing new ids.
+    keeper.room = 200
   }
 
-  /// With its buttons among those `keeper` has, like a `Kit`'s. `prefix` keeps the same ids apart.
+  /// With its buttons among those `keeper` has, like a `Kit`'s, which is its owner's to sweep. `prefix` keeps the same
+  /// ids apart.
   public init(_ keeper: ControlKeeper, prefix: String, pressed: @escaping (String) -> Void) {
     ui = keeper.ui
     self.keeper = keeper
@@ -55,11 +55,6 @@ public final class ElementButtons: ElementControls {
   public func state(_ style: StateStyle, _ id: String, isOn: Bool) -> PartState { ui.state(of: part(id), isOn: isOn) }
 
   public func button(_ ctx: RenderContext, id: String, frame: CGRect, label: String) {
-    if let room, keeper.count >= room {
-      // A list that scrolls keeps bringing new ids.
-      keeper.sweep(unusedFor: 1)
-      self.room = max(200, keeper.count * 2)
-    }
     let button = keeper.button(prefix + id, label: label) { [weak self] in self?.pressed(id) }
     ui.part(button.part(\.root), frame: frame) { [ui] in
       // Over any glass, and round as the pill is.

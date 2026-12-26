@@ -2,10 +2,11 @@
   "name": "Page and layout",
   "icon": "computer",
   "tagline": "Builds each frame from state and motion",
-  "summary": "The page owns the model, motion and drawing: it applies actions, advances animation each frame and builds the scene the Metal renderer draws.",
+  "summary": "The page holds the state and the geometry and decides what fills the panel. The invoices page owns the invoices, their motion and their drawing: it applies actions, advances animation each frame and draws into the scene the Metal renderer shows.",
   "paths": [
     "Sources/SubstrateCore/Controls/PageControls.swift",
     "Sources/SubstrateCore/Page.swift",
+    "Sources/SubstrateCore/InvoicesPage.swift",
     "Sources/SubstrateCore/PanelPage.swift",
     "Sources/SubstrateCore/Geometry/PageLayout.swift",
     "Sources/SubstrateCore/Motion/PageMotion.swift",
@@ -59,7 +60,7 @@
     },
     {
       "name": "Panel pages",
-      "summary": "What an item in the rail opens is one kind of thing: it draws the panel and takes the input its controls leave."
+      "summary": "What an item in the rail opens is one kind of thing: it draws the panel and takes the input its controls leave. The invoices are one, and own their model and motion."
     },
     {
       "name": "Navigation rail",

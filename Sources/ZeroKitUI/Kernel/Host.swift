@@ -76,6 +76,11 @@ public struct HostObserver {
   func observe(_ observer: HostObserver) -> Cleanup
   /// Asks for another frame.
   func invalidate()
+  /// Which reading of bound values is current while a render is under way, or nil between renders. A control whose
+  /// values are bound reads them once for each number, not each time one of its parts is asked for.
+  var boundReading: Int? { get }
+  /// Something bound values may come from changed during a render, so every control reads them again.
+  func boundValuesChanged()
   func after(_ seconds: Double, _ body: @escaping Cleanup) -> Cleanup
   /// Runs `body` each frame with its time step until it returns false or the cleanup runs.
   func onFrame(_ body: @escaping @MainActor (Double) -> Bool) -> Cleanup

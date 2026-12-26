@@ -23,6 +23,8 @@ import Foundation
   /// Whether any option is a binding, and how to take a new look at them.
   fileprivate var isLive = false
   fileprivate var lookAgain: (@MainActor () -> Void)?
+  /// The `boundReading` the bindings were last read in.
+  private var lastReading: Int?
   private var forgetsAt = 64
   var partCount: Int { parts.count }
 
@@ -51,9 +53,15 @@ import Foundation
     requested[key].flatMap { $0 as? Value } ?? store.state[keyPath: key]
   }
 
-  /// Takes the values bindings have now. Does nothing without one.
+  /// Takes the values bindings have now. Does nothing without one. During a render it reads them once for each
+  /// `boundReading`: an owner's getter that builds its value, like one that maps its model, costs that much each time.
   func refresh() {
-    if isLive { lookAgain?() }
+    guard isLive else { return }
+    if let reading = host.boundReading {
+      guard reading != lastReading else { return }
+      lastReading = reading
+    }
+    lookAgain?()
   }
 
   /// The owner answered.
@@ -100,6 +108,7 @@ import Foundation
     let outer = changing[key]
     changing[key] = value
     defer { changing[key] = outer }
+    let wasTold = options[keyPath: control].onChange != nil
     options[keyPath: control].onChange?(value, details)
     if !details.isCanceled, asked[key] == ask {
       if !isControlled {
@@ -110,6 +119,8 @@ import Foundation
         if stopForgetting == nil { stopForgetting = host.after(0) { [weak self] in self?.answered() } }
       }
     }
+    // The owner was told, so its values may be new, for this control and for any other bound to them.
+    if wasTold { host.boundValuesChanged() }
     refresh()
     return !details.isCanceled
   }
@@ -119,7 +130,9 @@ import Foundation
     _ control: KeyPath<Options, Control<Value>>, _ value: Value, reason: ChangeReason, event: InputEvent? = nil,
     source: ChangeSource? = nil
   ) {
-    options[keyPath: control].onCommit?(value, ChangeDetails(reason: reason, event: event, source: source))
+    guard let onCommit = options[keyPath: control].onCommit else { return }
+    onCommit(value, ChangeDetails(reason: reason, event: event, source: source))
+    host.boundValuesChanged()
   }
 }
 

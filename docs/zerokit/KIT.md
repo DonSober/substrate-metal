@@ -100,6 +100,8 @@ It returns the ZeroKitUI primitive, so render and draw its parts as `UI.md` says
 
 - Call `sweep()` after drawing to let go of what wasn't asked for. Without it everything is kept, so `remove` what you drop, or
   call `sweep(unusedFor:)` now and then.
+- Where ids keep coming, like the rows of a list that scrolls, set `room`: past that many, those not asked for in the last
+  frame go. One that keeps something of its own, like where it's scrolled to, takes `staysKept: true`.
 - One id is one kind of control. Asking for another kind under it makes a new one and loses the state.
 - For a primitive with no method here, call `keep`. In its `options`, reach closures and values only through `Latest`:
   one captured directly stays the first one.

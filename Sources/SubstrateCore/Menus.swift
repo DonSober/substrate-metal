@@ -4,8 +4,8 @@ import ZeroKitComponents
 import ZeroKitCore
 
 /// The page's menus and filter bar: what they list, their motion, where they open, and their
-/// drawing. The page keeps one; each menu story keeps its own, so both behave the same. What's
-/// open and highlighted is the `PageState`'s.
+/// drawing. The invoices keep one; each menu story keeps its own, so both behave the same. What's
+/// open and highlighted is the `PageState`'s, and the invoices they list are their owner's, handed in.
 @MainActor
 final class Menus {
   /// Where the things menus open from are, this frame.
@@ -24,8 +24,6 @@ final class Menus {
     var topInset: CGFloat = 8
   }
 
-  /// The invoices the menus act on.
-  var invoices: Invoices
   private let measurer: TextMeasuring
   private let appearance: Appearance
   var reduceMotion: () -> Bool = { false }
@@ -45,15 +43,14 @@ final class Menus {
   var controls: MenuControls?
   private var places = Places(area: .zero)
 
-  init(docs: [Doc], measurer: TextMeasuring, appearance: Appearance) {
-    invoices = Invoices(docs)
+  init(measurer: TextMeasuring, appearance: Appearance) {
     self.measurer = measurer
     self.appearance = appearance
   }
 
   // MARK: What they list
 
-  func items(_ state: PageState) -> [MenuItem] {
+  func items(_ state: PageState, _ invoices: Invoices) -> [MenuItem] {
     switch state.menu {
     case nil: []
     case .filter: MenuItems.filter(state.statuses, docs: invoices.docs)
@@ -66,11 +63,11 @@ final class Menus {
 
   // MARK: Following the state
 
-  /// Points everything at `state`. Call after any change to it.
-  func update(_ state: PageState) {
+  /// Points everything at `state` and `invoices`. Call after any change to either.
+  func update(_ state: PageState, _ invoices: Invoices) {
     let still = reduceMotion()
     filterBar.update(state.statuses, measurer: measurer, still: still && state.statuses != filterBar.statuses)
-    items = items(state)
+    items = items(state, invoices)
     let id = state.menuHighlight, rows = items.map(\.row)
     let isRow = if case .row = state.menu { true } else { false }
     filter.update(open: state.menu == .filter, items: rows, highlighted: id, layout: layout(.trigger), reduceMotion: still)

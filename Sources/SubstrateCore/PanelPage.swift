@@ -73,26 +73,3 @@ extension PanelPage {
   public func key(_ event: KeyEvent) -> Bool { false }
   public func keyUp(_ event: KeyEvent) -> Bool { false }
 }
-
-/// The invoices. Their state and motion are `Page`'s, so this only hands it their input.
-@MainActor final class InvoicesPage: PanelPage {
-  private unowned let page: Page
-
-  init(_ page: Page) { self.page = page }
-
-  func draw(in ctx: RenderContext, area: CGRect) { page.drawInvoices(ctx) }
-  func pointerMoved(to point: CGPoint?) -> Bool { page.pointerMovedOverInvoices(to: point) }
-  func press(at point: CGPoint) -> Bool { page.pressHeatmap(at: point) }
-  func drag(to point: CGPoint) -> Bool { page.dragHeatmap(to: point) }
-  func release(at point: CGPoint) -> Bool { page.releaseHeatmap() }
-  func cursor(at point: CGPoint) -> TimelineCursor? { page.heatmapCursor(at: point) }
-  func scroll(by dy: CGFloat, wheel: Bool, momentum: Bool) -> Bool { page.scrollInvoices(by: dy, wheel: wheel, momentum: momentum) }
-  func endScroll() -> Bool { page.endInvoicesScroll() }
-  func swipe(_ swipe: PanelSwipe) -> Bool { page.swipeHeatmap(swipe) }
-
-  func key(_ event: KeyEvent) -> Bool {
-    guard let action = InputMap.action(forKey: event, in: page.state) else { return false }
-    page.apply(action)
-    return true
-  }
-}

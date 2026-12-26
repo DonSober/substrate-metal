@@ -10,6 +10,8 @@ import ZeroKitStyle
 private final class MenuControl {
   let env: StoryEnvironment
   let menus: Menus
+  /// The story's own invoices: nothing here changes them.
+  let invoices: Invoices
   private(set) var state: PageState
   private(set) var last: String?
   var keepsSelection = false
@@ -25,7 +27,8 @@ private final class MenuControl {
   init(_ env: StoryEnvironment, story: String, isLive: Bool = true) {
     self.env = env
     self.story = story
-    menus = Menus(docs: env.docs, measurer: env.measurer, appearance: env.appearance)
+    menus = Menus(measurer: env.measurer, appearance: env.appearance)
+    invoices = Invoices(env.docs)
     menus.reduceMotion = env.reduceMotion
     state = PageState(today: env.days.today)
     guard isLive else { return }
@@ -38,7 +41,7 @@ private final class MenuControl {
 
   func apply(_ action: Action) {
     if case .chooseMenuItem(let id) = action {
-      guard let item = menus.items(state).first(where: { $0.id == id }), item.isEnabled else { return }
+      guard let item = menus.items(state, invoices).first(where: { $0.id == id }), item.isEnabled else { return }
       apply(.closeMenu)
       last = "Picked \(item.title)"
       if case .page(let action) = item.command { apply(action) }
@@ -47,16 +50,16 @@ private final class MenuControl {
     if action == .clearSelection, keepsSelection { return }
     // The search field isn't here to focus.
     if action == .focusSearch { return }
-    state.apply(action, menuItems: menus.items(state))
+    state.apply(action, menuItems: menus.items(state, invoices))
     refresh()
     if case .toggleMenu = action { last = nil }
   }
 
   func refresh() {
     if state.menu == .commands, state.menuHighlight == nil {
-      state.apply(.edgeMenuHighlight, menuItems: menus.items(state))
+      state.apply(.edgeMenuHighlight, menuItems: menus.items(state, invoices))
     }
-    menus.update(state)
+    menus.update(state, invoices)
   }
 
   func setOpen(_ menu: OpenMenu, _ open: Bool) {
@@ -74,7 +77,7 @@ private final class MenuControl {
     }
     let walk: [DemoStep] = [0, 1, 3, 2].enumerated().map { n, row in
       DemoStep(900 + Double(n) * 450) { [unowned self] in
-        let items = menus.items(state).filter(\.isEnabled)
+        let items = menus.items(state, invoices).filter(\.isEnabled)
         if !items.isEmpty { apply(.highlightMenuItem(items[row % items.count].id)) }
       }
     }
@@ -452,7 +455,7 @@ final class MenuPiece: ComponentStory {
     guard let doc else { return }
     control.setOpen(.row(0, doc.id), open)
     // One row lit, so the highlight's glass is there to judge.
-    if open, let first = control.menus.items(control.state).first(where: \.isEnabled) {
+    if open, let first = control.menus.items(control.state, control.invoices).first(where: \.isEnabled) {
       control.apply(.highlightMenuItem(first.id))
     }
   }

@@ -20,6 +20,14 @@ final class StoryOwnershipTests: XCTestCase {
   private lazy var catalog = Catalog(shelf)
   private var stories: [any ComponentStory] { shelf.listed }
 
+  /// Two with one name share one saved value, and the second's story can't be opened: the first is the one found.
+  func testNoTwoSavedValuesTransitionsOrStoriesShareAName() {
+    func twice(_ names: [String]) -> [String] { Dictionary(grouping: names) { $0 }.filter { $0.value.count > 1 }.keys.sorted() }
+    XCTAssertEqual(twice(AppTokens.saved.map(\.name)), [], "Two saved values have one name")
+    XCTAssertEqual(twice(AppMotion.all.map(\.name)), [], "Two transitions have one name")
+    XCTAssertEqual(twice(stories.map(\.info.id)), [], "Two stories have one id")
+  }
+
   /// A value has a page of its own, once, or it's on the page of what it's part of.
   func testEverySavedValueHasAPage() {
     var pages: [String: Int] = [:], parts = Set<String>()

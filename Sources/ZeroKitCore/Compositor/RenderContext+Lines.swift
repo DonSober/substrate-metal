@@ -3,7 +3,7 @@ import Foundation
 
 extension RenderContext {
   /// A stroked open path through `points`, `widthPt` wide, with round caps and joins: each segment
-  /// is a capsule turned onto its direction (`withRigidBody`), so neighbours overlap in a round
+  /// is a capsule turned onto its direction (`withTurnedRects`), so neighbours overlap in a round
   /// join. Use an opaque colour: a translucent one darkens where segments overlap.
   ///
   /// A turned rect can't carry a clip rect (the shader clips in screen space before the turn), so
@@ -32,7 +32,7 @@ extension RenderContext {
       guard length > 0.01 else { continue }
       let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
       let capsule = CGRect(x: mid.x - (length + w) / 2, y: mid.y - w / 2, width: length + w, height: w)
-      withRigidBody(offsetPt: .zero, pivotPt: mid, angleRad: Float(atan2(dy, dx))) {
+      withTurnedRects(in: layer, pivotPt: mid, angleRad: Float(atan2(dy, dx))) {
         addRect(capsule, radiusPt: widthPt / 2, fill: color, opacity: opacity, layer: layer)
       }
     }

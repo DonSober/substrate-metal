@@ -10,12 +10,22 @@ import ZeroKitUI
 ///
 /// - A control is made the first time its id is asked for.
 /// - Its value and its closures are always the newest given, whichever form of `Control` they came in.
-/// - `sweep` lets go of those that weren't asked for. A page that never calls it keeps them all.
+/// - `sweep` lets go of those that weren't asked for. A page that never calls it, and sets no `room`, keeps them all.
 @MainActor public final class ControlKeeper {
   public let ui: ZeroKitRenderer
   private var kept: [String: AnyKept] = [:]
   /// Goes up with each sweep: what was asked for since the last one has this number.
   private var round = 0
+
+  /// How many controls it keeps before it makes room for a new one, by letting go of those that weren't asked for
+  /// in the last frame. Set it where ids keep coming, like the rows of a list that scrolls: a page that draws only
+  /// some of its controls each frame can't call `sweep()`. Nil, as it starts, keeps them all.
+  ///
+  /// A control let go of is made again when it's next asked for, without what it kept itself, like where it was
+  /// scrolled to. Give one that has to keep that `staysKept`.
+  public var room: Int? { didSet { roomLeft = room } }
+  /// `room`, or twice what the last time left when that's more: a page that uses most of them isn't swept each frame.
+  private var roomLeft: Int?
 
   public init(_ ui: ZeroKitRenderer) { self.ui = ui }
 
@@ -46,6 +56,10 @@ import ZeroKitUI
       }
       // The id now names another kind of control.
       found.destroy()
+    }
+    if let room, let roomLeft, kept.count >= roomLeft {
+      sweep(unusedFor: 1)
+      self.roomLeft = max(room, kept.count * 2)
     }
     let latest = Latest(input)
     let entry = Entry(primitive().make(id: id, host: ui.runtime, options: options(latest)), shape: shape, latest: latest)

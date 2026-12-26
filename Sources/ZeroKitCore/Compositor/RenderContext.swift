@@ -835,7 +835,8 @@ public struct RenderScene {
     public let cachedTotalUIInstances: Int
     public let cachedTotalCards: Int
     public let cachedTotalGlyphQuads: Int
-    public let glassBandsPx: [SIMD4<Float>]
+    /// Whether any glass is on the canvas or within its blur's reach of it: without, the frame is drawn in one pass.
+    public let needsBlurPyramid: Bool
     public let cutouts: [BehindWindowCutout]
     public let scrollEdgePocket: ScrollEdgePocketConfig?
     public let stage3D: StagePerspective3D
@@ -858,8 +859,6 @@ public struct RenderScene {
     public let scrollbars: [String: ScrollbarGeometry]
     public let namedRectsPt: [String: CGRect]
     public let isAnimating: Bool
-
-    public var needsBlurPyramid: Bool { !glassBandsPx.isEmpty }
 
     public var totalUIInstances: Int { cachedTotalUIInstances }
     public var totalCards: Int { cachedTotalCards }
@@ -1020,7 +1019,6 @@ public struct RenderScene {
             let scale: Float
             let isLightMode: Bool
             let needsBlurPyramid: Bool
-            let glassBandCount: Int
             let totalUIInstances: Int
             let totalCards: Int
             let totalGlyphQuads: Int
@@ -1048,7 +1046,6 @@ public struct RenderScene {
             scale: scale,
             isLightMode: isLightMode,
             needsBlurPyramid: needsBlurPyramid,
-            glassBandCount: glassBandsPx.count,
             totalUIInstances: totalUIInstances,
             totalCards: totalCards,
             totalGlyphQuads: totalGlyphQuads,
@@ -1251,7 +1248,11 @@ public final class RenderContext {
     public func finishScene() -> RenderScene {
         let pxW = max(1.0, Float(viewportPt.width) * scale)
         let pxH = max(1.0, Float(viewportPt.height) * scale)
-        let bands = Self.mergedGlassBands(rawGlassRectsPx, viewportPx: SIMD2<Float>(pxW, pxH), maxBands: 6)
+        // Glass more than 48 px off the canvas, or under a pixel of it, needs nothing blurred for it.
+        let reachPx: Float = 48
+        let needsBlurPyramid = rawGlassRectsPx.contains { r in
+            min(pxW, r.x + r.z + reachPx) > max(0, r.x - reachPx) + 1 && min(pxH, r.y + r.w + reachPx) > max(0, r.y - reachPx) + 1
+        }
         let sumPages: ([[[GlyphInstanceGPU]]]) -> Int = { layers in
             layers.reduce(0) { acc, pages in acc + pages.reduce(0) { $0 + $1.count } }
         }
@@ -1272,7 +1273,7 @@ public final class RenderContext {
             cachedTotalUIInstances: totalUI,
             cachedTotalCards: totalCardCount,
             cachedTotalGlyphQuads: totalGlyphs,
-            glassBandsPx: bands,
+            needsBlurPyramid: needsBlurPyramid,
             cutouts: cutouts,
             scrollEdgePocket: scrollEdgePocket,
             stage3D: stage3D,
@@ -1744,6 +1745,21 @@ public final class RenderContext {
                     help: h.help
                 )
             }
+        }
+    }
+
+    /// Turns the rects `body` adds to `layer` about `pivotPt`, as `withRigidBody` does. For a body that adds only
+    /// rects, all to that one layer, like the segments of a line: `withRigidBody` first counts what's in every
+    /// layer, rects, cards and three kinds of glyph, to find what its body added.
+    func withTurnedRects(in layer: RenderLayer, pivotPt: CGPoint, angleRad: Float, _ body: () -> Void) {
+        guard abs(angleRad) > 1e-4 else { return body() }
+        let index = at(layer), start = layerUI[index].count
+        body()
+        let pivotPx = SIMD2<Float>(Float(pivotPt.x) * scale, Float(pivotPt.y) * scale) + zoomOriginPx
+        let turn = SIMD4<Float>(pivotPx.x, pivotPx.y, sinf(angleRad), cosf(angleRad))
+        for i in start..<layerUI[index].count {
+            layerUI[index][i].clipRect = .zero
+            layerUI[index][i].xform = turn
         }
     }
 
@@ -2585,73 +2601,5 @@ public final class RenderContext {
         let cxPt = Float(cardRectPt.midX) + p3.x / clipW
         let cyPt = Float(cardRectPt.midY) + p3.y / clipW
         return CGPoint(x: CGFloat(cxPt), y: CGFloat(cyPt))
-    }
-
-    /// Merges overlapping or nearby Liquid Glass rects into at most `maxBands` scissor bands
-    /// for bounds tracking and coarse viewport coverage.
-    public static func mergedGlassBands(
-        _ rects: [SIMD4<Float>],
-        viewportPx: SIMD2<Float>,
-        maxBands: Int = 6
-    ) -> [SIMD4<Float>] {
-        guard !rects.isEmpty else { return [] }
-        let inflatePx: Float = 48.0
-        let mergePad: Float = 44.0
-        var bands: [SIMD4<Float>] = []
-
-        for r in rects {
-            let minX = max(0, r.x - inflatePx)
-            let minY = max(0, r.y - inflatePx)
-            let maxX = min(viewportPx.x, r.x + r.z + inflatePx)
-            let maxY = min(viewportPx.y, r.y + r.w + inflatePx)
-            guard maxX > minX + 1, maxY > minY + 1 else { continue }
-            var cand = SIMD4<Float>(minX, minY, maxX - minX, maxY - minY)
-
-            var mergedIdx: Int?
-            for i in 0..<bands.count {
-                let b = bands[i]
-                let overlapX = cand.x <= (b.x + b.z + mergePad) && (cand.x + cand.z + mergePad) >= b.x
-                let overlapY = cand.y <= (b.y + b.w + mergePad) && (cand.y + cand.w + mergePad) >= b.y
-                if overlapX && overlapY {
-                    mergedIdx = i
-                    break
-                }
-            }
-            if let idx = mergedIdx {
-                let b = bands[idx]
-                let nx0 = min(b.x, cand.x)
-                let ny0 = min(b.y, cand.y)
-                let nx1 = max(b.x + b.z, cand.x + cand.z)
-                let ny1 = max(b.y + b.w, cand.y + cand.w)
-                cand = SIMD4<Float>(nx0, ny0, nx1 - nx0, ny1 - ny0)
-                bands[idx] = cand
-            } else {
-                bands.append(cand)
-            }
-        }
-
-        while bands.count > maxBands {
-            var bestI = 0, bestJ = 1
-            var bestArea = Float.greatestFiniteMagnitude
-            for i in 0..<bands.count {
-                for j in (i + 1)..<bands.count {
-                    let a = bands[i], b = bands[j]
-                    let nx0 = min(a.x, b.x), ny0 = min(a.y, b.y)
-                    let nx1 = max(a.x + a.z, b.x + b.z), ny1 = max(a.y + a.w, b.y + b.w)
-                    let area = (nx1 - nx0) * (ny1 - ny0)
-                    if area < bestArea {
-                        bestArea = area
-                        bestI = i
-                        bestJ = j
-                    }
-                }
-            }
-            let a = bands[bestI], b = bands[bestJ]
-            let nx0 = min(a.x, b.x), ny0 = min(a.y, b.y)
-            let nx1 = max(a.x + a.z, b.x + b.z), ny1 = max(a.y + a.w, b.y + b.w)
-            bands[bestI] = SIMD4<Float>(nx0, ny0, nx1 - nx0, ny1 - ny0)
-            bands.remove(at: bestJ)
-        }
-        return bands
     }
 }

@@ -84,6 +84,35 @@ private struct DisclosureState: Equatable { var open: Bool; var isDisabled = fal
     XCTAssertLessThan(instance.context.partCount, 200)
   }
 
+  /// A bound value is read once a render, which is what keeps a long list quick. Read too seldom, a control shows
+  /// an old value and nothing says so.
+  func testABoundValueIsReadOnceARenderAndAgainWhenItMayBeNew() {
+    let host = UIRuntime()
+    var open = false, reads = 0
+    let bound = Control(get: { reads += 1; return open }, set: { (value: Bool, _) in open = value })
+    let one = disclosure.make(id: "a", host: host, options: DisclosureOptions(open: bound))
+    let other = disclosure.make(id: "b", host: host, options: DisclosureOptions(open: bound))
+
+    host.beginRender()
+    reads = 0
+    for _ in 0..<10 { one.part(\.trigger); one.part(\.panel) }
+    XCTAssertEqual(reads, 1, "A render should read a bound value once, however many parts are asked for")
+    XCTAssertFalse(other.state.open)
+    // The kernel tells the owner, as a control that settles itself while it's drawn does.
+    one.api.setOpen(true)
+    XCTAssertTrue(one.state.open, "A change the kernel asked for should show in the same render")
+    XCTAssertTrue(other.state.open, "Another control bound to the same value should show it too")
+    host.commit([])
+
+    open = false
+    XCTAssertFalse(one.state.open, "Between renders an owner's change should be seen at once")
+    host.beginRender()
+    XCTAssertFalse(one.state.open)
+    host.advance(by: 1.0 / 120)
+    open = true
+    XCTAssertTrue(one.state.open, "A render that never committed shouldn't leave old values behind")
+  }
+
   func testACanceledOrControlledChangeLeavesStateAlone() {
     let host = UIRuntime()
     var asked: [Bool] = []

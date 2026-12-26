@@ -41,8 +41,11 @@ struct Tuning: Equatable {
     StyleLibrary.shared.restore(styles)
   }
 
-  private static let tokenFallbacks = Dictionary(uniqueKeysWithValues: AppTokens.saved.map { ($0.name, $0.fallback) })
-  private static let motionFallbacks = Dictionary(uniqueKeysWithValues: AppMotion.all.filter { $0.follows == nil }.map { ($0.name, $0.fallback) })
+  // Of two with one name the first is kept, where `uniqueKeysWithValues` would stop the app the first time a value
+  // is tuned. `StoryOwnershipTests` says which name it is.
+  private static let tokenFallbacks = Dictionary(AppTokens.saved.map { ($0.name, $0.fallback) }, uniquingKeysWith: { first, _ in first })
+  private static let motionFallbacks = Dictionary(
+    AppMotion.all.filter { $0.follows == nil }.map { ($0.name, $0.fallback) }, uniquingKeysWith: { first, _ in first })
 }
 
 /// Undo for the values the playground saves. Each press, drag or typed value that changed any of

@@ -167,8 +167,15 @@ enum DocSeed {
 
   private static func teammate(_ name: String) -> Actor { Actor(kind: .user, name: name) }
 
-  private static func doc(_ row: Row, days: Days) -> Doc? {
-    guard let status = Doc.Status(rawValue: row.status) else { return nil }
+  /// A row the model can't hold. It fails the whole seed, where leaving the row out would show one invoice fewer.
+  private struct BadRow: Error, CustomStringConvertible {
+    let description: String
+  }
+
+  private static func doc(_ row: Row, days: Days) throws -> Doc {
+    guard let status = Doc.Status(rawValue: row.status) else {
+      throw BadRow(description: "invoice \(row.id) has the status \"\(row.status)\", which isn't one of draft, paid, unpaid, partial or void")
+    }
     let draft = status == .draft
     let issuedAt = draft ? nil : days.iso(offset: -row.issued)
     var events: [DocEvent] = []
@@ -194,9 +201,11 @@ enum DocSeed {
   static func load(days: Days) -> [Doc] {
     do {
       guard let url = Bundle.module.url(forResource: "seed", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
-      return try JSONDecoder().decode([Row].self, from: Data(contentsOf: url)).compactMap { doc($0, days: days) }
+      return try JSONDecoder().decode([Row].self, from: Data(contentsOf: url)).map { try doc($0, days: days) }
     } catch {
-      // The same file in every build, so this is found the first time anything runs. It says which row and why.
+      // The same file in every build, so a debug build stops here the first time anything runs. A release build
+      // goes on with no invoices, and says why: an empty app would otherwise look like one with nothing in it.
+      FileHandle.standardError.write(Data("Substrate: no invoices are shown, because seed.json couldn't be read: \(error)\n".utf8))
       assertionFailure("seed.json: \(error)")
       return []
     }
