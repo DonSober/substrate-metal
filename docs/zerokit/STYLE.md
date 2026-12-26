@@ -66,6 +66,9 @@ library.reset(chip)
   changed. `load` gives back what it couldn't use, like a token that's gone.
 - `saved` is what the file has, and `save(to:)` writes it, so `changes != saved` says there's something to save. `style.written(property)` is what the
   code says, whatever has been changed. `StyleValue`s compare as they'd be saved.
+- A saved change goes by the style's name. Rename the style or its file, and what was saved for it stays in the file and does nothing:
+  rename it there too. `load` can't say which those are, since a style is known only once it's been used. Substrate's tests check its
+  file against the sources.
 - `glass`, `background` and `wash` are code, so they aren't properties. `tunedStates` has tokens of its own.
 
 ## A whole example

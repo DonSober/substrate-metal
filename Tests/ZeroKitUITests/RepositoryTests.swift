@@ -26,15 +26,24 @@ final class RepositoryTests: XCTestCase {
   /// while the app runs, and nothing says so.
   func testAStyleIsNamedAfterWhatItIsDeclaredAs() throws {
     var seen: Set<String> = []
-    for file in try sources("Sources") where file.text.contains("Style(") || file.text.contains("Style {") {
-      let stem = URL(fileURLWithPath: file.path).deletingPathExtension().lastPathComponent
-      for line in file.text.split(separator: "\n") where !line.contains("//") && line.contains("{") {
-        guard let match = line.firstMatch(of: /static let (\w+)(?:: Style)? = (?:Style|\w+\.with|shape)\b(.*)/) else { continue }
-        XCTAssertTrue(match.2.contains("\"\(match.1)\""), "\(file.path): write \(match.1) = Style(\"\(match.1)\") { … }")
-        XCTAssertTrue(seen.insert("\(stem).\(match.1)").inserted, "\(file.path): another file of this name, or type in it, has a style \(match.1). Rename one")
-      }
+    for style in try declaredStyles() {
+      XCTAssertTrue(style.call.contains("\"\(style.name)\""), "\(style.path): write \(style.name) = Style(\"\(style.name)\") { … }")
+      XCTAssertTrue(seen.insert(style.saved).inserted, "\(style.path): another file of this name, or type in it, has a style \(style.name). Rename one")
     }
     XCTAssertGreaterThan(seen.count, 50, "it no longer finds them")
+  }
+
+  /// A saved change goes by its style's file and name. Rename either, and the change stays in the file and does nothing.
+  /// The app can't say so: a style is made when it's first drawn, so one that's gone looks like one not drawn yet.
+  func testEverySavedStyleChangeHasItsStyle() throws {
+    let path = "Sources/SubstrateCore/Resources/styles.json"
+    let file = try JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent(path))) as? [String: Any]
+    let saved = try XCTUnwrap(file, "\(path) has to hold changes by the style's name")
+    let styles = Set(try declaredStyles().map(\.saved))
+    for name in saved.keys.sorted() where !styles.contains(name) {
+      XCTFail("\(path): no style is named \(name), so what's saved for it does nothing. Rename it there to the style's new name, "
+        + "which is its file and then its own (\"DesignLook.card\"), or delete it")
+    }
   }
 
   /// What a page that renders parts has to pass on, and the call that passes each on.
@@ -174,6 +183,18 @@ final class RepositoryTests: XCTestCase {
     XCTAssertFalse(paths.isEmpty, "No Swift files in \(folder)")
     return try paths.map { path in
       Source(path: "\(folder)/\(path)", text: try String(contentsOf: start.appendingPathComponent(path), encoding: .utf8))
+    }
+  }
+
+  /// Each `static let` that makes a style. `saved` is the name its changes are saved under, and `call` what follows the `=`.
+  private func declaredStyles() throws -> [(path: String, name: String, saved: String, call: String)] {
+    try sources("Sources").filter { $0.text.contains("Style(") || $0.text.contains("Style {") }.flatMap { file in
+      let stem = URL(fileURLWithPath: file.path).deletingPathExtension().lastPathComponent
+      return file.text.split(separator: "\n").filter { !$0.contains("//") && $0.contains("{") }.compactMap { line in
+        line.firstMatch(of: /static let (\w+)(?:: Style)? = (?:Style|\w+\.with|shape)\b(.*)/).map {
+          (file.path, String($0.1), "\(stem).\($0.1)", String($0.2))
+        }
+      }
     }
   }
 
